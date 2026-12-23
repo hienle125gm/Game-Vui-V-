@@ -149,7 +149,7 @@ export class CharacterRig {
     x: number,
     y: number,
     facing: 1 | -1,
-    state: 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead',
+    state: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead',
     now: number,
     dt: number
   ): void {
@@ -199,6 +199,15 @@ export class CharacterRig {
     } else if (inBlast) {
       tOffX = -4; tTilt = -4; tScaleX = 1.06; tScaleY = 0.96;
       tWX = handX + 8; tWY = handY - 4; tWA = 14;
+    } else if (state === 'fly') {
+      // Iconic Ngọc Rồng Online horizontal aerial flight posture!
+      tTilt = 26;
+      tOffY = Math.sin(t * 1.4) * 3.5;
+      tScaleX = 1.04;
+      tScaleY = 0.96;
+      tWX = handX - 8;
+      tWY = handY + 4;
+      tWA = 38;
     } else if (state === 'jump') {
       tScaleX = 0.94; tScaleY = 1.07;
       tWY = handY - 6; tWA = -32;

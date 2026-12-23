@@ -111,6 +111,11 @@ export class GameScene extends Phaser.Scene {
   private lastChargeSfxAt = 0;
   private isLocalCharging = false;
   private isDashing = false;
+  private isFlying = false;
+  private airHoldMs = 0;
+  private lastJetstreamAt = 0;
+  private lockedTargetId: string | null = null;
+  private targetArrow!: Phaser.GameObjects.Text;
   private hitstopUntil = 0;
   private animClock = 0;
 
@@ -137,15 +142,18 @@ export class GameScene extends Phaser.Scene {
     A: Phaser.Input.Keyboard.Key;
     D: Phaser.Input.Keyboard.Key;
     W: Phaser.Input.Keyboard.Key;
+    S: Phaser.Input.Keyboard.Key;
     LEFT: Phaser.Input.Keyboard.Key;
     RIGHT: Phaser.Input.Keyboard.Key;
     UP: Phaser.Input.Keyboard.Key;
+    DOWN: Phaser.Input.Keyboard.Key;
     SPACE: Phaser.Input.Keyboard.Key;
     J: Phaser.Input.Keyboard.Key;
     K: Phaser.Input.Keyboard.Key;
     E: Phaser.Input.Keyboard.Key;
     C: Phaser.Input.Keyboard.Key;
     SHIFT: Phaser.Input.Keyboard.Key;
+    TAB: Phaser.Input.Keyboard.Key;
   };
 
   private hudBridge!: HudBridge;
@@ -185,6 +193,20 @@ export class GameScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(25)
+      .setVisible(false);
+
+    // Ngọc Rồng Online red targeting arrow above locked monster/dummy
+    this.targetArrow = this.add
+      .text(0, 0, '▼', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: '#ff3b30',
+        stroke: '#fff3bf',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(24)
       .setVisible(false);
 
     this.switchActiveMap('rung_linh_thu');
@@ -550,15 +572,18 @@ export class GameScene extends Phaser.Scene {
       A: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A, false),
       D: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D, false),
       W: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W, false),
+      S: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S, false),
       LEFT: kb.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT, false),
       RIGHT: kb.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT, false),
       UP: kb.addKey(Phaser.Input.Keyboard.KeyCodes.UP, false),
+      DOWN: kb.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN, false),
       SPACE: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE, false),
       J: kb.addKey(Phaser.Input.Keyboard.KeyCodes.J, false),
       K: kb.addKey(Phaser.Input.Keyboard.KeyCodes.K, false),
       E: kb.addKey(Phaser.Input.Keyboard.KeyCodes.E, false),
       C: kb.addKey(Phaser.Input.Keyboard.KeyCodes.C, false),
       SHIFT: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT, false),
+      TAB: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TAB, true),
     };
   }
 
@@ -768,7 +793,14 @@ export class GameScene extends Phaser.Scene {
       const show = pr.mapId === this.currentMap;
       entry.sprite.setVisible(show);
       entry.sprite.setPosition(pr.x, pr.y - 12);
-      entry.sprite.setFlipX(pr.facing === -1);
+      // Rotate projectile cleanly along its 2D diagonal trajectory!
+      if (Math.abs(pr.vy || 0) > 4) {
+        entry.sprite.setFlipX(false);
+        entry.sprite.setRotation(Math.atan2(pr.vy || 0, pr.vx));
+      } else {
+        entry.sprite.setRotation(0);
+        entry.sprite.setFlipX(pr.facing === -1);
+      }
 
       if (show) {
         if (isMax) {
@@ -901,7 +933,14 @@ export class GameScene extends Phaser.Scene {
     const targetHeight = m.type === 'ma_thu' ? 128 : m.type === 'soi_rung' ? 76 : 54;
     const shadowScale = m.type === 'ma_thu' ? 1.05 : m.type === 'soi_rung' ? 0.9 : 0.65;
     const shadow = this.add.image(m.x, m.y - 2, 'shadow_ellipse').setScale(shadowScale).setDepth(6);
-    const sprite = this.add.sprite(m.x, m.y, `mob_${m.type}`).setOrigin(0.5, 0.95).setDepth(8);
+    const sprite = this.add
+      .sprite(m.x, m.y, `mob_${m.type}`)
+      .setOrigin(0.5, 0.95)
+      .setDepth(8)
+      .setInteractive({ useHandCursor: true });
+    sprite.on('pointerdown', () => {
+      this.lockedTargetId = m.id;
+    });
     const baseScale = targetHeight / Math.max(1, sprite.height);
     sprite.setScale(baseScale);
 
@@ -943,7 +982,14 @@ export class GameScene extends Phaser.Scene {
 
   private createDummyVisual(d: DummyState): DummyVisual {
     const shadow = this.add.image(d.x, d.y - 2, 'shadow_ellipse').setScale(0.62).setDepth(6);
-    const sprite = this.add.sprite(d.x, d.y, 'prop_dummy').setOrigin(0.5, 0.95).setDepth(8);
+    const sprite = this.add
+      .sprite(d.x, d.y, 'prop_dummy')
+      .setOrigin(0.5, 0.95)
+      .setDepth(8)
+      .setInteractive({ useHandCursor: true });
+    sprite.on('pointerdown', () => {
+      this.lockedTargetId = d.id;
+    });
     sprite.setScale(94 / Math.max(1, sprite.height));
 
     const nameText = this.add
@@ -1453,6 +1499,57 @@ export class GameScene extends Phaser.Scene {
     return best;
   }
 
+  private getAvailableTargets(): Array<{ id: string; x: number; y: number; topY: number }> {
+    const list: Array<{ id: string; x: number; y: number; topY: number }> = [];
+    if (this.currentMap === 'rung_linh_thu') {
+      for (const [id, vis] of this.monsterVisuals.entries()) {
+        if (!vis.alive) continue;
+        const h = vis.type === 'ma_thu' ? 128 : vis.type === 'soi_rung' ? 76 : 54;
+        list.push({ id, x: vis.sprite.x, y: vis.targetY, topY: vis.targetY - h - 42 });
+      }
+    } else {
+      for (const [id, dVis] of this.dummyVisuals.entries()) {
+        list.push({ id, x: dVis.x, y: dVis.y, topY: dVis.y - 134 });
+      }
+    }
+    return list;
+  }
+
+  private getLockedTarget(): { id: string; x: number; y: number; topY: number } | null {
+    const targets = this.getAvailableTargets();
+    if (targets.length === 0) {
+      this.lockedTargetId = null;
+      return null;
+    }
+    if (this.lockedTargetId) {
+      const found = targets.find((t) => t.id === this.lockedTargetId);
+      if (found && Math.abs(found.x - this.localX) < 680) return found;
+      this.lockedTargetId = null;
+    }
+    // Auto-lock nearest target within 440px
+    let best: { id: string; x: number; y: number; topY: number } | null = null;
+    let bestDist = 440;
+    for (const t of targets) {
+      const d = Math.abs(t.x - this.localX);
+      if (d < bestDist) {
+        bestDist = d;
+        best = t;
+      }
+    }
+    if (best) this.lockedTargetId = best.id;
+    return best;
+  }
+
+  private cycleLockedTarget(): void {
+    const targets = this.getAvailableTargets()
+      .filter((t) => Math.abs(t.x - this.localX) < 640)
+      .sort((a, b) => Math.abs(a.x - this.localX) - Math.abs(b.x - this.localX));
+    if (targets.length === 0) return;
+    const idx = targets.findIndex((t) => t.id === this.lockedTargetId);
+    const next = targets[(idx + 1) % targets.length];
+    this.lockedTargetId = next.id;
+  }
+
   private updateLocalPlayer(dt: number): void {
     if (!this.selfPlayer) return;
 
@@ -1500,16 +1597,23 @@ export class GameScene extends Phaser.Scene {
       } else {
         const left = this.keys.A.isDown || this.keys.LEFT.isDown;
         const right = this.keys.D.isDown || this.keys.RIGHT.isDown;
+        const upHeld = this.keys.SPACE.isDown || this.keys.W.isDown || this.keys.UP.isDown;
+        const downHeld = this.keys.S.isDown || this.keys.DOWN.isDown;
         const jumpPressed =
           Phaser.Input.Keyboard.JustDown(this.keys.SPACE) ||
           Phaser.Input.Keyboard.JustDown(this.keys.W) ||
           Phaser.Input.Keyboard.JustDown(this.keys.UP);
 
+        if (Phaser.Input.Keyboard.JustDown(this.keys.TAB)) {
+          this.cycleLockedTarget();
+        }
+
+        const speedMult = this.isFlying ? 1.28 : 1.0;
         if (left && !right) {
-          this.localVx = -effectiveSpeed;
+          this.localVx = -effectiveSpeed * speedMult;
           this.localFacing = -1;
         } else if (right && !left) {
-          this.localVx = effectiveSpeed;
+          this.localVx = effectiveSpeed * speedMult;
           this.localFacing = 1;
         } else {
           this.localVx = 0;
@@ -1518,7 +1622,45 @@ export class GameScene extends Phaser.Scene {
         if (jumpPressed && this.onGround) {
           this.localVy = WORLD_CONFIG.JUMP_VELOCITY;
           this.onGround = false;
+          this.airHoldMs = 0;
           soundFX.playJump();
+        }
+
+        // Hold W/Space/Up while airborne to activate Free Aerial Flight (Bay Khinh Công)!
+        const hasKi = (this.selfPlayer.mp ?? 100) > 2;
+        if (!this.onGround && upHeld && hasKi) {
+          this.airHoldMs += dt * 1000;
+          if (this.airHoldMs >= 165) {
+            this.isFlying = true;
+          }
+        }
+        if (!hasKi) {
+          this.isFlying = false;
+        }
+
+        if (this.isFlying) {
+          if (upHeld) this.localVy = -225;
+          else if (downHeld) this.localVy = 240;
+          else this.localVy = Phaser.Math.Linear(this.localVy, 0, 0.25);
+
+          // Jetstream trail behind character while flying!
+          if (this.time.now - this.lastJetstreamAt > 55) {
+            this.lastJetstreamAt = this.time.now;
+            const jet = this.add
+              .image(this.localX - this.localFacing * 24, this.localY - 38, 'spark_px')
+              .setTint(Math.random() < 0.5 ? 0xe3fafc : 0x66f0ff)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(0.75)
+              .setDepth(9);
+            this.tweens.add({
+              targets: jet,
+              x: jet.x - this.localFacing * 36,
+              alpha: 0,
+              scale: 0.1,
+              duration: 240,
+              onComplete: () => jet.destroy(),
+            });
+          }
         }
 
         if (Phaser.Input.Keyboard.JustDown(this.keys.SHIFT)) {
@@ -1558,12 +1700,14 @@ export class GameScene extends Phaser.Scene {
 
     const mapW = MAP_CONFIGS[this.currentMap].width;
     const prevY = this.localY;
-    this.localVy += WORLD_CONFIG.GRAVITY * dt;
+    if (!this.isFlying) {
+      this.localVy += WORLD_CONFIG.GRAVITY * dt;
+    }
     this.localX = Math.max(36, Math.min(mapW - 36, this.localX + this.localVx * dt));
-    this.localY += this.localVy * dt;
+    this.localY = Math.max(100, this.localY + this.localVy * dt);
 
     this.onGround = false;
-    if (this.currentMap === 'rung_linh_thu' && this.localVy >= 0) {
+    if (this.currentMap === 'rung_linh_thu' && this.localVy >= 0 && !this.isFlying) {
       for (const plat of this.platforms) {
         const withinX = Math.abs(this.localX - plat.x) <= plat.width * 0.5;
         if (withinX && prevY <= plat.y + 4 && this.localY >= plat.y) {
@@ -1579,6 +1723,18 @@ export class GameScene extends Phaser.Scene {
       this.localY = WORLD_CONFIG.GROUND_Y;
       this.localVy = 0;
       this.onGround = true;
+      this.isFlying = false;
+      this.airHoldMs = 0;
+    }
+
+    // Update red Target Lock arrow above locked monster/dummy
+    const locked = this.getLockedTarget();
+    if (locked) {
+      this.targetArrow
+        .setPosition(locked.x, locked.topY + Math.sin(this.animClock * 0.01) * 5)
+        .setVisible(true);
+    } else {
+      this.targetArrow.setVisible(false);
     }
 
     // Map portal transition check
@@ -1619,11 +1775,13 @@ export class GameScene extends Phaser.Scene {
 
     if (now - this.lastMoveSentAt >= 50) {
       this.lastMoveSentAt = now;
-      const moveAnim: 'idle' | 'run' | 'jump' = !this.onGround
-        ? 'jump'
-        : Math.abs(this.localVx) > 5
-          ? 'run'
-          : 'idle';
+      const moveAnim: 'idle' | 'run' | 'jump' | 'fly' = this.isFlying
+        ? 'fly'
+        : !this.onGround
+          ? 'jump'
+          : Math.abs(this.localVx) > 5
+            ? 'run'
+            : 'idle';
       gameSocket.sendMove({
         x: Math.round(this.localX),
         y: Math.round(this.localY),
@@ -1692,10 +1850,50 @@ export class GameScene extends Phaser.Scene {
     const skillLv = this.selfPlayer.skillLevels?.[skill] || 1;
     const effectiveCooldown = Math.round(skillDef.cooldownMs * getSkillCooldownMultiplier(skillLv));
 
+    const locked = this.getLockedTarget();
+
     if (skill === 'punch') {
       if (now - this.lastPunchClientAt < effectiveCooldown) return;
       this.lastPunchClientAt = now;
+
+      // Ngọc Rồng Online Auto Gap-Closer: dash/teleport right up to locked target within 290px!
+      if (locked) {
+        const dx = locked.x - this.localX;
+        const absDx = Math.abs(dx);
+        if (absDx > 64 && absDx <= 290) {
+          const dir: 1 | -1 = dx >= 0 ? 1 : -1;
+          this.localFacing = dir;
+          const oldX = this.localX;
+          this.localX = Math.max(40, Math.min(MAP_CONFIGS[this.currentMap].width - 40, locked.x - dir * 50));
+          this.localY = WORLD_CONFIG.GROUND_Y;
+          this.isFlying = false;
+          // Speed-blur flash at origin
+          const blur = this.add
+            .image(oldX, this.localY - 46, 'spark_px')
+            .setTint(0xffe066)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(2.2, 2.8)
+            .setAlpha(0.6)
+            .setDepth(9);
+          this.tweens.add({ targets: blur, alpha: 0, scaleX: 0.3, duration: 180, onComplete: () => blur.destroy() });
+          gameSocket.sendMove({
+            x: Math.round(this.localX),
+            y: Math.round(this.localY),
+            vx: 0,
+            vy: 0,
+            facing: this.localFacing,
+            anim: 'run',
+          });
+        } else if (absDx <= 64) {
+          this.localFacing = dx >= 0 ? 1 : -1;
+        }
+      }
+
       if (skillLv < 5) soundFX.playPunch();
+      this.localAttackAnim = 'punch';
+      this.localAttackUntil = this.time.now + 250;
+      this.hudBridge.onCooldownTrigger('punch', effectiveCooldown);
+      gameSocket.sendAttack({ skill: 'punch', facing: this.localFacing });
     } else {
       if (now - this.lastBlastClientAt < effectiveCooldown) return;
       if ((this.selfPlayer.mp ?? 100) < COMBAT_CONFIG.BLAST_MP_COST) {
@@ -1714,13 +1912,38 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       this.lastBlastClientAt = now;
-      soundFX.playBlast();
-    }
+      if (locked) {
+        this.localFacing = locked.x >= this.localX ? 1 : -1;
+      }
 
-    this.localAttackAnim = skill;
-    this.localAttackUntil = this.time.now + (skill === 'punch' ? 250 : 340);
-    this.hudBridge.onCooldownTrigger(skill, effectiveCooldown);
-    gameSocket.sendAttack({ skill, facing: this.localFacing });
+      // 0.18s Kamehameha / Energy-Orb Charge-Up right in front of hands before firing!
+      const colorNum = parseInt(skillDef.color.replace('#', ''), 16);
+      const orb = this.add
+        .image(this.localX + this.localFacing * 26, this.localY - 46, 'spark_px')
+        .setTint(skillLv >= 5 ? 0xffe066 : colorNum)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setScale(0.3)
+        .setDepth(18);
+      this.tweens.add({
+        targets: orb,
+        scale: skillLv >= 5 ? 2.8 : 1.5,
+        duration: 175,
+        ease: 'Cubic.easeOut',
+        onComplete: () => orb.destroy(),
+      });
+
+      this.localAttackAnim = 'blast';
+      this.localAttackUntil = this.time.now + 380;
+      this.hudBridge.onCooldownTrigger('blast', effectiveCooldown);
+
+      const aimX = locked ? Math.round(locked.x) : undefined;
+      const aimY = locked ? Math.round(locked.y - 36) : undefined;
+      const castFacing = this.localFacing;
+      this.time.delayedCall(175, () => {
+        soundFX.playBlast();
+        gameSocket.sendAttack({ skill: 'blast', facing: castFacing, targetX: aimX, targetY: aimY });
+      });
+    }
   }
 
   private updateAllVisuals(dt: number): void {
@@ -1732,7 +1955,7 @@ export class GameScene extends Phaser.Scene {
       let x: number;
       let y: number;
       let facing: 1 | -1;
-      let state: 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
+      let state: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
 
       if (id === this.selfId) {
         x = this.localX;
@@ -1746,6 +1969,8 @@ export class GameScene extends Phaser.Scene {
           state = 'charge';
         } else if (this.time.now < this.localAttackUntil && this.localAttackAnim) {
           state = this.localAttackAnim;
+        } else if (this.isFlying) {
+          state = 'fly';
         } else if (!this.onGround) {
           state = 'jump';
         } else if (Math.abs(this.localVx) > 5) {

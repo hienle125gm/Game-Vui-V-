@@ -630,7 +630,7 @@ export interface PlayerState {
   chest: string[];
   quests: Record<string, PlayerQuestProgress>;
   alive: boolean;
-  anim: 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
+  anim: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
 }
 
 export interface MonsterState {
@@ -666,6 +666,7 @@ export interface ProjectileState {
   x: number;
   y: number;
   vx: number;
+  vy: number;
   facing: 1 | -1;
   color: string;
 }
@@ -717,12 +718,14 @@ export interface MovePayload {
   vx: number;
   vy: number;
   facing: 1 | -1;
-  anim: 'idle' | 'run' | 'jump';
+  anim: 'idle' | 'run' | 'jump' | 'fly';
 }
 
 export interface AttackPayload {
   skill: SkillType;
   facing: 1 | -1;
+  targetX?: number;
+  targetY?: number;
 }
 
 export interface AttackBroadcast {

@@ -245,6 +245,7 @@ export class GameWorld {
         x: Math.round(pr.x),
         y: Math.round(pr.y),
         vx: Math.round(pr.vx),
+        vy: Math.round(pr.vy),
         facing: pr.facing,
         color: pr.color,
       })),
@@ -674,7 +675,7 @@ export class GameWorld {
 
     const mapWidth = MAP_CONFIGS[player.mapId].width;
     const effectiveSpeed = this.computeSpeed(player);
-    const maxDx = effectiveSpeed * dt * 2.6 + (now < player.invulnUntil ? 220 : 65);
+    const maxDx = effectiveSpeed * dt * 3.0 + (now < player.invulnUntil ? 280 : 120);
     const clampedX = Math.max(36, Math.min(mapWidth - 36, Number(payload.x) || player.x));
     const dx = clampedX - player.x;
     if (Math.abs(dx) <= maxDx) {
@@ -683,16 +684,17 @@ export class GameWorld {
       player.x += Math.sign(dx) * maxDx;
     }
 
-    const clampedY = Math.max(120, Math.min(WORLD_CONFIG.GROUND_Y, Number(payload.y) || WORLD_CONFIG.GROUND_Y));
+    const clampedY = Math.max(100, Math.min(WORLD_CONFIG.GROUND_Y, Number(payload.y) || WORLD_CONFIG.GROUND_Y));
     player.y = clampedY;
-    player.vx = Math.max(-effectiveSpeed * 1.5, Math.min(effectiveSpeed * 1.5, Number(payload.vx) || 0));
+    player.vx = Math.max(-effectiveSpeed * 1.8, Math.min(effectiveSpeed * 1.8, Number(payload.vx) || 0));
     player.vy = Math.max(-700, Math.min(900, Number(payload.vy) || 0));
     player.facing = payload.facing === -1 ? -1 : 1;
 
     if (Math.abs(dx) > 4) player.charging = false;
 
     if (now > player.attackAnimUntil && !player.charging) {
-      player.anim = payload.anim === 'run' || payload.anim === 'jump' ? payload.anim : 'idle';
+      player.anim =
+        payload.anim === 'run' || payload.anim === 'jump' || payload.anim === 'fly' ? payload.anim : 'idle';
     }
   }
 
@@ -772,7 +774,9 @@ export class GameWorld {
         Math.round(skill.range * rangeMult),
         skill.projectileSpeed || 450,
         skill.color,
-        skillLv
+        skillLv,
+        payload.targetX,
+        payload.targetY
       );
     }
   }
@@ -853,19 +857,37 @@ export class GameWorld {
     maxDistance: number,
     speed: number,
     color: string,
-    skillLevel: number
+    skillLevel: number,
+    targetX?: number,
+    targetY?: number
   ): void {
     const id = `proj_${this.nextProjectileId++}`;
+    const startX = player.x + player.facing * (skillLevel >= 5 ? 46 : 28);
+    const startY = player.y - (skillLevel >= 5 ? 54 : 34);
+
+    let vx = player.facing * speed;
+    let vy = 0;
+    if (typeof targetX === 'number' && typeof targetY === 'number') {
+      const dx = targetX - startX;
+      const dy = targetY - startY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 10) {
+        vx = (dx / dist) * speed;
+        vy = (dy / dist) * speed;
+      }
+    }
+
     this.projectiles.set(id, {
       id,
       ownerId: player.id,
       mapId: player.mapId,
       classId: player.classId,
       skillLevel,
-      x: player.x + player.facing * (skillLevel >= 5 ? 46 : 28),
-      y: player.y - (skillLevel >= 5 ? 54 : 26),
-      vx: player.facing * speed,
-      facing: player.facing,
+      x: startX,
+      y: startY,
+      vx,
+      vy,
+      facing: vx >= 0 ? 1 : -1,
       color,
       damage,
       maxDistance,
@@ -1052,9 +1074,11 @@ export class GameWorld {
         player.respawnAt = undefined;
       } else if (player.alive) {
         if (player.charging) {
-          // Ki Charging: rapid MP & HP recovery!
           player.mp = Math.min(player.maxMp, player.mp + COMBAT_CONFIG.CHARGE_MP_PER_SEC * tickSec);
           player.hp = Math.min(player.maxHp, player.hp + COMBAT_CONFIG.CHARGE_HP_PER_SEC * tickSec);
+        } else if (player.anim === 'fly') {
+          // Gentle KI drain during aerial Khinh Công flight
+          player.mp = Math.max(0, player.mp - 6 * tickSec);
         } else {
           // Passive gentle MP regen
           if (player.mp < player.maxMp) {
@@ -1072,9 +1096,11 @@ export class GameWorld {
 
   private updateProjectiles(dt: number): void {
     for (const [id, proj] of this.projectiles.entries()) {
-      const step = proj.vx * dt;
-      proj.x += step;
-      proj.traveled += Math.abs(step);
+      const stepX = proj.vx * dt;
+      const stepY = proj.vy * dt;
+      proj.x += stepX;
+      proj.y += stepY;
+      proj.traveled += Math.hypot(stepX, stepY);
 
       const owner = this.players.get(proj.ownerId);
       let collided = false;
@@ -1127,7 +1153,14 @@ export class GameWorld {
       }
 
       const maxW = MAP_CONFIGS[proj.mapId].width;
-      if (collided || proj.traveled >= proj.maxDistance || proj.x < 0 || proj.x > maxW) {
+      if (
+        collided ||
+        proj.traveled >= proj.maxDistance ||
+        proj.x < 0 ||
+        proj.x > maxW ||
+        proj.y > WORLD_CONFIG.GROUND_Y + 12 ||
+        proj.y < 0
+      ) {
         this.projectiles.delete(id);
       }
     }
