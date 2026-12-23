@@ -33,7 +33,10 @@ import {
   WorldSnapshot,
 } from '../../shared/types';
 
+import { accountStore } from './accountStore';
+
 interface ServerPlayer extends PlayerState {
+  accountUsername?: string;
   lastPunchAt: number;
   lastBlastAt: number;
   lastCombatAt: number;
@@ -286,36 +289,104 @@ export class GameWorld {
     return COMBAT_CONFIG.BASE_MAX_MP + (p.level - 1) * 12;
   }
 
+  private persistPlayer(p: ServerPlayer): void {
+    if (!p.accountUsername) return;
+    accountStore.updateCharacter(p.accountUsername, {
+      name: p.name,
+      classId: p.classId,
+      level: p.level,
+      exp: p.exp,
+      availableExp: p.availableExp,
+      gold: p.gold,
+      upgrades: { ...p.upgrades },
+      skillLevels: { ...p.skillLevels },
+      equippedWeapon: p.equippedWeapon,
+      equippedArmor: p.equippedArmor,
+      equippedPants: p.equippedPants,
+      equippedHead: p.equippedHead,
+      inventory: [...p.inventory],
+      chest: [...p.chest],
+      quests: JSON.parse(JSON.stringify(p.quests)),
+    });
+  }
+
   public addPlayer(socketId: string, payload: JoinPayload): PlayerState {
+    const accountData = payload.accountUsername ? accountStore.getCharacter(payload.accountUsername) : null;
     const classId: MartialClassId =
-      payload.classId && CLASS_DEFINITIONS[payload.classId] ? payload.classId : 'thiet_quyen';
+      accountData?.classId && CLASS_DEFINITIONS[accountData.classId]
+        ? accountData.classId
+        : payload.classId && CLASS_DEFINITIONS[payload.classId]
+          ? payload.classId
+          : 'thiet_quyen';
     const def = CLASS_DEFINITIONS[classId];
-    const cleanName = this.sanitizeName(payload.name, def.name);
+    const cleanName = accountData ? accountData.name : this.sanitizeName(payload.name, def.name);
     const now = Date.now();
 
     const validItem = (id: unknown): id is string => typeof id === 'string' && Boolean(EQUIPMENT_DEFINITIONS[id]);
-    const savedInventory = Array.isArray(payload.savedInventory) ? payload.savedInventory.filter(validItem).slice(0, 24) : [];
-    const savedChest = Array.isArray(payload.savedChest) ? payload.savedChest.filter(validItem).slice(0, 24) : [];
-    const savedWeapon = validItem(payload.savedWeapon) ? payload.savedWeapon : null;
-    const savedArmor = validItem(payload.savedArmor) ? payload.savedArmor : null;
-    const savedPants = validItem(payload.savedPants) ? payload.savedPants : null;
-    const savedHead = validItem(payload.savedHead) ? payload.savedHead : null;
+    const savedInventory = accountData
+      ? accountData.inventory.filter(validItem)
+      : Array.isArray(payload.savedInventory)
+        ? payload.savedInventory.filter(validItem).slice(0, 24)
+        : [];
+    const savedChest = accountData
+      ? accountData.chest.filter(validItem)
+      : Array.isArray(payload.savedChest)
+        ? payload.savedChest.filter(validItem).slice(0, 24)
+        : [];
+    const savedWeapon = accountData
+      ? validItem(accountData.equippedWeapon)
+        ? accountData.equippedWeapon
+        : null
+      : validItem(payload.savedWeapon)
+        ? payload.savedWeapon
+        : null;
+    const savedArmor = accountData
+      ? validItem(accountData.equippedArmor)
+        ? accountData.equippedArmor
+        : null
+      : validItem(payload.savedArmor)
+        ? payload.savedArmor
+        : null;
+    const savedPants = accountData
+      ? validItem(accountData.equippedPants)
+        ? accountData.equippedPants
+        : null
+      : validItem(payload.savedPants)
+        ? payload.savedPants
+        : null;
+    const savedHead = accountData
+      ? validItem(accountData.equippedHead)
+        ? accountData.equippedHead
+        : null
+      : validItem(payload.savedHead)
+        ? payload.savedHead
+        : null;
     const clampSkillLv = (v: unknown) => {
       const n = Number(v);
       return Number.isFinite(n) ? Math.max(1, Math.min(SKILL_MAX_LEVEL, Math.floor(n))) : 1;
     };
-    const savedSkills = {
-      punch: clampSkillLv(payload.savedSkillLevels?.punch),
-      blast: clampSkillLv(payload.savedSkillLevels?.blast),
-    };
+    const savedSkills = accountData
+      ? {
+          punch: clampSkillLv(accountData.skillLevels?.punch),
+          blast: clampSkillLv(accountData.skillLevels?.blast),
+        }
+      : {
+          punch: clampSkillLv(payload.savedSkillLevels?.punch),
+          blast: clampSkillLv(payload.savedSkillLevels?.blast),
+        };
 
     const initialQuests: Record<string, PlayerQuestProgress> = {};
     for (const q of QUEST_DEFINITIONS) {
-      initialQuests[q.id] = { questId: q.id, status: 'available', progress: 0 };
+      initialQuests[q.id] = accountData?.quests?.[q.id]
+        ? { ...accountData.quests[q.id] }
+        : { questId: q.id, status: 'available', progress: 0 };
     }
+
+    const startLv = accountData ? Math.max(1, accountData.level) : 1;
 
     const player: ServerPlayer = {
       id: socketId,
+      accountUsername: accountData ? payload.accountUsername : undefined,
       name: cleanName,
       classId,
       mapId: 'rung_linh_thu',
@@ -329,13 +400,15 @@ export class GameWorld {
       mp: COMBAT_CONFIG.BASE_MAX_MP,
       maxMp: COMBAT_CONFIG.BASE_MAX_MP,
       charging: false,
-      level: 1,
-      exp: 0,
-      expToNext: getLevelBreakthroughCost(1),
-      availableExp: 0,
-      upgrades: { hp: 0, punch: 0, blast: 0, speed: 0 },
+      level: startLv,
+      exp: accountData ? accountData.exp : 0,
+      expToNext: getLevelBreakthroughCost(startLv),
+      availableExp: accountData ? accountData.availableExp : 0,
+      upgrades: accountData
+        ? { ...accountData.upgrades }
+        : { hp: 0, punch: 0, blast: 0, speed: 0 },
       skillLevels: savedSkills,
-      gold: 0,
+      gold: accountData ? accountData.gold : 0,
       equippedWeapon: savedWeapon,
       equippedArmor: savedArmor,
       equippedPants: savedPants,
@@ -357,15 +430,18 @@ export class GameWorld {
 
     player.maxHp = this.computeMaxHp(player);
     player.hp = player.maxHp;
+    player.maxMp = this.computeMaxMp(player);
+    player.mp = player.maxMp;
 
     this.players.set(socketId, player);
-    this.pushSystemMessage(`${cleanName} (${def.name}) đã tiến vào thế giới Võ Hiệp!`);
+    this.pushSystemMessage(`${cleanName} (${def.name} - Lv.${player.level}) đã tiến vào thế giới Võ Hiệp!`);
     return this.serializePlayer(player);
   }
 
   public removePlayer(socketId: string): void {
     const existing = this.players.get(socketId);
     if (!existing) return;
+    this.persistPlayer(existing);
     this.players.delete(socketId);
     this.pushSystemMessage(`${existing.name} đã rời khỏi trò chơi.`);
   }
@@ -401,6 +477,7 @@ export class GameWorld {
     player.hp = player.maxHp;
     player.alive = true;
     player.respawnAt = undefined;
+    this.persistPlayer(player);
     this.pushSystemMessage(`${player.name} đã chuyển sang môn phái ${def.name}!`);
     return this.serializePlayer(player);
   }
@@ -444,6 +521,7 @@ export class GameWorld {
     });
     this.pushSystemMessage(`${player.name} đã đột phá thành công lên Cấp ${player.level}! (+25 HP tối đa, +Sát thương cơ bản)`);
 
+    this.persistPlayer(player);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -471,6 +549,7 @@ export class GameWorld {
       player.hp = Math.min(player.maxHp, player.hp + cfg.bonusPerLevel);
     }
 
+    this.persistPlayer(player);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -506,6 +585,7 @@ export class GameWorld {
 
     const extraMsg = nextLv === SKILL_MAX_LEVEL ? ' (MAX - ĐỘT PHÁ CẢNH GIỚI!)' : '!';
     this.pushSystemMessage(`Đã nâng cấp ${skillName} lên Lv.${nextLv}${extraMsg}`);
+    this.persistPlayer(player);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -557,6 +637,7 @@ export class GameWorld {
 
     player.gold -= item.price;
     player.inventory.push(itemId);
+    this.persistPlayer(player);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -592,6 +673,7 @@ export class GameWorld {
       player.hp = Math.min(player.maxHp, player.hp);
     }
 
+    this.persistPlayer(player);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -618,6 +700,7 @@ export class GameWorld {
     }
     player.maxHp = this.computeMaxHp(player);
     player.hp = Math.min(player.maxHp, player.hp);
+    this.persistPlayer(player);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -640,6 +723,7 @@ export class GameWorld {
       const [itemId] = player.chest.splice(index, 1);
       player.inventory.push(itemId);
     }
+    this.persistPlayer(player);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -997,6 +1081,7 @@ export class GameWorld {
       });
       this.pushSystemMessage(`${player.name} đã đột phá lên Cấp ${player.level}!`);
     }
+    this.persistPlayer(player);
   }
 
   public handleChat(socketId: string, rawText: string): void {

@@ -647,4 +647,70 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
     ctx.fill();
     scene.textures.addCanvas('leaf_petal', c);
   }
+
+  // 16. Extending Martial-Arts Punching Arm & Fist (smooth extend/retract on J!)
+  if (!scene.textures.exists('vfx_punch_fist')) {
+    const [c, ctx] = createSmoothCanvas(86, 44);
+    // Motion-blur energy sleeve trail
+    const trail = ctx.createLinearGradient(2, 22, 58, 22);
+    trail.addColorStop(0, 'rgba(255, 215, 130, 0)');
+    trail.addColorStop(0.55, 'rgba(255, 190, 90, 0.72)');
+    trail.addColorStop(1, 'rgba(255, 225, 175, 0.95)');
+    ctx.fillStyle = trail;
+    ctx.beginPath();
+    ctx.moveTo(4, 15);
+    ctx.lineTo(56, 11);
+    ctx.lineTo(56, 33);
+    ctx.lineTo(4, 29);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bracer cuff
+    ctx.fillStyle = '#b91c1c';
+    ctx.strokeStyle = '#1f1414';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(42, 13, 14, 18, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cel-shaded clenched fist
+    const fistGrad = ctx.createRadialGradient(64, 18, 2, 66, 22, 16);
+    fistGrad.addColorStop(0, '#ffe8cc');
+    fistGrad.addColorStop(0.7, '#f7c59f');
+    fistGrad.addColorStop(1, '#d9986c');
+    ctx.fillStyle = fistGrad;
+    ctx.beginPath();
+    ctx.roundRect(54, 10, 24, 24, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Knuckle lines
+    ctx.strokeStyle = '#6b3e26';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(64, 11);
+    ctx.lineTo(64, 18);
+    ctx.moveTo(71, 11);
+    ctx.lineTo(71, 18);
+    ctx.stroke();
+
+    scene.textures.addCanvas('vfx_punch_fist', c);
+  }
+
+  // 17. Soft Stylized Rolling Dust Cloud (for running, braking, landing!)
+  if (!scene.textures.exists('dust_cloud')) {
+    const [c, ctx] = createSmoothCanvas(48, 36);
+    ctx.fillStyle = 'rgba(235, 226, 205, 0.85)';
+    ctx.beginPath();
+    ctx.arc(16, 22, 10, 0, Math.PI * 2);
+    ctx.arc(26, 16, 12, 0, Math.PI * 2);
+    ctx.arc(34, 23, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 252, 242, 0.7)';
+    ctx.beginPath();
+    ctx.arc(24, 14, 7, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('dust_cloud', c);
+  }
 }

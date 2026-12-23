@@ -11,26 +11,42 @@
       <div class="lobby-card">
         <div class="lobby-header">
           <h1 class="game-title">Võ Hiệp Online</h1>
-          <p class="game-subtitle">Tu luyện • Chiến đấu • Cùng nhau phiêu lưu tại Rừng Linh Thú & Làng Linh Thú</p>
+          <p class="game-subtitle">Tu luyện • Chiến đấu • Lưu trữ tài khoản trực tuyến 24/7</p>
         </div>
 
-        <div class="name-input-row">
-          <label for="player-name-input">Tên hiệp khách:</label>
-          <input
-            id="player-name-input"
-            type="text"
-            maxlength="16"
-            placeholder="Nhập tên nhân vật (VD: HỏaLinh)"
-            value="HiệpKhách"
-          />
+        <div class="auth-tabs">
+          <button id="auth-tab-login" type="button" class="auth-tab active">🔑 Đăng Nhập</button>
+          <button id="auth-tab-register" type="button" class="auth-tab">✨ Đăng Ký Tài Khoản</button>
         </div>
 
-        <div class="class-grid" id="class-grid"></div>
+        <div class="auth-form-row">
+          <div class="auth-field">
+            <label for="auth-username">Tài khoản:</label>
+            <input id="auth-username" type="text" maxlength="20" placeholder="VD: hiepkhach01" autocomplete="username" />
+          </div>
+          <div class="auth-field">
+            <label for="auth-password">Mật khẩu:</label>
+            <input id="auth-password" type="password" maxlength="40" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
+          </div>
+          <div id="register-name-wrap" class="auth-field hidden">
+            <label for="player-name-input">Tên hiệp khách:</label>
+            <input id="player-name-input" type="text" maxlength="16" placeholder="VD: HỏaLinh" value="HiệpKhách" />
+          </div>
+        </div>
+
+        <div id="auth-error" class="auth-error"></div>
+
+        <div id="register-class-section" class="hidden">
+          <div class="class-grid" id="class-grid"></div>
+        </div>
 
         <div class="lobby-footer">
-          <button id="btn-start-game" class="btn-primary">Bắt Đầu Phiêu Lưu</button>
+          <div class="lobby-btn-group">
+            <button id="btn-start-game" type="button" class="btn-primary">Đăng Nhập & Vào Game</button>
+            <button id="btn-guest-play" type="button" class="btn-secondary">Chơi Nhanh (Khách)</button>
+          </div>
           <div class="controls-hint">
-            Điều khiển: <kbd>A</kbd><kbd>D</kbd> Di chuyển • <kbd>Space</kbd> Nhảy • <kbd>J</kbd> Đấm • <kbd>K</kbd> Chưởng • <kbd>E</kbd> Tương tác NPC • <kbd>B</kbd> Túi đồ • <kbd>Enter</kbd> Chat
+            <kbd>A</kbd><kbd>D</kbd> Chạy • Giữ <kbd>W</kbd>/<kbd>Space</kbd> Bay • <kbd>Shift</kbd> Lướt • <kbd>J</kbd> Đấm • <kbd>K</kbd> Chưởng • Giữ <kbd>C</kbd> Gồng Khí • <kbd>Tab</kbd> Khóa mục tiêu • <kbd>E</kbd> NPC
           </div>
         </div>
       </div>

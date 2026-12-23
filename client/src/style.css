@@ -1249,6 +1249,84 @@ kbd {
   font-size: 24px;
 }
 
+/* Online Account Auth Tabs in Lobby */
+.auth-tabs {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.auth-tab {
+  padding: 9px 22px;
+  border-radius: 9px;
+  border: 1.5px solid #3c5470;
+  background: #142233;
+  color: #adb5bd;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: linear-gradient(180deg, #2d4868 0%, #1a2d44 100%);
+  border-color: #ffd43b;
+  color: #ffd43b;
+}
+
+.auth-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auth-field label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffe066;
+}
+
+.auth-field input {
+  width: 210px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 2px solid #3c5470;
+  background: #0d1620;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  user-select: text;
+}
+
+.auth-field input:focus {
+  outline: none;
+  border-color: #f59f00;
+}
+
+.auth-error {
+  min-height: 20px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ff8787;
+  margin-bottom: 10px;
+}
+
+.lobby-btn-group {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 .bag-panel {
   display: flex;
   flex-direction: column;

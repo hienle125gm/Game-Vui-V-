@@ -26,6 +26,7 @@ export class CharacterRig {
   private readonly auraGlow: Phaser.GameObjects.Image;
   private readonly kiChargeSprite: Phaser.GameObjects.Image;
   private readonly charSprite: Phaser.GameObjects.Sprite;
+  private readonly punchFistSprite: Phaser.GameObjects.Image;
   private readonly weaponPivot: Phaser.GameObjects.Container;
   private readonly weaponSprite: Phaser.GameObjects.Image;
 
@@ -36,6 +37,8 @@ export class CharacterRig {
   private baseScale = 0.45;
   private attackStartAt = 0;
   private attackKind: 'punch' | 'blast' | null = null;
+  private punchComboStep: 1 | 2 | 3 = 1;
+  private landSquashUntil = 0;
 
   private curOffsetX = 0;
   private curOffsetY = 0;
@@ -45,6 +48,7 @@ export class CharacterRig {
   private curWeaponAngle = -16;
   private curWeaponX = 22;
   private curWeaponY = -44;
+  private curFistExt = 0;
 
   constructor(private scene: Phaser.Scene, x: number, y: number, classId: MartialClassId) {
     this.classId = classId;
@@ -66,6 +70,14 @@ export class CharacterRig {
 
     this.charSprite = scene.add.sprite(0, 0, `char_${classId}`).setOrigin(0.5, 0.97);
 
+    // Extending/retracting martial arts punching fist overlay
+    this.punchFistSprite = scene.add
+      .image(18, -46, 'vfx_punch_fist')
+      .setOrigin(0.15, 0.5)
+      .setScale(0.85)
+      .setAlpha(0)
+      .setVisible(false);
+
     this.weaponPivot = scene.add.container(22, -44);
     this.weaponSprite = scene.add
       .image(0, 0, 'weapon_sword_thanh_phong')
@@ -74,7 +86,7 @@ export class CharacterRig {
       .setVisible(false);
     this.weaponPivot.add(this.weaponSprite);
 
-    this.root.add([this.auraGlow, this.kiChargeSprite, this.charSprite, this.weaponPivot]);
+    this.root.add([this.auraGlow, this.kiChargeSprite, this.charSprite, this.punchFistSprite, this.weaponPivot]);
     this.applyTexture();
   }
 
@@ -125,9 +137,14 @@ export class CharacterRig {
     }
   }
 
-  public triggerAttack(skill: 'punch' | 'blast', now: number): void {
+  public triggerAttack(skill: 'punch' | 'blast', now: number, comboStep: 1 | 2 | 3 = 1): void {
     this.attackKind = skill;
     this.attackStartAt = now;
+    this.punchComboStep = comboStep;
+  }
+
+  public triggerLandSquash(now: number): void {
+    this.landSquashUntil = now + 130;
   }
 
   public flashHurt(): void {
@@ -226,6 +243,35 @@ export class CharacterRig {
       tScaleX = 1 - breath * 0.012;
       tWY = handY + breath * 2;
       tWA = -14 + breath * 4;
+    }
+
+    if (now < this.landSquashUntil && state !== 'fly' && state !== 'jump') {
+      tScaleX *= 1.15;
+      tScaleY *= 0.85;
+    }
+
+    // Smooth extending & retracting punching fist when pressing J (retract smoothly when released!)
+    let targetFistExt = 0;
+    if (inPunch && !this.weaponId) {
+      const el = now - this.attackStartAt;
+      if (el >= 35 && el <= 165) {
+        targetFistExt = 1; // Full forward punch extension!
+      } else {
+        targetFistExt = 0; // Smoothly retracts back into shoulder/hand!
+      }
+    }
+    this.curFistExt = Phaser.Math.Linear(this.curFistExt, targetFistExt, Math.min(1, dt * 26));
+    if (this.curFistExt > 0.04 && !this.weaponId) {
+      const yOff = this.punchComboStep === 2 ? -54 : this.punchComboStep === 3 ? -40 : -46;
+      const ang = this.punchComboStep === 3 ? -10 : this.punchComboStep === 2 ? 6 : 0;
+      this.punchFistSprite
+        .setVisible(true)
+        .setPosition(10 + this.curFistExt * 36, yOff + this.curOffsetY)
+        .setScale(0.6 + this.curFistExt * 0.45, 0.75 + this.curFistExt * 0.25)
+        .setAngle(ang)
+        .setAlpha(Math.min(1, this.curFistExt * 1.4));
+    } else {
+      this.punchFistSprite.setVisible(false);
     }
 
     this.curOffsetX = Phaser.Math.Linear(this.curOffsetX, tOffX, smooth);

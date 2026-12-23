@@ -51,6 +51,17 @@ const lobbyOverlay = document.getElementById('lobby-overlay')!;
 const classGrid = document.getElementById('class-grid')!;
 const nameInput = document.getElementById('player-name-input') as HTMLInputElement;
 const btnStart = document.getElementById('btn-start-game')!;
+const btnGuestPlay = document.getElementById('btn-guest-play')!;
+const authTabLogin = document.getElementById('auth-tab-login')!;
+const authTabRegister = document.getElementById('auth-tab-register')!;
+const authUsernameInput = document.getElementById('auth-username') as HTMLInputElement;
+const authPasswordInput = document.getElementById('auth-password') as HTMLInputElement;
+const registerNameWrap = document.getElementById('register-name-wrap')!;
+const registerClassSection = document.getElementById('register-class-section')!;
+const authErrorEl = document.getElementById('auth-error')!;
+
+let authMode: 'login' | 'register' = 'login';
+let loggedInUsername: string | undefined = undefined;
 
 const hudLayer = document.getElementById('hud-layer')!;
 const hudPlayerCard = document.getElementById('hud-player-card')!;
@@ -860,8 +871,78 @@ const hudBridge: HudBridge = {
   isInputBlocked: () => isMenuOpen || isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isChatFocused,
 };
 
-function startGame(): void {
+function setAuthMode(mode: 'login' | 'register'): void {
+  authMode = mode;
+  authErrorEl.textContent = '';
+  authTabLogin.classList.toggle('active', mode === 'login');
+  authTabRegister.classList.toggle('active', mode === 'register');
+  registerNameWrap.classList.toggle('hidden', mode !== 'register');
+  registerClassSection.classList.toggle('hidden', mode !== 'register');
+  btnStart.textContent = mode === 'login' ? 'Đăng Nhập & Vào Game' : 'Tạo Tài Khoản & Bắt Đầu';
+}
+
+authTabLogin.addEventListener('click', () => setAuthMode('login'));
+authTabRegister.addEventListener('click', () => setAuthMode('register'));
+
+async function handleAuthSubmit(): Promise<void> {
+  const username = authUsernameInput.value.trim();
+  const password = authPasswordInput.value;
+  authErrorEl.textContent = '';
+
+  if (!username || !password) {
+    authErrorEl.textContent = 'Vui lòng nhập đầy đủ Tài khoản và Mật khẩu!';
+    return;
+  }
+
+  btnStart.setAttribute('disabled', 'true');
+  btnStart.textContent = authMode === 'login' ? 'Đang đăng nhập...' : 'Đang tạo tài khoản...';
+
+  try {
+    const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+    const body =
+      authMode === 'login'
+        ? { username, password }
+        : {
+            username,
+            password,
+            characterName: nameInput.value.trim() || username,
+            classId: selectedClass,
+          };
+
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) {
+      authErrorEl.textContent = data.error || 'Đăng nhập / Đăng ký thất bại!';
+      btnStart.removeAttribute('disabled');
+      btnStart.textContent = authMode === 'login' ? 'Đăng Nhập & Vào Game' : 'Tạo Tài Khoản & Bắt Đầu';
+      return;
+    }
+
+    loggedInUsername = data.username;
+    try {
+      localStorage.setItem('vohiep_last_username', data.username);
+    } catch {
+      // ignore
+    }
+    launchGameSession(data.character.name, data.character.classId, data.username);
+  } catch {
+    authErrorEl.textContent = 'Không thể kết nối máy chủ! Hãy thử lại.';
+    btnStart.removeAttribute('disabled');
+    btnStart.textContent = authMode === 'login' ? 'Đăng Nhập & Vào Game' : 'Tạo Tài Khoản & Bắt Đầu';
+  }
+}
+
+function startGuestPlay(): void {
+  loggedInUsername = undefined;
   const playerName = nameInput.value.trim() || CLASS_DEFINITIONS[selectedClass].name;
+  launchGameSession(playerName, selectedClass, undefined);
+}
+
+function launchGameSession(playerName: string, classId: MartialClassId, accountUsername?: string): void {
   btnStart.setAttribute('disabled', 'true');
   btnStart.textContent = 'Đang kết nối máy chủ...';
 
@@ -940,7 +1021,8 @@ function startGame(): void {
 
   gameSocket.joinGame({
     name: playerName,
-    classId: selectedClass,
+    classId,
+    accountUsername: accountUsername || loggedInUsername,
     savedChest: saved.chest,
     savedInventory: saved.inventory,
     savedWeapon: saved.weapon,
@@ -1028,7 +1110,7 @@ tabBag.addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (!lobbyOverlay.classList.contains('hidden')) {
-    if (e.key === 'Enter') startGame();
+    if (e.key === 'Enter') handleAuthSubmit();
     return;
   }
 
@@ -1076,7 +1158,16 @@ document.querySelectorAll('.btn-class-switch').forEach((btn) => {
   });
 });
 
-btnStart.addEventListener('click', startGame);
+btnStart.addEventListener('click', () => handleAuthSubmit());
+btnGuestPlay.addEventListener('click', startGuestPlay);
+
+try {
+  const lastUser = localStorage.getItem('vohiep_last_username');
+  if (lastUser) authUsernameInput.value = lastUser;
+} catch {
+  // ignore
+}
 
 renderClassSelection();
+setAuthMode('login');
 startCooldownTicker();

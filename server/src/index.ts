@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { Server } from 'socket.io';
 import { GameWorld } from './gameWorld';
+import { accountStore } from './accountStore';
 import {
   AttackPayload,
   EquipSlot,
@@ -20,6 +21,28 @@ const PORT = Number(process.env.PORT) || 3001;
 
 const app = express();
 app.use(cors());
+app.use(express.json());
+
+// Auth REST APIs (Register & Login with hashed password + server-side character persistence)
+app.post('/api/auth/register', (req, res) => {
+  const { username, password, characterName, classId } = req.body || {};
+  const result = accountStore.register(username, password, characterName, classId || 'thiet_quyen');
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
+  res.json(result);
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = req.body || {};
+  const result = accountStore.login(username, password);
+  if (!result.ok) {
+    res.status(401).json(result);
+    return;
+  }
+  res.json(result);
+});
 
 const clientDistCandidates = [
   path.resolve(__dirname, '../../../client/dist'),

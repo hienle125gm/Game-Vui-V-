@@ -114,6 +114,11 @@ export class GameScene extends Phaser.Scene {
   private isFlying = false;
   private airHoldMs = 0;
   private lastJetstreamAt = 0;
+  private coyoteUntil = 0;
+  private jumpBufferUntil = 0;
+  private punchBufferUntil = 0;
+  private dashBufferUntil = 0;
+  private cameraLookAheadX = 0;
   private lockedTargetId: string | null = null;
   private targetArrow!: Phaser.GameObjects.Text;
   private hitstopUntil = 0;
@@ -540,6 +545,30 @@ export class GameScene extends Phaser.Scene {
       );
     }
     soundFX.startBgm(mapId === 'lang_linh_thu' ? 'village' : 'forest');
+
+    this.cameras.main.fadeIn(280, 8, 12, 20);
+    const mapTitle = this.add
+      .text(this.cameras.main.width / 2, 165, `⛩ ${MAP_CONFIGS[mapId].name} ⛩`, {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '26px',
+        fontStyle: 'bold',
+        color: '#ffe066',
+        stroke: '#1a0a00',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(35)
+      .setAlpha(0);
+    this.tweens.add({
+      targets: mapTitle,
+      alpha: 1,
+      y: 148,
+      duration: 320,
+      hold: 950,
+      yoyo: true,
+      onComplete: () => mapTitle.destroy(),
+    });
 
     const mapW = MAP_CONFIGS[mapId].width;
     this.cameras.main.setBounds(0, 0, mapW, WORLD_CONFIG.HEIGHT);
@@ -1028,7 +1057,7 @@ export class GameScene extends Phaser.Scene {
       vis.facing = event.facing;
       vis.anim = event.skill;
       vis.attackUntil = this.time.now + (event.skill === 'punch' ? 250 : 320);
-      vis.rig.triggerAttack(event.skill, this.time.now);
+      vis.rig.triggerAttack(event.skill, this.time.now, event.comboStep || 1);
     }
 
     const skillDef = CLASS_DEFINITIONS[event.classId].skills[event.skill];
@@ -1144,6 +1173,13 @@ export class GameScene extends Phaser.Scene {
       if (mVis && mVis.alive) {
         mVis.sprite.setTintFill(0xffffff);
         this.time.delayedCall(90, () => mVis.sprite.clearTint());
+        this.tweens.add({
+          targets: mVis.sprite,
+          angle: { from: -10, to: 10 },
+          duration: 55,
+          yoyo: true,
+          onComplete: () => mVis.sprite.setAngle(0),
+        });
         this.spawnBurstParticles(event.x, event.y + 10, event.skill === 'blast' ? 0xff922b : 0xff4d4f, 10);
       }
       if (event.attackerId === this.selfId) {
@@ -1220,6 +1256,25 @@ export class GameScene extends Phaser.Scene {
   }): void {
     if (this.currentMap !== 'rung_linh_thu') return;
     this.spawnBurstParticles(data.x, data.y - 34, 0xffd43b, 18);
+    const mVis = this.monsterVisuals.get(data.monsterId);
+    if (mVis) {
+      const ghost = this.add
+        .sprite(data.x, data.y, mVis.sprite.texture.key)
+        .setOrigin(0.5, 0.95)
+        .setScale(mVis.baseScale)
+        .setTint(0xffcccc)
+        .setDepth(9);
+      this.tweens.add({
+        targets: ghost,
+        x: data.x + (data.x >= this.localX ? 46 : -46),
+        y: data.y - 24,
+        angle: data.x >= this.localX ? 38 : -38,
+        alpha: 0,
+        duration: 380,
+        ease: 'Cubic.easeOut',
+        onComplete: () => ghost.destroy(),
+      });
+    }
 
     // Spawn physical bouncing gold coins that magnetize into the player!
     const coinCount = Math.min(6, Math.max(2, Math.ceil(data.gold / 3)));
@@ -1609,21 +1664,39 @@ export class GameScene extends Phaser.Scene {
         }
 
         const speedMult = this.isFlying ? 1.28 : 1.0;
+        const maxVx = effectiveSpeed * speedMult;
+        const accel = this.isFlying ? 1400 : 1950;
+        const friction = this.isFlying ? 950 : 1650;
+
         if (left && !right) {
-          this.localVx = -effectiveSpeed * speedMult;
+          if (this.localVx > 80 && this.onGround) this.spawnDustCloud(this.localX, this.localY, 1);
+          this.localVx = Math.max(-maxVx, this.localVx - accel * dt);
           this.localFacing = -1;
         } else if (right && !left) {
-          this.localVx = effectiveSpeed * speedMult;
+          if (this.localVx < -80 && this.onGround) this.spawnDustCloud(this.localX, this.localY, -1);
+          this.localVx = Math.min(maxVx, this.localVx + accel * dt);
           this.localFacing = 1;
         } else {
-          this.localVx = 0;
+          if (Math.abs(this.localVx) <= friction * dt) this.localVx = 0;
+          else this.localVx -= Math.sign(this.localVx) * friction * dt;
         }
 
-        if (jumpPressed && this.onGround) {
+        if (jumpPressed) {
+          this.jumpBufferUntil = this.time.now + 125;
+        }
+
+        if (this.time.now <= this.jumpBufferUntil && (this.onGround || this.time.now <= this.coyoteUntil)) {
           this.localVy = WORLD_CONFIG.JUMP_VELOCITY;
           this.onGround = false;
+          this.coyoteUntil = 0;
+          this.jumpBufferUntil = 0;
           this.airHoldMs = 0;
+          this.spawnDustCloud(this.localX, this.localY, -this.localFacing);
           soundFX.playJump();
+        }
+
+        if (!upHeld && !this.isFlying && this.localVy < -170) {
+          this.localVy *= 0.72;
         }
 
         // Hold W/Space/Up while airborne to activate Free Aerial Flight (Bay Khinh Công)!
@@ -1664,7 +1737,10 @@ export class GameScene extends Phaser.Scene {
         }
 
         if (Phaser.Input.Keyboard.JustDown(this.keys.SHIFT)) {
-          this.tryTriggerDash();
+          this.dashBufferUntil = this.time.now + 140;
+        }
+        if (this.time.now <= this.dashBufferUntil) {
+          if (this.tryTriggerDash()) this.dashBufferUntil = 0;
         }
       }
 
@@ -1673,7 +1749,10 @@ export class GameScene extends Phaser.Scene {
           this.isLocalCharging = false;
           gameSocket.setCharging(false);
         }
-        this.tryTriggerSkill('punch');
+        this.punchBufferUntil = this.time.now + 145;
+      }
+      if (this.time.now <= this.punchBufferUntil) {
+        if (this.tryTriggerSkill('punch')) this.punchBufferUntil = 0;
       }
       if (Phaser.Input.Keyboard.JustDown(this.keys.K)) {
         if (this.isLocalCharging) {
@@ -1706,6 +1785,7 @@ export class GameScene extends Phaser.Scene {
     this.localX = Math.max(36, Math.min(mapW - 36, this.localX + this.localVx * dt));
     this.localY = Math.max(100, this.localY + this.localVy * dt);
 
+    const wasOnGround = this.onGround;
     this.onGround = false;
     if (this.currentMap === 'rung_linh_thu' && this.localVy >= 0 && !this.isFlying) {
       for (const plat of this.platforms) {
@@ -1725,6 +1805,15 @@ export class GameScene extends Phaser.Scene {
       this.onGround = true;
       this.isFlying = false;
       this.airHoldMs = 0;
+    }
+
+    if (this.onGround) {
+      this.coyoteUntil = this.time.now + 100;
+      if (!wasOnGround) {
+        this.playerVisuals.get(this.selfId)?.rig.triggerLandSquash(this.time.now);
+        this.spawnDustCloud(this.localX - 10, this.localY, -1);
+        this.spawnDustCloud(this.localX + 10, this.localY, 1);
+      }
     }
 
     // Update red Target Lock arrow above locked monster/dummy
@@ -1749,29 +1838,21 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Running foot dust puff (faster cadence for +35% speed)
-    if (this.onGround && Math.abs(this.localVx) > 20 && now - this.lastDustAt > 160) {
+    // Stylized rolling dust clouds kicking up behind heels while running!
+    if (this.onGround && Math.abs(this.localVx) > 35 && now - this.lastDustAt > 115) {
       this.lastDustAt = now;
-      const dust = this.add
-        .image(this.localX - this.localFacing * 14, this.localY - 6, 'spark_px')
-        .setTint(0xd8e2dc)
-        .setAlpha(0.55)
-        .setScale(0.45)
-        .setDepth(6);
-      this.tweens.add({
-        targets: dust,
-        y: dust.y - 12,
-        x: dust.x - this.localFacing * 10,
-        alpha: 0,
-        scale: 0.9,
-        duration: 240,
-        onComplete: () => dust.destroy(),
-      });
+      this.spawnDustCloud(this.localX - this.localFacing * 14, this.localY, -this.localFacing);
     }
 
+    // Smooth Camera Look-Ahead (+85px toward facing direction!)
     const cam = this.cameras.main;
-    const targetScrollX = Phaser.Math.Clamp(this.localX - cam.width * 0.5, 0, Math.max(0, mapW - cam.width));
-    cam.scrollX = Phaser.Math.Linear(cam.scrollX, targetScrollX, 0.16);
+    this.cameraLookAheadX = Phaser.Math.Linear(this.cameraLookAheadX, this.localFacing * 85, 0.08);
+    const targetScrollX = Phaser.Math.Clamp(
+      this.localX + this.cameraLookAheadX - cam.width * 0.5,
+      0,
+      Math.max(0, mapW - cam.width)
+    );
+    cam.scrollX = Phaser.Math.Linear(cam.scrollX, targetScrollX, 0.14);
 
     if (now - this.lastMoveSentAt >= 50) {
       this.lastMoveSentAt = now;
@@ -1793,21 +1874,39 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  public tryTriggerDash(): void {
-    if (!this.selfPlayer || !this.selfPlayer.alive || this.isDashing) return;
+  private spawnDustCloud(x: number, y: number, driftDir: number): void {
+    const dust = this.add
+      .image(x, y - 8, 'dust_cloud')
+      .setScale(Phaser.Math.FloatBetween(0.42, 0.72))
+      .setAlpha(0.8)
+      .setDepth(6);
+    this.tweens.add({
+      targets: dust,
+      x: x + driftDir * Phaser.Math.Between(16, 34),
+      y: y - Phaser.Math.Between(14, 28),
+      scale: 1.15,
+      alpha: 0,
+      duration: Phaser.Math.Between(260, 380),
+      ease: 'Cubic.easeOut',
+      onComplete: () => dust.destroy(),
+    });
+  }
+
+  public tryTriggerDash(): boolean {
+    if (!this.selfPlayer || !this.selfPlayer.alive || this.isDashing) return false;
     const now = performance.now();
-    if (now - this.lastDashClientAt < COMBAT_CONFIG.DASH_COOLDOWN_MS) return;
+    if (now - this.lastDashClientAt < COMBAT_CONFIG.DASH_COOLDOWN_MS) return false;
     this.lastDashClientAt = now;
     this.isDashing = true;
     soundFX.playDash();
     this.hudBridge.onCooldownTrigger('dash', COMBAT_CONFIG.DASH_COOLDOWN_MS);
     gameSocket.sendDash();
+    this.spawnDustCloud(this.localX, this.localY, -this.localFacing);
 
     const mapW = MAP_CONFIGS[this.currentMap].width;
     const startX = this.localX;
     const targetX = Math.max(40, Math.min(mapW - 40, startX + this.localFacing * 165));
 
-    // Spawn 4 ghost afterimages along the dash path
     for (let i = 0; i < 4; i++) {
       const gx = Phaser.Math.Linear(startX, targetX, i / 4);
       this.time.delayedCall(i * 30, () => {
@@ -1841,10 +1940,11 @@ export class GameScene extends Phaser.Scene {
         this.isDashing = false;
       },
     });
+    return true;
   }
 
-  public tryTriggerSkill(skill: SkillType): void {
-    if (!this.selfPlayer || !this.selfPlayer.alive) return;
+  public tryTriggerSkill(skill: SkillType): boolean {
+    if (!this.selfPlayer || !this.selfPlayer.alive) return false;
     const now = performance.now();
     const skillDef = CLASS_DEFINITIONS[this.selfPlayer.classId].skills[skill];
     const skillLv = this.selfPlayer.skillLevels?.[skill] || 1;
@@ -1853,10 +1953,9 @@ export class GameScene extends Phaser.Scene {
     const locked = this.getLockedTarget();
 
     if (skill === 'punch') {
-      if (now - this.lastPunchClientAt < effectiveCooldown) return;
+      if (now - this.lastPunchClientAt < effectiveCooldown) return false;
       this.lastPunchClientAt = now;
 
-      // Ngọc Rồng Online Auto Gap-Closer: dash/teleport right up to locked target within 290px!
       if (locked) {
         const dx = locked.x - this.localX;
         const absDx = Math.abs(dx);
@@ -1867,7 +1966,7 @@ export class GameScene extends Phaser.Scene {
           this.localX = Math.max(40, Math.min(MAP_CONFIGS[this.currentMap].width - 40, locked.x - dir * 50));
           this.localY = WORLD_CONFIG.GROUND_Y;
           this.isFlying = false;
-          // Speed-blur flash at origin
+          this.spawnDustCloud(oldX, this.localY, -dir);
           const blur = this.add
             .image(oldX, this.localY - 46, 'spark_px')
             .setTint(0xffe066)
@@ -1894,8 +1993,9 @@ export class GameScene extends Phaser.Scene {
       this.localAttackUntil = this.time.now + 250;
       this.hudBridge.onCooldownTrigger('punch', effectiveCooldown);
       gameSocket.sendAttack({ skill: 'punch', facing: this.localFacing });
+      return true;
     } else {
-      if (now - this.lastBlastClientAt < effectiveCooldown) return;
+      if (now - this.lastBlastClientAt < effectiveCooldown) return false;
       if ((this.selfPlayer.mp ?? 100) < COMBAT_CONFIG.BLAST_MP_COST) {
         const warn = this.add
           .text(this.localX, this.localY - 120, 'Không đủ KI! Giữ [C] Gồng Khí', {
@@ -1909,14 +2009,13 @@ export class GameScene extends Phaser.Scene {
           .setOrigin(0.5)
           .setDepth(24);
         this.tweens.add({ targets: warn, y: warn.y - 30, alpha: 0, duration: 900, onComplete: () => warn.destroy() });
-        return;
+        return false;
       }
       this.lastBlastClientAt = now;
       if (locked) {
         this.localFacing = locked.x >= this.localX ? 1 : -1;
       }
 
-      // 0.18s Kamehameha / Energy-Orb Charge-Up right in front of hands before firing!
       const colorNum = parseInt(skillDef.color.replace('#', ''), 16);
       const orb = this.add
         .image(this.localX + this.localFacing * 26, this.localY - 46, 'spark_px')
@@ -1943,6 +2042,7 @@ export class GameScene extends Phaser.Scene {
         soundFX.playBlast();
         gameSocket.sendAttack({ skill: 'blast', facing: castFacing, targetX: aimX, targetY: aimY });
       });
+      return true;
     }
   }
 

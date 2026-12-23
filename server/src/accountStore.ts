@@ -1,0 +1,183 @@
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { MartialClassId, PlayerQuestProgress, PlayerSkillLevels, PlayerUpgrades, QUEST_DEFINITIONS } from '../../shared/types';
+
+export interface SavedCharacterData {
+  name: string;
+  classId: MartialClassId;
+  level: number;
+  exp: number;
+  availableExp: number;
+  gold: number;
+  upgrades: PlayerUpgrades;
+  skillLevels: PlayerSkillLevels;
+  equippedWeapon: string | null;
+  equippedArmor: string | null;
+  equippedPants: string | null;
+  equippedHead: string | null;
+  inventory: string[];
+  chest: string[];
+  quests: Record<string, PlayerQuestProgress>;
+}
+
+interface AccountRecord {
+  username: string;
+  passwordSalt: string;
+  passwordHash: string;
+  createdAt: number;
+  updatedAt: number;
+  character: SavedCharacterData;
+}
+
+const DATA_DIR = path.resolve(__dirname, '../../data');
+const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
+
+export class AccountStore {
+  private accounts = new Map<string, AccountRecord>();
+  private saveTimer: NodeJS.Timeout | null = null;
+
+  constructor() {
+    this.loadFromDisk();
+  }
+
+  private loadFromDisk(): void {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      if (fs.existsSync(ACCOUNTS_FILE)) {
+        const raw = fs.readFileSync(ACCOUNTS_FILE, 'utf-8');
+        const parsed = JSON.parse(raw) as Record<string, AccountRecord>;
+        for (const [key, rec] of Object.entries(parsed)) {
+          this.accounts.set(key.toLowerCase(), rec);
+        }
+        console.log(`[AccountStore] Loaded ${this.accounts.size} account(s).`);
+      }
+    } catch (err) {
+      console.error('[AccountStore] Failed to load accounts:', err);
+    }
+  }
+
+  private scheduleDiskWrite(): void {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.flushNow();
+    }, 800);
+  }
+
+  public flushNow(): void {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      const obj: Record<string, AccountRecord> = {};
+      for (const [k, v] of this.accounts.entries()) {
+        obj[k] = v;
+      }
+      fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(obj, null, 2), 'utf-8');
+    } catch (err) {
+      console.error('[AccountStore] Failed to save accounts:', err);
+    }
+  }
+
+  private hashPassword(password: string, salt: string): string {
+    return crypto.scryptSync(password, salt, 32).toString('hex');
+  }
+
+  public register(
+    rawUsername: string,
+    rawPassword: string,
+    characterName: string,
+    classId: MartialClassId
+  ): { ok: boolean; error?: string; username?: string; character?: SavedCharacterData } {
+    const username = String(rawUsername || '').trim().toLowerCase();
+    const password = String(rawPassword || '');
+
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+      return { ok: false, error: 'Tài khoản chỉ gồm 3–20 ký tự (chữ không dấu, số hoặc _).' };
+    }
+    if (password.length < 4 || password.length > 40) {
+      return { ok: false, error: 'Mật khẩu phải từ 4 đến 40 ký tự.' };
+    }
+    if (this.accounts.has(username)) {
+      return { ok: false, error: 'Tên tài khoản đã tồn tại! Hãy chọn tên khác hoặc Đăng Nhập.' };
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = this.hashPassword(password, salt);
+
+    const initialQuests: Record<string, PlayerQuestProgress> = {};
+    for (const q of QUEST_DEFINITIONS) {
+      initialQuests[q.id] = { questId: q.id, status: 'available', progress: 0 };
+    }
+
+    const cleanCharName = String(characterName || '')
+      .replace(/[<>]/g, '')
+      .trim()
+      .slice(0, 16) || username;
+
+    const character: SavedCharacterData = {
+      name: cleanCharName,
+      classId,
+      level: 1,
+      exp: 0,
+      availableExp: 0,
+      gold: 0,
+      upgrades: { hp: 0, punch: 0, blast: 0, speed: 0 },
+      skillLevels: { punch: 1, blast: 1 },
+      equippedWeapon: null,
+      equippedArmor: null,
+      equippedPants: null,
+      equippedHead: null,
+      inventory: [],
+      chest: [],
+      quests: initialQuests,
+    };
+
+    this.accounts.set(username, {
+      username,
+      passwordSalt: salt,
+      passwordHash,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      character,
+    });
+    this.flushNow();
+    return { ok: true, username, character };
+  }
+
+  public login(
+    rawUsername: string,
+    rawPassword: string
+  ): { ok: boolean; error?: string; username?: string; character?: SavedCharacterData } {
+    const username = String(rawUsername || '').trim().toLowerCase();
+    const password = String(rawPassword || '');
+    const record = this.accounts.get(username);
+    if (!record) {
+      return { ok: false, error: 'Tài khoản không tồn tại!' };
+    }
+    const candidateHash = this.hashPassword(password, record.passwordSalt);
+    if (candidateHash !== record.passwordHash) {
+      return { ok: false, error: 'Mật khẩu không chính xác!' };
+    }
+    return { ok: true, username, character: record.character };
+  }
+
+  public getCharacter(username: string): SavedCharacterData | null {
+    const rec = this.accounts.get(username.toLowerCase());
+    return rec ? rec.character : null;
+  }
+
+  public updateCharacter(username: string, data: SavedCharacterData): void {
+    const key = username.toLowerCase();
+    const rec = this.accounts.get(key);
+    if (!rec) return;
+    rec.character = data;
+    rec.updatedAt = Date.now();
+    this.scheduleDiskWrite();
+  }
+}
+
+export const accountStore = new AccountStore();

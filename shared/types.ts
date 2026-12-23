@@ -703,6 +703,7 @@ export interface WorldSnapshot {
 export interface JoinPayload {
   name: string;
   classId: MartialClassId;
+  accountUsername?: string;
   savedChest?: string[];
   savedInventory?: string[];
   savedWeapon?: string | null;
