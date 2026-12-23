@@ -12,9 +12,7 @@ import {
   SKILL_MAX_LEVEL,
 } from '../../shared/types';
 
-export const ENABLE_ADMIN_TEST =
-  process.env.ENABLE_ADMIN_TEST === 'true' ||
-  (process.env.NODE_ENV !== 'production' && process.env.ENABLE_ADMIN_TEST !== 'false');
+export const ENABLE_ADMIN_TEST = process.env.ENABLE_ADMIN_TEST !== 'false';
 
 export interface SavedCharacterData {
   name: string;
@@ -62,7 +60,8 @@ export class AccountStore {
   }
 
   private ensureAdminTestAccount(): void {
-    const adminUser = 'admintest';
+    const adminUser = (process.env.ADMIN_USERNAME || 'admintest').trim().toLowerCase();
+    const adminPass = process.env.ADMIN_PASSWORD || 'admin123';
     const allEquipment = Object.keys(EQUIPMENT_DEFINITIONS);
     const allCostumes = Object.keys(COSTUME_DEFINITIONS);
     const existing = this.accounts.get(adminUser);
@@ -70,11 +69,17 @@ export class AccountStore {
     if (existing) {
       existing.isAdmin = true;
       existing.character.unlockedCostumes = allCostumes;
+      if (process.env.ADMIN_PASSWORD) {
+        const salt = crypto.randomBytes(16).toString('hex');
+        existing.passwordSalt = salt;
+        existing.passwordHash = this.hashPassword(adminPass, salt);
+        this.flushNow();
+      }
       return;
     }
 
     const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHash = this.hashPassword('admin123', salt);
+    const passwordHash = this.hashPassword(adminPass, salt);
     const initialQuests: Record<string, PlayerQuestProgress> = {};
     for (const q of QUEST_DEFINITIONS) {
       initialQuests[q.id] = { questId: q.id, status: 'available', progress: 0 };
@@ -111,7 +116,7 @@ export class AccountStore {
       },
     });
     this.flushNow();
-    console.log('[AccountStore] Seeded ADMIN TEST account (admintest / admin123) for test environment.');
+    console.log(`[AccountStore] Admin account ready (${adminUser}).`);
   }
 
   private loadFromDisk(): void {
