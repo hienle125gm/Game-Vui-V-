@@ -69,12 +69,19 @@ export class AccountStore {
     if (existing) {
       existing.isAdmin = true;
       existing.character.unlockedCostumes = allCostumes;
+      if (!existing.character.equippedCostume || !COSTUME_DEFINITIONS[existing.character.equippedCostume]) {
+        existing.character.equippedCostume = 'ct_kiem_khach';
+      }
+      existing.character.equippedArmor = null;
+      existing.character.equippedPants = null;
+      existing.character.equippedHead = null;
+      existing.character.inventory = existing.character.inventory.filter((id) => Boolean(EQUIPMENT_DEFINITIONS[id]));
       if (process.env.ADMIN_PASSWORD) {
         const salt = crypto.randomBytes(16).toString('hex');
         existing.passwordSalt = salt;
         existing.passwordHash = this.hashPassword(adminPass, salt);
-        this.flushNow();
       }
+      this.flushNow();
       return;
     }
 
@@ -103,14 +110,12 @@ export class AccountStore {
         upgrades: { hp: 20, punch: 20, blast: 20, speed: 10 },
         skillLevels: { punch: SKILL_MAX_LEVEL, blast: SKILL_MAX_LEVEL },
         equippedWeapon: 'sword_than_long',
-        equippedArmor: 'armor_than_long',
-        equippedPants: 'pants_than_long',
-        equippedHead: 'head_than_long',
-        equippedCostume: null,
+        equippedArmor: null,
+        equippedPants: null,
+        equippedHead: null,
+        equippedCostume: 'ct_kiem_khach',
         unlockedCostumes: allCostumes,
-        inventory: allEquipment.filter(
-          (id) => !['sword_than_long', 'armor_than_long', 'pants_than_long', 'head_than_long'].includes(id)
-        ),
+        inventory: allEquipment.filter((id) => id !== 'sword_than_long'),
         chest: [],
         quests: initialQuests,
       },

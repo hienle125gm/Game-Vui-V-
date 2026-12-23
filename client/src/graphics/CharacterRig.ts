@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { COSTUME_DEFINITIONS, EQUIPMENT_DEFINITIONS, GearSetId, MartialClassId } from '@shared/types';
-import { CostumePose } from './CostumePixelArt';
+import { CostumePose, getCostumeTextureKey } from './CostumePixelArt';
 
 /**
  * Character renderer that uses the user's own painted artwork 1:1:
@@ -41,6 +41,8 @@ export class CharacterRig {
   private attackKind: 'punch' | 'blast' | null = null;
   private punchComboStep: 1 | 2 | 3 = 1;
   private landSquashUntil = 0;
+  private hurtUntil = 0;
+  private lastGhostAt = 0;
 
   private curOffsetX = 0;
   private curOffsetY = 0;
@@ -97,10 +99,10 @@ export class CharacterRig {
     let targetH = 100;
 
     if (this.costumeId && COSTUME_DEFINITIONS[this.costumeId]) {
-      const cKey = `${this.costumeId}_${costumePose}`;
+      const cKey = getCostumeTextureKey(this.costumeId, costumePose);
       if (this.scene.textures.exists(cKey)) {
         key = cKey;
-        targetH = 102;
+        targetH = 114;
       }
       this.auraGlow.setTint(COSTUME_DEFINITIONS[this.costumeId].auraColor).setVisible(true);
     } else {
@@ -145,12 +147,13 @@ export class CharacterRig {
       this.outfitSet = nextOutfit;
       this.auraSet = nextAura;
       this.costumeId = equippedCostume;
-      this.applyTexture('idle');
+      this.applyTexture();
     }
 
-    if (this.weaponId !== equippedWeapon) {
+    const showWeapon = !this.costumeId && Boolean(equippedWeapon && this.scene.textures.exists(`weapon_${equippedWeapon}`));
+    if (this.weaponId !== equippedWeapon || this.weaponSprite.visible !== showWeapon) {
       this.weaponId = equippedWeapon;
-      if (equippedWeapon && this.scene.textures.exists(`weapon_${equippedWeapon}`)) {
+      if (showWeapon && equippedWeapon) {
         this.weaponSprite.setTexture(`weapon_${equippedWeapon}`).setVisible(true);
       } else {
         this.weaponSprite.setVisible(false);
@@ -169,9 +172,28 @@ export class CharacterRig {
   }
 
   public flashHurt(): void {
+    this.hurtUntil = this.scene.time.now + 170;
     this.charSprite.setTintFill(0xff6b6b);
     this.scene.time.delayedCall(110, () => {
       if (this.charSprite?.active) this.charSprite.clearTint();
+    });
+  }
+
+  private spawnAfterimage(x: number, y: number, facing: 1 | -1, tintHex: number, alpha = 0.42): void {
+    const ghost = this.scene.add
+      .image(x + this.curOffsetX * facing, y + this.curOffsetY, this.charSprite.texture.key)
+      .setOrigin(0.5, 0.97)
+      .setScale(this.baseScale * this.curScaleX * facing, this.baseScale * this.curScaleY)
+      .setAngle(this.curTilt * facing)
+      .setTint(tintHex)
+      .setAlpha(alpha)
+      .setDepth(9);
+    this.scene.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      duration: 185,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ghost.destroy(),
     });
   }
 
@@ -209,81 +231,172 @@ export class CharacterRig {
     let tWA = -16;
 
     const inPunch = state === 'punch' || (this.attackKind === 'punch' && now - this.attackStartAt < 250);
-    const inBlast = state === 'blast' || (this.attackKind === 'blast' && now - this.attackStartAt < 320);
+    const inBlast = state === 'blast' || (this.attackKind === 'blast' && now - this.attackStartAt < 340);
+    const inHurt = now < this.hurtUntil;
 
-    // Switch real multi-frame Pixel Art sprite when wearing a Costume!
-    if (this.costumeId) {
+    // Switch real 6-frame HD sprite poses when wearing one of the 3 Wuxia Costumes!
+    if (this.costumeId && COSTUME_DEFINITIONS[this.costumeId]) {
       let cPose: CostumePose = 'idle';
-      if (inPunch) cPose = 'punch';
-      else if (inBlast) cPose = 'blast';
-      else if (state === 'fly' || state === 'jump' || state === 'dash') cPose = 'fly';
-      else if (state === 'run') cPose = Math.floor(now / 115) % 2 === 0 ? 'run1' : 'run2';
+      if (inPunch) {
+        const el = now - this.attackStartAt;
+        cPose = el < 85 ? 'attack1' : 'attack2';
+      } else if (inBlast) {
+        const el = now - this.attackStartAt;
+        cPose = el < 105 ? 'attack1' : 'skill';
+      } else if (state === 'charge') {
+        cPose = 'skill';
+      } else if (state === 'fly' || state === 'jump' || state === 'dash') {
+        cPose = 'run2';
+      } else if (state === 'run') {
+        cPose = Math.floor(now / 115) % 2 === 0 ? 'run1' : 'run2';
+      }
       this.applyTexture(cPose);
     }
+
+    const afterimageTint =
+      this.costumeId && COSTUME_DEFINITIONS[this.costumeId]
+        ? COSTUME_DEFINITIONS[this.costumeId].auraColor
+        : 0x66f0ff;
 
     if (state === 'dead') {
       tTilt = -88;
       tOffY = 14;
       tWA = 60;
+    } else if (inHurt) {
+      tOffX = -10;
+      tTilt = -14;
+      tScaleX = 0.92;
+      tScaleY = 1.08;
     } else if (state === 'charge') {
-      // Intense Ki Charging tremor + aura surge!
-      tOffX = Math.sin(t * 16) * 2.2;
-      tScaleX = 1.05;
-      tScaleY = 0.95 + Math.sin(t * 10) * 0.025;
+      tOffX = Math.sin(t * 18) * 2.4;
+      tScaleX = 1.07;
+      tScaleY = 0.93 + Math.sin(t * 11) * 0.03;
       tWA = -36;
     } else if (state === 'dash') {
-      tTilt = 16;
-      tScaleX = 1.16;
-      tScaleY = 0.88;
+      tTilt = 18;
+      tScaleX = 1.18;
+      tScaleY = 0.86;
       tWA = 44;
+      if (now - this.lastGhostAt > 42) {
+        this.lastGhostAt = now;
+        this.spawnAfterimage(x, y, facing, afterimageTint, 0.45);
+      }
     } else if (inPunch) {
-      if (now - this.attackStartAt < 65) {
-        tOffX = -5; tTilt = -6; tScaleX = 0.95; tScaleY = 1.05;
-        tWX = handX - 10; tWY = handY - 12; tWA = -115;
+      const el = now - this.attackStartAt;
+      if (el < 55) {
+        // Crisp anticipation crouch before strike
+        tOffX = -8;
+        tOffY = 3;
+        tTilt = -8;
+        tScaleX = 0.93;
+        tScaleY = 1.07;
+        tWX = handX - 10;
+        tWY = handY - 12;
+        tWA = -115;
+      } else if (this.punchComboStep === 2) {
+        // Combo 2: Rising uppercut / palm strike
+        tOffX = 14;
+        tOffY = -10;
+        tTilt = -6;
+        tScaleX = 1.04;
+        tScaleY = 1.08;
+        tWX = handX + 12;
+        tWY = handY - 16;
+        tWA = -42;
+      } else if (this.punchComboStep === 3) {
+        // Combo 3: Explosive forward lunge finisher + afterimage!
+        tOffX = 22;
+        tOffY = -4;
+        tTilt = 15;
+        tScaleX = 1.16;
+        tScaleY = 0.89;
+        tWX = handX + 18;
+        tWY = handY + 4;
+        tWA = 74;
+        if (now - this.lastGhostAt > 55) {
+          this.lastGhostAt = now;
+          this.spawnAfterimage(x, y, facing, 0xffe066, 0.4);
+        }
       } else {
-        tOffX = 14; tTilt = 8; tScaleX = 1.08; tScaleY = 0.94;
-        tWX = handX + 14; tWY = handY + 4; tWA = 62;
+        // Combo 1: Snappy forward straight punch
+        tOffX = 16;
+        tTilt = 10;
+        tScaleX = 1.11;
+        tScaleY = 0.92;
+        tWX = handX + 14;
+        tWY = handY + 4;
+        tWA = 62;
       }
     } else if (inBlast) {
-      tOffX = -4; tTilt = -4; tScaleX = 1.06; tScaleY = 0.96;
-      tWX = handX + 8; tWY = handY - 4; tWA = 14;
+      const el = now - this.attackStartAt;
+      if (el < 120) {
+        // Gather energy pull-back
+        tOffX = -8;
+        tTilt = -7;
+        tScaleX = 0.95;
+        tScaleY = 1.05;
+      } else {
+        // Thrust forward release!
+        tOffX = 12;
+        tTilt = 9;
+        tScaleX = 1.12;
+        tScaleY = 0.93;
+        if (now - this.lastGhostAt > 75) {
+          this.lastGhostAt = now;
+          this.spawnAfterimage(x, y, facing, afterimageTint, 0.36);
+        }
+      }
+      tWX = handX + 8;
+      tWY = handY - 4;
+      tWA = 14;
     } else if (state === 'fly') {
-      // Iconic Ngọc Rồng Online horizontal aerial flight posture!
       tTilt = 26;
-      tOffY = Math.sin(t * 1.4) * 3.5;
-      tScaleX = 1.04;
-      tScaleY = 0.96;
+      tOffY = Math.sin(t * 1.5) * 4;
+      tScaleX = 1.06;
+      tScaleY = 0.94;
       tWX = handX - 8;
       tWY = handY + 4;
       tWA = 38;
+      if (now - this.lastGhostAt > 85) {
+        this.lastGhostAt = now;
+        this.spawnAfterimage(x, y, facing, afterimageTint, 0.25);
+      }
     } else if (state === 'jump') {
-      tScaleX = 0.94; tScaleY = 1.07;
-      tWY = handY - 6; tWA = -32;
+      tScaleX = 0.89;
+      tScaleY = 1.13;
+      tTilt = 4;
+      tWY = handY - 6;
+      tWA = -32;
     } else if (state === 'run') {
-      // nhịp bước chân: nhún lên xuống mỗi bước + lắc nhẹ trái/phải theo chân
-      const step = Math.sin(t * 2.2);
-      tOffY = -Math.abs(step) * 6;
-      tTilt = 3 + step * 3.5;
-      tScaleY = 1 + Math.abs(step) * 0.035;
-      tScaleX = 1 - Math.abs(step) * 0.02;
-      tWX = handX - 4; tWY = handY + 2 + tOffY * 0.6; tWA = 24 + step * 10;
+      // Dynamic, springy martial-arts sprint with natural forward lean & double-stride bounce!
+      const stride = Math.sin(t * 2.55);
+      const bounce = Math.abs(stride);
+      tOffY = -bounce * 7.5;
+      tTilt = 8 + stride * 4.2;
+      tScaleY = 1 + bounce * 0.055 - (1 - bounce) * 0.03;
+      tScaleX = 1 - bounce * 0.035 + (1 - bounce) * 0.035;
+      tWX = handX - 4;
+      tWY = handY + 2 + tOffY * 0.6;
+      tWA = 24 + stride * 12;
     } else {
-      // idle đứng thẳng, thở nhẹ phần thân trên
+      // Organic 2-harmonic breathing idle
       const breath = Math.sin(t * 0.55);
-      tScaleY = 1 + breath * 0.022;
-      tScaleX = 1 - breath * 0.012;
+      tScaleY = 1 + breath * 0.028;
+      tScaleX = 1 - breath * 0.016;
+      tOffY = -Math.max(0, breath) * 1.2;
       tWY = handY + breath * 2;
       tWA = -14 + breath * 4;
     }
 
     if (now < this.landSquashUntil && state !== 'fly' && state !== 'jump') {
-      tScaleX *= 1.15;
-      tScaleY *= 0.85;
+      tScaleX *= 1.18;
+      tScaleY *= 0.84;
     }
 
-    // Smooth extending & retracting punching fist when pressing J (retract smoothly when released!)
+    // Smooth extending & retracting punching fist (only for base class without costume/weapon — costumes have full drawn attack frames!)
     let targetFistExt = 0;
-    if (inPunch && !this.weaponId) {
+    const hideFist = Boolean(this.weaponId || this.costumeId);
+    if (inPunch && !hideFist) {
       const el = now - this.attackStartAt;
       if (el >= 35 && el <= 165) {
         targetFistExt = 1; // Full forward punch extension!
@@ -291,8 +404,8 @@ export class CharacterRig {
         targetFistExt = 0; // Smoothly retracts back into shoulder/hand!
       }
     }
-    this.curFistExt = Phaser.Math.Linear(this.curFistExt, targetFistExt, Math.min(1, dt * 26));
-    if (this.curFistExt > 0.04 && !this.weaponId) {
+    this.curFistExt = Phaser.Math.Linear(this.curFistExt, targetFistExt, 1 - Math.exp(-28 * dt));
+    if (this.curFistExt > 0.04 && !hideFist) {
       const yOff = this.punchComboStep === 2 ? -54 : this.punchComboStep === 3 ? -40 : -46;
       const ang = this.punchComboStep === 3 ? -10 : this.punchComboStep === 2 ? 6 : 0;
       this.punchFistSprite

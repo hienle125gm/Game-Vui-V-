@@ -40,7 +40,7 @@ let isChestOpen = false;
 let isMasterOpen = false;
 let isCostumeOpen = false;
 let isAdminOpen = false;
-let selectedCostumeId = 'ct_ngo_khong';
+let selectedCostumeId = 'ct_kiem_khach';
 let previewPoseMode: 'idle' | 'run' | 'punch' | 'blast' | 'fly' = 'idle';
 let previewAnimTimer: number | null = null;
 let shopActiveTab: 'shop' | 'bag' = 'shop';
@@ -825,9 +825,14 @@ function openMasterModal(): void {
 // --- 6. Hệ Thống Cải Trang (Costume List + Live Animated Preview) ---
 let previewRunFlip = false;
 function updateCostumePreviewImage(): void {
+  if (!COSTUME_DEFINITIONS[selectedCostumeId]) {
+    selectedCostumeId = Object.keys(COSTUME_DEFINITIONS)[0];
+  }
   let pose: CostumePose = 'idle';
   if (previewPoseMode === 'run') pose = previewRunFlip ? 'run1' : 'run2';
-  else pose = previewPoseMode;
+  else if (previewPoseMode === 'punch') pose = previewRunFlip ? 'attack1' : 'attack2';
+  else if (previewPoseMode === 'blast') pose = 'skill';
+  else if (previewPoseMode === 'fly') pose = 'run2';
   costumePreviewImg.src = getCostumePreviewDataUrl(selectedCostumeId, pose);
 }
 
@@ -917,8 +922,8 @@ function openCostumeModal(): void {
   costumeModal.classList.remove('hidden');
   previewAnimTimer = window.setInterval(() => {
     previewRunFlip = !previewRunFlip;
-    if (previewPoseMode === 'run') updateCostumePreviewImage();
-  }, 220);
+    if (previewPoseMode === 'run' || previewPoseMode === 'punch') updateCostumePreviewImage();
+  }, 200);
 }
 
 // --- 7. Admin Control Panel ---

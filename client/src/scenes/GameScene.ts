@@ -21,7 +21,7 @@ import {
   WorldSnapshot,
 } from '@shared/types';
 import { generateAllGameTextures, preloadGameAssets } from '../graphics/PixelArtGenerator';
-import { generateAllCostumeTextures } from '../graphics/CostumePixelArt';
+import { generateAllCostumeTextures, preloadCostumeAssets } from '../graphics/CostumePixelArt';
 import { CharacterRig } from '../graphics/CharacterRig';
 import { gameSocket, JoinedData } from '../network/socket';
 import { soundFX } from '../audio/SoundFX';
@@ -177,6 +177,7 @@ export class GameScene extends Phaser.Scene {
 
   public preload(): void {
     preloadGameAssets(this);
+    preloadCostumeAssets(this);
   }
 
   public create(): void {
