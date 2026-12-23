@@ -12,6 +12,7 @@ import {
   MapId,
   MartialClassId,
   MovePayload,
+  SkillType,
   StatUpgradeType,
 } from '../../shared/types';
 
@@ -66,6 +67,9 @@ const world = new GameWorld({
   onPlayerLevelUp: (data) => {
     io.emit('player:levelup', data);
   },
+  onSkillUpgraded: (data) => {
+    io.emit('player:skill_upgraded', data);
+  },
   onChat: (msg) => {
     io.emit('chat:message', msg);
   },
@@ -114,6 +118,11 @@ io.on('connection', (socket) => {
   socket.on('player:upgrade_stat', (payload: { stat: StatUpgradeType }) => {
     const result = world.upgradeStat(socket.id, payload?.stat);
     socket.emit('player:upgrade_result', result);
+  });
+
+  socket.on('skill:upgrade', (payload: { skill: SkillType }) => {
+    const result = world.upgradeSkillBook(socket.id, payload?.skill);
+    socket.emit('player:action_result', { action: 'skill_upgrade', ...result });
   });
 
   socket.on('quest:accept', (payload: { questId: string }) => {

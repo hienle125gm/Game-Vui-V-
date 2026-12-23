@@ -414,4 +414,156 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
     }
     scene.textures.addCanvas('training_stage', c);
   }
+
+  // 9. LV.5 MAX GIANT BAGUA / DRAGON-RUNE SHOCKWAVE (Thiết Sơn Quyền Lv.5 - 5x scale!)
+  if (!scene.textures.exists('vfx_punch_lv5_bagua')) {
+    const [c, ctx] = createSmoothCanvas(320, 320);
+    const cx = 160;
+    const cy = 160;
+
+    // Fiery outer radial glow
+    const outer = ctx.createRadialGradient(cx, cy, 20, cx, cy, 154);
+    outer.addColorStop(0, 'rgba(255,255,235,1)');
+    outer.addColorStop(0.32, 'rgba(255,195,40,0.92)');
+    outer.addColorStop(0.68, 'rgba(255,60,15,0.65)');
+    outer.addColorStop(1, 'rgba(220,10,0,0)');
+    ctx.fillStyle = outer;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 154, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ancient Bagua double rings
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 128, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ff6b2b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 96, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 8 Bagua trigram bars + golden dragon-rune spokes
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (let i = 0; i < 8; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 4);
+      // Trigram lines between ring 96 and 126
+      ctx.fillStyle = '#fff3bf';
+      ctx.fillRect(-14, -120, 28, 4.5);
+      if (i % 2 === 0) {
+        ctx.fillRect(-14, -112, 11, 4.5);
+        ctx.fillRect(3, -112, 11, 4.5);
+      } else {
+        ctx.fillRect(-14, -112, 28, 4.5);
+      }
+      ctx.fillRect(-14, -104, 28, 4.5);
+
+      // Fiery starburst rays
+      ctx.fillStyle = 'rgba(255,245,200,0.92)';
+      ctx.beginPath();
+      ctx.moveTo(-5, -24);
+      ctx.lineTo(0, -148);
+      ctx.lineTo(5, -24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Blazing core
+    const core = ctx.createRadialGradient(cx, cy, 4, cx, cy, 52);
+    core.addColorStop(0, '#ffffff');
+    core.addColorStop(0.5, '#ffe066');
+    core.addColorStop(1, 'rgba(255,80,0,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+    ctx.fill();
+
+    scene.textures.addCanvas('vfx_punch_lv5_bagua', c);
+  }
+
+  // 10. LV.5 MAX GIANT SUPER FIREBALL (Liệt Địa Chưởng Lv.5 - 5x scale!)
+  if (!scene.textures.exists('vfx_fireball_lv5')) {
+    const [c, ctx] = createSmoothCanvas(320, 220);
+    // Thick blazing energy tail
+    const tailGrad = ctx.createLinearGradient(8, 110, 270, 110);
+    tailGrad.addColorStop(0, 'rgba(255,40,0,0)');
+    tailGrad.addColorStop(0.35, 'rgba(255,85,15,0.75)');
+    tailGrad.addColorStop(0.75, 'rgba(255,195,40,0.95)');
+    tailGrad.addColorStop(1, 'rgba(255,255,240,1)');
+
+    ctx.fillStyle = tailGrad;
+    ctx.beginPath();
+    ctx.moveTo(8, 110);
+    ctx.quadraticCurveTo(130, 8, 255, 62);
+    ctx.quadraticCurveTo(308, 110, 255, 158);
+    ctx.quadraticCurveTo(130, 212, 8, 110);
+    ctx.closePath();
+    ctx.fill();
+
+    // Layer 1: Swirling crimson-orange outer flame ring
+    const ring1 = ctx.createRadialGradient(224, 110, 22, 224, 110, 92);
+    ring1.addColorStop(0, 'rgba(255,255,255,1)');
+    ring1.addColorStop(0.35, 'rgba(255,210,60,0.95)');
+    ring1.addColorStop(0.72, 'rgba(255,75,10,0.82)');
+    ring1.addColorStop(1, 'rgba(200,15,0,0)');
+    ctx.fillStyle = ring1;
+    ctx.beginPath();
+    ctx.arc(224, 110, 92, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Layer 2: Golden inner swirling arcs
+    ctx.strokeStyle = 'rgba(255,240,150,0.9)';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(224, 110, 62, 0.2, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,120,20,0.9)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(224, 110, 76, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.stroke();
+
+    // Blinding white-hot core
+    const core = ctx.createRadialGradient(228, 110, 6, 228, 110, 44);
+    core.addColorStop(0, '#ffffff');
+    core.addColorStop(0.55, '#fff9db');
+    core.addColorStop(1, 'rgba(255,200,50,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(228, 110, 44, 0, Math.PI * 2);
+    ctx.fill();
+
+    scene.textures.addCanvas('vfx_fireball_lv5', c);
+  }
+
+  // 11. LV.5 MAX GIANT EXPLOSION SHOCKWAVE
+  if (!scene.textures.exists('vfx_explosion_lv5')) {
+    const [c, ctx] = createSmoothCanvas(340, 340);
+    const cx = 170;
+    const cy = 170;
+    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 165);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.28, 'rgba(255,220,80,0.95)');
+    g.addColorStop(0.62, 'rgba(255,70,10,0.75)');
+    g.addColorStop(0.88, 'rgba(255,140,20,0.4)');
+    g.addColorStop(1, 'rgba(200,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 165, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#fff3bf';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 140, 0, Math.PI * 2);
+    ctx.stroke();
+
+    scene.textures.addCanvas('vfx_explosion_lv5', c);
+  }
 }

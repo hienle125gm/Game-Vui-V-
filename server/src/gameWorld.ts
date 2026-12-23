@@ -7,6 +7,8 @@ import {
   DummyState,
   EQUIPMENT_DEFINITIONS,
   getLevelBreakthroughCost,
+  getSkillCooldownMultiplier,
+  getSkillDamageMultiplier,
   getUpgradeCost,
   JoinPayload,
   MAP_CONFIGS,
@@ -20,6 +22,9 @@ import {
   PlayerState,
   ProjectileState,
   QUEST_DEFINITIONS,
+  SKILL_BOOK_COSTS,
+  SKILL_MAX_LEVEL,
+  SkillType,
   STAT_UPGRADE_CONFIGS,
   StatUpgradeType,
   VILLAGE_NPCS,
@@ -69,6 +74,7 @@ export interface GameWorldCallbacks {
   }) => void;
   onMonsterRespawn: (monster: MonsterState) => void;
   onPlayerLevelUp: (data: { playerId: string; mapId: MapId; name: string; level: number; x: number; y: number }) => void;
+  onSkillUpgraded: (data: { playerId: string; mapId: MapId; skillName: string; skillLevel: number; x: number; y: number }) => void;
   onChat: (msg: ChatMessage) => void;
 }
 
@@ -184,6 +190,7 @@ export class GameWorld {
       expToNext: p.expToNext,
       availableExp: p.availableExp,
       upgrades: { ...p.upgrades },
+      skillLevels: { ...p.skillLevels },
       gold: p.gold,
       equippedWeapon: p.equippedWeapon,
       equippedArmor: p.equippedArmor,
@@ -227,6 +234,7 @@ export class GameWorld {
         ownerId: pr.ownerId,
         mapId: pr.mapId,
         classId: pr.classId,
+        skillLevel: pr.skillLevel,
         x: Math.round(pr.x),
         y: Math.round(pr.y),
         vx: Math.round(pr.vx),
@@ -280,6 +288,14 @@ export class GameWorld {
     const savedArmor = validItem(payload.savedArmor) ? payload.savedArmor : null;
     const savedPants = validItem(payload.savedPants) ? payload.savedPants : null;
     const savedHead = validItem(payload.savedHead) ? payload.savedHead : null;
+    const clampSkillLv = (v: unknown) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(1, Math.min(SKILL_MAX_LEVEL, Math.floor(n))) : 1;
+    };
+    const savedSkills = {
+      punch: clampSkillLv(payload.savedSkillLevels?.punch),
+      blast: clampSkillLv(payload.savedSkillLevels?.blast),
+    };
 
     const initialQuests: Record<string, PlayerQuestProgress> = {};
     for (const q of QUEST_DEFINITIONS) {
@@ -303,6 +319,7 @@ export class GameWorld {
       expToNext: getLevelBreakthroughCost(1),
       availableExp: 0,
       upgrades: { hp: 0, punch: 0, blast: 0, speed: 0 },
+      skillLevels: savedSkills,
       gold: 0,
       equippedWeapon: savedWeapon,
       equippedArmor: savedArmor,
@@ -434,6 +451,41 @@ export class GameWorld {
       player.hp = Math.min(player.maxHp, player.hp + cfg.bonusPerLevel);
     }
 
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public upgradeSkillBook(
+    socketId: string,
+    skill: SkillType
+  ): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const sk: SkillType = skill === 'blast' ? 'blast' : 'punch';
+    const curLv = player.skillLevels[sk] || 1;
+    if (curLv >= SKILL_MAX_LEVEL) {
+      return { ok: false, reason: 'Chiêu thức này đã đạt cấp tối đa (MAX Lv.5)!' };
+    }
+    const nextLv = curLv + 1;
+    const cost = SKILL_BOOK_COSTS[nextLv] || 1500;
+    if (player.gold < cost) {
+      return { ok: false, reason: `Không đủ Vàng (cần ${cost.toLocaleString('vi-VN')} Vàng)!` };
+    }
+
+    player.gold -= cost;
+    player.skillLevels[sk] = nextLv;
+
+    const skillName = CLASS_DEFINITIONS[player.classId].skills[sk].name;
+    this.callbacks.onSkillUpgraded({
+      playerId: player.id,
+      mapId: player.mapId,
+      skillName,
+      skillLevel: nextLv,
+      x: Math.round(player.x),
+      y: Math.round(player.y),
+    });
+
+    const extraMsg = nextLv === SKILL_MAX_LEVEL ? ' (MAX - ĐỘT PHÁ CẢNH GIỚI!)' : '!';
+    this.pushSystemMessage(`Đã nâng cấp ${skillName} lên Lv.${nextLv}${extraMsg}`);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -608,19 +660,21 @@ export class GameWorld {
     const skillType = payload.skill === 'blast' ? 'blast' : 'punch';
     const def = CLASS_DEFINITIONS[player.classId];
     const skill = def.skills[skillType];
+    const skillLv = player.skillLevels[skillType] || 1;
+    const effectiveCooldown = skill.cooldownMs * getSkillCooldownMultiplier(skillLv);
     const now = Date.now();
 
     if (skillType === 'punch') {
-      if (now - player.lastPunchAt < skill.cooldownMs - 30) return;
+      if (now - player.lastPunchAt < effectiveCooldown - 30) return;
       player.lastPunchAt = now;
     } else {
-      if (now - player.lastBlastAt < skill.cooldownMs - 30) return;
+      if (now - player.lastBlastAt < effectiveCooldown - 30) return;
       player.lastBlastAt = now;
     }
 
     player.facing = payload.facing === -1 ? -1 : 1;
     player.anim = skillType;
-    player.attackAnimUntil = now + (skillType === 'punch' ? 240 : 320);
+    player.attackAnimUntil = now + (skillType === 'punch' ? 250 : 340);
     player.lastCombatAt = now;
 
     this.callbacks.onAttack({
@@ -628,6 +682,7 @@ export class GameWorld {
       mapId: player.mapId,
       classId: player.classId,
       skill: skillType,
+      skillLevel: skillLv,
       x: Math.round(player.x),
       y: Math.round(player.y),
       facing: player.facing,
@@ -639,16 +694,30 @@ export class GameWorld {
         ? player.upgrades.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel
         : player.upgrades.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel;
     const gearAtkBonus = this.computeGearAtk(player);
-    const finalDamage = skill.damage + levelBonus + upgradeBonus + gearAtkBonus;
+    const finalDamage = Math.round(
+      (skill.damage + levelBonus + upgradeBonus + gearAtkBonus) * getSkillDamageMultiplier(skillLv)
+    );
 
     if (skillType === 'punch') {
-      this.resolveMeleeAttack(player, finalDamage, skill.range);
+      // Lv.5 expands punch hitbox dramatically to cleave multiple enemies/dummies!
+      const rangeMult = skillLv >= 5 ? 3.2 : 1 + (skillLv - 1) * 0.15;
+      this.resolveMeleeAttack(player, finalDamage, Math.round(skill.range * rangeMult), skillLv);
     } else {
-      this.spawnProjectile(player, finalDamage, skill.range, skill.projectileSpeed || 450, skill.color);
+      const rangeMult = skillLv >= 5 ? 1.55 : 1 + (skillLv - 1) * 0.08;
+      this.spawnProjectile(
+        player,
+        finalDamage,
+        Math.round(skill.range * rangeMult),
+        skill.projectileSpeed || 450,
+        skill.color,
+        skillLv
+      );
     }
   }
 
-  private resolveMeleeAttack(player: ServerPlayer, damage: number, range: number): void {
+  private resolveMeleeAttack(player: ServerPlayer, damage: number, range: number, skillLv: number): void {
+    const knockMult = skillLv >= 5 ? 2.8 : 1;
+    const yTolerance = skillLv >= 5 ? 140 : 76;
     if (player.mapId === 'rung_linh_thu') {
       for (const monster of this.monsters.values()) {
         if (!monster.alive) continue;
@@ -656,12 +725,15 @@ export class GameWorld {
         const dx = monster.x - player.x;
         const dy = Math.abs(monster.y - player.y);
         const effectiveRange = range + def.width * 0.5;
-        const inFront = player.facing === 1 ? dx >= -16 && dx <= effectiveRange : dx <= 16 && dx >= -effectiveRange;
-        if (inFront && dy <= 76) {
-          this.damageMonster(monster, player, damage, 'punch');
+        const inFront = player.facing === 1 ? dx >= -24 && dx <= effectiveRange : dx <= 24 && dx >= -effectiveRange;
+        if (inFront && dy <= yTolerance) {
+          this.damageMonster(monster, player, damage, 'punch', skillLv);
           monster.x = Math.max(
             80,
-            Math.min(MAP_CONFIGS.rung_linh_thu.width - 80, monster.x + player.facing * (monster.type === 'ma_thu' ? 8 : 18))
+            Math.min(
+              MAP_CONFIGS.rung_linh_thu.width - 80,
+              monster.x + player.facing * Math.round((monster.type === 'ma_thu' ? 8 : 18) * knockMult)
+            )
           );
         }
       }
@@ -669,16 +741,22 @@ export class GameWorld {
       for (const dummy of this.dummies.values()) {
         const dx = dummy.x - player.x;
         const dy = Math.abs(dummy.y - player.y);
-        const effectiveRange = range + 34;
-        const inFront = player.facing === 1 ? dx >= -16 && dx <= effectiveRange : dx <= 16 && dx >= -effectiveRange;
-        if (inFront && dy <= 80) {
-          this.damageDummy(dummy, player, damage, 'punch');
+        const effectiveRange = range + 38;
+        const inFront = player.facing === 1 ? dx >= -24 && dx <= effectiveRange : dx <= 24 && dx >= -effectiveRange;
+        if (inFront && dy <= yTolerance) {
+          this.damageDummy(dummy, player, damage, 'punch', skillLv);
         }
       }
     }
   }
 
-  private damageDummy(dummy: ServerDummy, attacker: ServerPlayer, damage: number, skill: 'punch' | 'blast'): void {
+  private damageDummy(
+    dummy: ServerDummy,
+    attacker: ServerPlayer,
+    damage: number,
+    skill: 'punch' | 'blast',
+    skillLevel: number
+  ): void {
     const now = Date.now();
     dummy.lastHitAt = now;
     dummy.hp = Math.max(1, dummy.hp - damage);
@@ -691,6 +769,7 @@ export class GameWorld {
       x: dummy.x,
       y: dummy.y - 78,
       skill,
+      skillLevel,
     });
   }
 
@@ -699,7 +778,8 @@ export class GameWorld {
     damage: number,
     maxDistance: number,
     speed: number,
-    color: string
+    color: string,
+    skillLevel: number
   ): void {
     const id = `proj_${this.nextProjectileId++}`;
     this.projectiles.set(id, {
@@ -707,15 +787,16 @@ export class GameWorld {
       ownerId: player.id,
       mapId: player.mapId,
       classId: player.classId,
-      x: player.x + player.facing * 28,
-      y: player.y - 26,
+      skillLevel,
+      x: player.x + player.facing * (skillLevel >= 5 ? 46 : 28),
+      y: player.y - (skillLevel >= 5 ? 54 : 26),
       vx: player.facing * speed,
       facing: player.facing,
       color,
       damage,
       maxDistance,
       traveled: 0,
-      splashRadius: player.classId === 'hoa_linh' ? 68 : 28,
+      splashRadius: skillLevel >= 5 ? 210 : player.classId === 'hoa_linh' ? 68 : 28,
       hitIds: new Set(),
     });
   }
@@ -724,7 +805,8 @@ export class GameWorld {
     monster: ServerMonster,
     attacker: ServerPlayer,
     damage: number,
-    skill: 'punch' | 'blast'
+    skill: 'punch' | 'blast',
+    skillLevel: number
   ): void {
     if (!monster.alive) return;
     const now = Date.now();
@@ -741,6 +823,7 @@ export class GameWorld {
       x: Math.round(monster.x),
       y: Math.round(monster.y - MONSTER_DEFINITIONS[monster.type].height),
       skill,
+      skillLevel,
     });
 
     if (monster.hp <= 0) {
@@ -906,6 +989,8 @@ export class GameWorld {
       let collided = false;
 
       if (owner) {
+        const hitPadX = proj.skillLevel >= 5 ? 64 : 16;
+        const hitPadY = proj.skillLevel >= 5 ? 90 : 24;
         if (proj.mapId === 'rung_linh_thu') {
           for (const monster of this.monsters.values()) {
             if (!monster.alive || proj.hitIds.has(monster.id)) continue;
@@ -913,17 +998,17 @@ export class GameWorld {
             const dx = Math.abs(proj.x - monster.x);
             const dy = Math.abs(proj.y - (monster.y - def.height * 0.5));
 
-            if (dx <= def.width * 0.55 + 16 && dy <= def.height * 0.65 + 24) {
+            if (dx <= def.width * 0.55 + hitPadX && dy <= def.height * 0.65 + hitPadY) {
               collided = true;
               if (proj.splashRadius > 30) {
                 for (const target of this.monsters.values()) {
                   if (!target.alive) continue;
-                  if (Math.abs(target.x - proj.x) <= proj.splashRadius && Math.abs(target.y - WORLD_CONFIG.GROUND_Y) < 80) {
-                    this.damageMonster(target, owner, proj.damage, 'blast');
+                  if (Math.abs(target.x - proj.x) <= proj.splashRadius && Math.abs(target.y - WORLD_CONFIG.GROUND_Y) < 110) {
+                    this.damageMonster(target, owner, proj.damage, 'blast', proj.skillLevel);
                   }
                 }
               } else {
-                this.damageMonster(monster, owner, proj.damage, 'blast');
+                this.damageMonster(monster, owner, proj.damage, 'blast', proj.skillLevel);
               }
               break;
             }
@@ -933,16 +1018,16 @@ export class GameWorld {
             if (proj.hitIds.has(dummy.id)) continue;
             const dx = Math.abs(proj.x - dummy.x);
             const dy = Math.abs(proj.y - (dummy.y - 40));
-            if (dx <= 34 && dy <= 52) {
+            if (dx <= 34 + (proj.skillLevel >= 5 ? 48 : 0) && dy <= 52 + (proj.skillLevel >= 5 ? 60 : 0)) {
               collided = true;
               if (proj.splashRadius > 30) {
                 for (const target of this.dummies.values()) {
                   if (Math.abs(target.x - proj.x) <= proj.splashRadius) {
-                    this.damageDummy(target, owner, proj.damage, 'blast');
+                    this.damageDummy(target, owner, proj.damage, 'blast', proj.skillLevel);
                   }
                 }
               } else {
-                this.damageDummy(dummy, owner, proj.damage, 'blast');
+                this.damageDummy(dummy, owner, proj.damage, 'blast', proj.skillLevel);
               }
               break;
             }

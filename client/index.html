@@ -94,14 +94,16 @@
           <div class="skill-slot" id="skill-slot-punch" title="Nhấn J để Đấm">
             <img id="skill-icon-punch" alt="Đấm" />
             <span class="skill-key">J</span>
+            <span id="skill-lv-punch" class="skill-lv-badge">Lv.1</span>
             <div id="skill-cd-punch" class="skill-cd-overlay hidden"></div>
-            <div id="skill-name-punch" class="skill-label">Hỏa Quyền</div>
+            <div id="skill-name-punch" class="skill-label">Thiết Sơn Quyền</div>
           </div>
           <div class="skill-slot" id="skill-slot-blast" title="Nhấn K để Chưởng">
             <img id="skill-icon-blast" alt="Chưởng" />
             <span class="skill-key">K</span>
+            <span id="skill-lv-blast" class="skill-lv-badge">Lv.1</span>
             <div id="skill-cd-blast" class="skill-cd-overlay hidden"></div>
-            <div id="skill-name-blast" class="skill-label">Hỏa Long Chưởng</div>
+            <div id="skill-name-blast" class="skill-label">Liệt Địa Chưởng</div>
           </div>
         </div>
 
@@ -214,6 +216,21 @@
             </div>
           </div>
           <div id="chest-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 5. Cửa Hàng Sách Võ Công – Đại Sư Võ Quán -->
+      <div id="master-modal" class="overlay hidden">
+        <div class="upgrade-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>🥋 Đại Sư Võ Quán – Bí Kíp Võ Công</h2>
+              <div id="master-gold-subtitle" class="upgrade-subtitle">Vàng hiện có: 0 🪙 • Đạt Lv.5 (MAX) để kích hoạt chiêu TO GẤP 5 LẦN!</div>
+            </div>
+            <button id="btn-close-master" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div id="master-book-list" class="upgrade-list"></div>
+          <div id="master-feedback" class="upgrade-feedback"></div>
         </div>
       </div>
 

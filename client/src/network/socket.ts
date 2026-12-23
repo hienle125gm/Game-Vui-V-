@@ -11,6 +11,7 @@ import {
   MonsterState,
   MovePayload,
   PlayerState,
+  SkillType,
   StatUpgradeType,
   WorldSnapshot,
 } from '@shared/types';
@@ -68,6 +69,10 @@ export class GameSocket {
 
   public upgradeStat(stat: StatUpgradeType): void {
     this.socket?.emit('player:upgrade_stat', { stat });
+  }
+
+  public upgradeSkillBook(skill: SkillType): void {
+    this.socket?.emit('skill:upgrade', { skill });
   }
 
   public acceptQuest(questId: string): void {
@@ -135,6 +140,13 @@ export class GameSocket {
   ): void {
     this.socket?.off('player:levelup');
     this.socket?.on('player:levelup', cb);
+  }
+
+  public onSkillUpgraded(
+    cb: (data: { playerId: string; mapId: MapId; skillName: string; skillLevel: number; x: number; y: number }) => void
+  ): void {
+    this.socket?.off('player:skill_upgraded');
+    this.socket?.on('player:skill_upgraded', cb);
   }
 
   public onChat(cb: (msg: ChatMessage) => void): void {

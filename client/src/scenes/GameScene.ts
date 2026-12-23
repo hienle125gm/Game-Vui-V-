@@ -5,6 +5,7 @@ import {
   DamageEvent,
   DummyState,
   EQUIPMENT_DEFINITIONS,
+  getSkillCooldownMultiplier,
   MAP_CONFIGS,
   MapId,
   MartialClassId,
@@ -67,7 +68,7 @@ interface DummyVisual {
   y: number;
 }
 
-export type VillageInteractTarget = 'quest' | 'shop' | 'chest';
+export type VillageInteractTarget = 'quest' | 'shop' | 'chest' | 'master';
 
 export interface HudBridge {
   onSelfStateUpdate: (player: PlayerState) => void;
@@ -96,6 +97,7 @@ export class GameScene extends Phaser.Scene {
   private lastMoveSentAt = 0;
   private lastDustAt = 0;
   private lastPortalAt = 0;
+  private hitstopUntil = 0;
   private animClock = 0;
 
   private forestContainer!: Phaser.GameObjects.Container;
@@ -107,7 +109,10 @@ export class GameScene extends Phaser.Scene {
   private playerVisuals = new Map<string, PlayerVisual>();
   private monsterVisuals = new Map<string, MonsterVisual>();
   private dummyVisuals = new Map<string, DummyVisual>();
-  private projectileSprites = new Map<string, { sprite: Phaser.GameObjects.Sprite; classId: MartialClassId; mapId: MapId }>();
+  private projectileSprites = new Map<
+    string,
+    { sprite: Phaser.GameObjects.Sprite; classId: MartialClassId; mapId: MapId; skillLevel: number }
+  >();
   private platforms: Array<{ x: number; y: number; width: number }> = [];
   private fireflies: Array<{ obj: Phaser.GameObjects.Image; baseX: number; baseY: number; speed: number; phase: number }> = [];
 
@@ -379,6 +384,36 @@ export class GameScene extends Phaser.Scene {
 
     this.villageContainer.add([cShadow, chest, cLabel]);
 
+    // 3b. NPC Đại Sư Võ Quán (Bán Sách Nâng Cấp Chiêu – đứng sát bên trái Bãi Tập Bù Nhìn!)
+    const mShadow = this.add.image(VILLAGE_NPCS.MASTER_X, WORLD_CONFIG.GROUND_Y - 2, 'shadow_ellipse').setScale(0.88);
+    const mAura = this.add
+      .image(VILLAGE_NPCS.MASTER_X, WORLD_CONFIG.GROUND_Y - 52, 'spark_px')
+      .setTint(0xffd43b)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(2.8)
+      .setAlpha(0.28);
+    const mNpc = this.add
+      .sprite(VILLAGE_NPCS.MASTER_X, WORLD_CONFIG.GROUND_Y, 'npc_quest')
+      .setOrigin(0.5, 0.96)
+      .setTint(0xffd28a)
+      .setInteractive({ useHandCursor: true });
+    mNpc.setScale(122 / Math.max(1, mNpc.height));
+    mNpc.on('pointerdown', () => this.hudBridge.onInteractNpc('master'));
+
+    const mLabel = this.add
+      .text(VILLAGE_NPCS.MASTER_X, WORLD_CONFIG.GROUND_Y - 134, '🥋 Đại Sư Võ Quán\n(Bán Sách Chiêu)', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        align: 'center',
+        color: '#ffe066',
+        backgroundColor: 'rgba(28, 18, 8, 0.86)',
+        padding: { x: 8, y: 3 },
+      })
+      .setOrigin(0.5);
+
+    this.villageContainer.add([mShadow, mAura, mNpc, mLabel]);
+
     // 4. Bãi Tập Bù Nhìn (wooden stage + banner)
     const stageCenterX = 1290;
     const stage = this.add.image(stageCenterX, WORLD_CONFIG.GROUND_Y + 6, 'training_stage').setDisplaySize(460, 26);
@@ -466,6 +501,7 @@ export class GameScene extends Phaser.Scene {
     gameSocket.onMonsterDied((data) => this.handleMonsterDied(data));
     gameSocket.onMonsterRespawn((monster) => this.handleMonsterRespawn(monster));
     gameSocket.onLevelUp((data) => this.handleLevelUp(data));
+    gameSocket.onSkillUpgraded((data) => this.handleSkillUpgraded(data));
     gameSocket.onClassSwitched((player) => {
       if (player.id === this.selfId) {
         this.selfPlayer = player;
@@ -628,18 +664,26 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Sync glowing projectiles
+    // Sync glowing projectiles (Lv.5 = 5x GIANT Super Fireball!)
     const activeProjIds = new Set<string>();
     for (const pr of snapshot.projectiles) {
       activeProjIds.add(pr.id);
       let entry = this.projectileSprites.get(pr.id);
+      const isMax = (pr.skillLevel || 1) >= 5;
       if (!entry) {
+        const texKey = isMax ? 'vfx_fireball_lv5' : `proj_${pr.classId}`;
         const sprite = this.add
-          .sprite(pr.x, pr.y - 12, `proj_${pr.classId}`)
+          .sprite(pr.x, pr.y - 12, texKey)
           .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(16);
-        sprite.setScale(pr.classId === 'hoa_linh' ? 0.85 : 0.72);
-        entry = { sprite, classId: pr.classId, mapId: pr.mapId };
+          .setDepth(17);
+        if (isMax) {
+          // 5x giant fireball (~2x character height!)
+          sprite.setScale(1.38);
+        } else {
+          const lvScale = 1 + ((pr.skillLevel || 1) - 1) * 0.16;
+          sprite.setScale((pr.classId === 'hoa_linh' ? 0.85 : 0.72) * lvScale);
+        }
+        entry = { sprite, classId: pr.classId, mapId: pr.mapId, skillLevel: pr.skillLevel || 1 };
         this.projectileSprites.set(pr.id, entry);
       }
       const show = pr.mapId === this.currentMap;
@@ -647,31 +691,77 @@ export class GameScene extends Phaser.Scene {
       entry.sprite.setPosition(pr.x, pr.y - 12);
       entry.sprite.setFlipX(pr.facing === -1);
 
-      if (show && Math.random() < 0.65) {
-        const trailTint =
-          pr.classId === 'phong_anh' ? 0x38d9ff : pr.classId === 'hoa_linh' ? 0xff922b : 0xff4d4f;
-        const spark = this.add
-          .image(pr.x - pr.facing * 20, pr.y - 12 + Phaser.Math.Between(-12, 12), 'spark_px')
-          .setTint(trailTint)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(Phaser.Math.FloatBetween(0.35, 0.7))
-          .setDepth(15);
-        this.tweens.add({
-          targets: spark,
-          alpha: 0,
-          scale: 0.05,
-          duration: 240,
-          onComplete: () => spark.destroy(),
-        });
+      if (show) {
+        if (isMax) {
+          // Dense blazing ember & ash trail for Lv.5 giant fireball
+          for (let k = 0; k < 3; k++) {
+            const spark = this.add
+              .image(
+                pr.x - pr.facing * Phaser.Math.Between(35, 110),
+                pr.y - 12 + Phaser.Math.Between(-65, 65),
+                'spark_px'
+              )
+              .setTint(k === 0 ? 0xffe066 : k === 1 ? 0xff6b2b : 0x555555)
+              .setBlendMode(k === 2 ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
+              .setScale(Phaser.Math.FloatBetween(0.6, 1.35))
+              .setDepth(16);
+            this.tweens.add({
+              targets: spark,
+              y: spark.y - Phaser.Math.Between(12, 34),
+              alpha: 0,
+              scale: 0.08,
+              duration: 360,
+              onComplete: () => spark.destroy(),
+            });
+          }
+        } else if (Math.random() < 0.65) {
+          const trailTint =
+            pr.classId === 'phong_anh' ? 0x38d9ff : pr.classId === 'hoa_linh' ? 0xff922b : 0xff4d4f;
+          const spark = this.add
+            .image(pr.x - pr.facing * 20, pr.y - 12 + Phaser.Math.Between(-12, 12), 'spark_px')
+            .setTint(trailTint)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(Phaser.Math.FloatBetween(0.35, 0.7))
+            .setDepth(15);
+          this.tweens.add({
+            targets: spark,
+            alpha: 0,
+            scale: 0.05,
+            duration: 240,
+            onComplete: () => spark.destroy(),
+          });
+        }
       }
     }
 
     for (const [id, entry] of this.projectileSprites.entries()) {
       if (!activeProjIds.has(id)) {
         if (entry.mapId === this.currentMap) {
-          const burstTint =
-            entry.classId === 'phong_anh' ? 0x38d9ff : entry.classId === 'hoa_linh' ? 0xffa94d : 0xff595e;
-          this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, burstTint, 12);
+          if (entry.skillLevel >= 5) {
+            // GIANT 5x FIERY EXPLOSION + BASS BOOM + HEAVY CAMERA SHAKE!
+            soundFX.playMegaExplosion();
+            this.cameras.main.shake(260, 0.016);
+            const boom = this.add
+              .image(entry.sprite.x, entry.sprite.y, 'vfx_explosion_lv5')
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(0.45)
+              .setDepth(21);
+            this.tweens.add({
+              targets: boom,
+              scale: 1.75,
+              alpha: 0,
+              angle: 45,
+              duration: 460,
+              ease: 'Cubic.easeOut',
+              onComplete: () => boom.destroy(),
+            });
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xffd43b, 26);
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff4d1f, 22);
+          } else {
+            const burstTint =
+              entry.classId === 'phong_anh' ? 0x38d9ff : entry.classId === 'hoa_linh' ? 0xffa94d : 0xff595e;
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, burstTint, 12);
+          }
         }
         entry.sprite.destroy();
         this.projectileSprites.delete(id);
@@ -815,47 +905,100 @@ export class GameScene extends Phaser.Scene {
     }
 
     const skillDef = CLASS_DEFINITIONS[event.classId].skills[event.skill];
+    const skillLv = event.skillLevel || 1;
+    const isMax = skillLv >= 5;
     const equippedWeapon = vis?.equippedWeapon ? EQUIPMENT_DEFINITIONS[vis.equippedWeapon] : null;
     const colorNum = equippedWeapon
       ? parseInt(equippedWeapon.color.replace('#', ''), 16)
       : parseInt(skillDef.color.replace('#', ''), 16);
 
     if (event.skill === 'punch') {
-      // Sweeping sword slash arc if holding a sword, else martial fist VFX!
-      const texKey = equippedWeapon ? 'vfx_sword_slash' : `vfx_punch_${event.classId}`;
-      const vfx = this.add
-        .image(event.x + event.facing * 44, event.y - 44, texKey)
-        .setFlipX(event.facing === -1)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setScale(0.45)
-        .setDepth(16);
-      if (equippedWeapon) vfx.setTint(colorNum);
+      if (isMax) {
+        // === LV.5 MAX GIANT BAGUA / DRAGON-RUNE SHOCKWAVE (5x SCALE + 70ms HITSTOP + HEAVY SHAKE!) ===
+        soundFX.playMegaPunch();
+        if (event.playerId === this.selfId) {
+          this.hitstopUntil = this.time.now + 70;
+        }
+        this.cameras.main.shake(240, 0.014);
 
-      this.tweens.add({
-        targets: vfx,
-        x: vfx.x + event.facing * 18,
-        scale: equippedWeapon ? 1.15 : 1.05,
-        alpha: 0,
-        duration: 210,
-        ease: 'Cubic.easeOut',
-        onComplete: () => vfx.destroy(),
-      });
-      this.spawnBurstParticles(event.x + event.facing * 46, event.y - 44, colorNum, 8);
+        const bagua = this.add
+          .image(event.x + event.facing * 92, event.y - 54, 'vfx_punch_lv5_bagua')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.42)
+          .setDepth(19);
+
+        this.tweens.add({
+          targets: bagua,
+          x: bagua.x + event.facing * 42,
+          scale: 1.78, // ~570px blazing mandala — 5x normal punch!
+          angle: event.facing * 155,
+          alpha: 0,
+          duration: 390,
+          ease: 'Cubic.easeOut',
+          onComplete: () => bagua.destroy(),
+        });
+
+        // Lightning & fire sparks bursting outward
+        this.spawnBurstParticles(event.x + event.facing * 95, event.y - 54, 0xffe066, 20);
+        this.spawnBurstParticles(event.x + event.facing * 115, event.y - 54, 0xff4d1f, 18);
+      } else {
+        const lvScale = 1 + (skillLv - 1) * 0.18;
+        const texKey = equippedWeapon ? 'vfx_sword_slash' : `vfx_punch_${event.classId}`;
+        const vfx = this.add
+          .image(event.x + event.facing * 44, event.y - 44, texKey)
+          .setFlipX(event.facing === -1)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.45 * lvScale)
+          .setDepth(16);
+        if (equippedWeapon) vfx.setTint(colorNum);
+
+        this.tweens.add({
+          targets: vfx,
+          x: vfx.x + event.facing * 18,
+          scale: (equippedWeapon ? 1.15 : 1.05) * lvScale,
+          alpha: 0,
+          duration: 210,
+          ease: 'Cubic.easeOut',
+          onComplete: () => vfx.destroy(),
+        });
+        this.spawnBurstParticles(event.x + event.facing * 46, event.y - 44, colorNum, 8);
+      }
     } else {
-      const ring = this.add
-        .image(event.x + event.facing * 32, event.y - 44, 'spark_px')
-        .setTint(colorNum)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setScale(1.8)
-        .setDepth(16);
-      this.tweens.add({
-        targets: ring,
-        scale: 3.4,
-        alpha: 0,
-        duration: 240,
-        onComplete: () => ring.destroy(),
-      });
-      this.spawnBurstParticles(event.x + event.facing * 30, event.y - 44, colorNum, 12);
+      if (isMax) {
+        // Recoil local caster + camera shake on giant fireball launch!
+        if (event.playerId === this.selfId) {
+          this.localX = Math.max(40, Math.min(MAP_CONFIGS[this.currentMap].width - 40, this.localX - event.facing * 16));
+        }
+        this.cameras.main.shake(170, 0.01);
+        const ring = this.add
+          .image(event.x + event.facing * 44, event.y - 54, 'vfx_explosion_lv5')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.25)
+          .setDepth(18);
+        this.tweens.add({
+          targets: ring,
+          scale: 0.95,
+          alpha: 0,
+          duration: 280,
+          onComplete: () => ring.destroy(),
+        });
+        this.spawnBurstParticles(event.x + event.facing * 44, event.y - 54, 0xffe066, 18);
+      } else {
+        const ring = this.add
+          .image(event.x + event.facing * 32, event.y - 44, 'spark_px')
+          .setTint(colorNum)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(1.8)
+          .setDepth(16);
+        this.tweens.add({
+          targets: ring,
+          scale: 3.4,
+          alpha: 0,
+          duration: 240,
+          onComplete: () => ring.destroy(),
+        });
+        this.spawnBurstParticles(event.x + event.facing * 30, event.y - 44, colorNum, 12);
+      }
     }
   }
 
@@ -898,17 +1041,25 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    const isMaxHit = (event.skillLevel || 1) >= 5 && event.targetType !== 'player';
     const dmgText = this.add
-      .text(event.x + Phaser.Math.Between(-12, 12), event.y - 24, `-${event.amount}`, {
+      .text(event.x + Phaser.Math.Between(-14, 14), event.y - (isMaxHit ? 36 : 24), isMaxHit ? `-${event.amount}!` : `-${event.amount}`, {
         fontFamily: '"Segoe UI", sans-serif',
-        fontSize: event.skill === 'blast' ? '22px' : '18px',
+        fontSize: isMaxHit ? '30px' : event.skill === 'blast' ? '22px' : '18px',
         fontStyle: 'bold',
-        color: event.targetType === 'player' ? '#ff6b6b' : event.skill === 'blast' ? '#ffd43b' : '#ff4d4f',
-        stroke: '#1a0a00',
-        strokeThickness: 4,
+        color:
+          event.targetType === 'player'
+            ? '#ff6b6b'
+            : isMaxHit
+              ? '#ffe066'
+              : event.skill === 'blast'
+                ? '#ffd43b'
+                : '#ff4d4f',
+        stroke: isMaxHit ? '#b31b00' : '#1a0a00',
+        strokeThickness: isMaxHit ? 6 : 4,
       })
       .setOrigin(0.5)
-      .setDepth(20);
+      .setDepth(22);
 
     this.tweens.add({
       targets: dmgText,
@@ -996,6 +1147,57 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private handleSkillUpgraded(data: {
+    playerId: string;
+    mapId: MapId;
+    skillName: string;
+    skillLevel: number;
+    x: number;
+    y: number;
+  }): void {
+    if (data.playerId === this.selfId) {
+      soundFX.playLevelUp();
+    }
+    if (data.mapId !== this.currentMap) return;
+
+    this.spawnBurstParticles(data.x, data.y - 48, 0xffd43b, 32);
+    const pillar = this.add
+      .rectangle(data.x, data.y - 100, 72, 220, data.skillLevel >= 5 ? 0xff6b2b : 0xffe066, 0.55)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(19);
+    this.tweens.add({
+      targets: pillar,
+      scaleX: 2.5,
+      alpha: 0,
+      duration: 750,
+      onComplete: () => pillar.destroy(),
+    });
+
+    const label =
+      data.skillLevel >= 5
+        ? `🔥 ${data.skillName} ĐỘT PHÁ MAX LV.5! 🔥`
+        : `★ ${data.skillName} → LV.${data.skillLevel}! ★`;
+    const banner = this.add
+      .text(data.x, data.y - 132, label, {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '19px',
+        fontStyle: 'bold',
+        color: '#ffe066',
+        stroke: '#7a1600',
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5)
+      .setDepth(22);
+
+    this.tweens.add({
+      targets: banner,
+      y: banner.y - 56,
+      alpha: 0,
+      duration: 1850,
+      onComplete: () => banner.destroy(),
+    });
+  }
+
   private spawnBurstParticles(x: number, y: number, tint: number, count: number): void {
     for (let i = 0; i < count; i++) {
       const p = this.add
@@ -1019,7 +1221,9 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  public update(_time: number, deltaMs: number): void {
+  public update(time: number, deltaMs: number): void {
+    // 70ms Hitstop freeze frame for heavy Lv.5 MAX impact feel!
+    if (time < this.hitstopUntil) return;
     const dt = Math.min(0.05, deltaMs / 1000);
     this.animClock += deltaMs;
 
@@ -1051,6 +1255,7 @@ export class GameScene extends Phaser.Scene {
       { target: 'quest', x: VILLAGE_NPCS.QUEST_X, label: '[E] Nói chuyện với Trưởng Làng' },
       { target: 'shop', x: VILLAGE_NPCS.SHOP_X, label: '[E] Mở Cửa Hàng Thợ Rèn' },
       { target: 'chest', x: VILLAGE_NPCS.CHEST_X, label: '[E] Mở Rương Chứa Đồ' },
+      { target: 'master', x: VILLAGE_NPCS.MASTER_X, label: '[E] Học Võ Công' },
     ];
     let best: { target: VillageInteractTarget; x: number; label: string } | null = null;
     let bestDist = 115;
@@ -1209,20 +1414,22 @@ export class GameScene extends Phaser.Scene {
     if (!this.selfPlayer || !this.selfPlayer.alive) return;
     const now = performance.now();
     const skillDef = CLASS_DEFINITIONS[this.selfPlayer.classId].skills[skill];
+    const skillLv = this.selfPlayer.skillLevels?.[skill] || 1;
+    const effectiveCooldown = Math.round(skillDef.cooldownMs * getSkillCooldownMultiplier(skillLv));
 
     if (skill === 'punch') {
-      if (now - this.lastPunchClientAt < skillDef.cooldownMs) return;
+      if (now - this.lastPunchClientAt < effectiveCooldown) return;
       this.lastPunchClientAt = now;
-      soundFX.playPunch();
+      if (skillLv < 5) soundFX.playPunch();
     } else {
-      if (now - this.lastBlastClientAt < skillDef.cooldownMs) return;
+      if (now - this.lastBlastClientAt < effectiveCooldown) return;
       this.lastBlastClientAt = now;
       soundFX.playBlast();
     }
 
     this.localAttackAnim = skill;
-    this.localAttackUntil = this.time.now + (skill === 'punch' ? 240 : 320);
-    this.hudBridge.onCooldownTrigger(skill, skillDef.cooldownMs);
+    this.localAttackUntil = this.time.now + (skill === 'punch' ? 250 : 340);
+    this.hudBridge.onCooldownTrigger(skill, effectiveCooldown);
     gameSocket.sendAttack({ skill, facing: this.localFacing });
   }
 

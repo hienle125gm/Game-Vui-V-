@@ -80,11 +80,38 @@ export const MAP_CONFIGS: Record<MapId, { id: MapId; name: string; width: number
 export const VILLAGE_NPCS = {
   QUEST_X: 240,
   SHOP_X: 560,
-  CHEST_X: 840,
+  CHEST_X: 820,
+  MASTER_X: 985,
   PORTAL_TO_FOREST_X: 1710,
   FOREST_PORTAL_TO_VILLAGE_X: 70,
-  DUMMY_POSITIONS: [1110, 1200, 1290, 1380, 1470],
+  DUMMY_POSITIONS: [1130, 1215, 1300, 1385, 1470],
 } as const;
+
+export const SKILL_MAX_LEVEL = 5;
+
+export const SKILL_BOOK_COSTS: Record<number, number> = {
+  2: 100,
+  3: 300,
+  4: 700,
+  5: 1500,
+};
+
+export function getSkillDamageMultiplier(lv: number): number {
+  if (lv >= 5) return 3.0; // Đột phá cảnh giới Lv.5: x3 sát thương Lv.1!
+  if (lv === 4) return 1.75;
+  if (lv === 3) return 1.5;
+  if (lv === 2) return 1.25;
+  return 1.0;
+}
+
+export function getSkillCooldownMultiplier(lv: number): number {
+  return lv >= 5 ? 0.8 : 1.0; // Lv.5 giảm 20% hồi chiêu
+}
+
+export interface PlayerSkillLevels {
+  punch: number;
+  blast: number;
+}
 
 export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
   // === BỘ 1: BỘ TIÊN PHONG (Tân thủ – Xanh lá & Trắng) ===
@@ -580,6 +607,7 @@ export interface PlayerState {
   expToNext: number;
   availableExp: number;
   upgrades: PlayerUpgrades;
+  skillLevels: PlayerSkillLevels;
   gold: number;
   equippedWeapon: string | null;
   equippedArmor: string | null;
@@ -621,6 +649,7 @@ export interface ProjectileState {
   ownerId: string;
   mapId: MapId;
   classId: MartialClassId;
+  skillLevel: number;
   x: number;
   y: number;
   vx: number;
@@ -638,6 +667,7 @@ export interface DamageEvent {
   y: number;
   isCrit?: boolean;
   skill?: SkillType;
+  skillLevel?: number;
 }
 
 export interface ChatMessage {
@@ -665,6 +695,7 @@ export interface JoinPayload {
   savedArmor?: string | null;
   savedPants?: string | null;
   savedHead?: string | null;
+  savedSkillLevels?: PlayerSkillLevels;
 }
 
 export interface MovePayload {
@@ -686,6 +717,7 @@ export interface AttackBroadcast {
   mapId: MapId;
   classId: MartialClassId;
   skill: SkillType;
+  skillLevel: number;
   x: number;
   y: number;
   facing: 1 | -1;

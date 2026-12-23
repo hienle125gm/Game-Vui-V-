@@ -11,6 +11,8 @@ import {
   MartialClassId,
   PlayerState,
   QUEST_DEFINITIONS,
+  SKILL_BOOK_COSTS,
+  SKILL_MAX_LEVEL,
   SkillType,
   STAT_UPGRADE_CONFIGS,
   StatUpgradeType,
@@ -32,6 +34,7 @@ let isUpgradeOpen = false;
 let isQuestOpen = false;
 let isShopOpen = false;
 let isChestOpen = false;
+let isMasterOpen = false;
 let shopActiveTab: 'shop' | 'bag' = 'shop';
 let isChatFocused = false;
 
@@ -41,6 +44,7 @@ let lastUpgradeRenderKey = '';
 let lastQuestRenderKey = '';
 let lastShopRenderKey = '';
 let lastChestRenderKey = '';
+let lastMasterRenderKey = '';
 
 // DOM references
 const lobbyOverlay = document.getElementById('lobby-overlay')!;
@@ -77,6 +81,8 @@ const skillCdPunch = document.getElementById('skill-cd-punch')!;
 const skillCdBlast = document.getElementById('skill-cd-blast')!;
 const skillSlotPunch = document.getElementById('skill-slot-punch')!;
 const skillSlotBlast = document.getElementById('skill-slot-blast')!;
+const skillLvPunch = document.getElementById('skill-lv-punch')!;
+const skillLvBlast = document.getElementById('skill-lv-blast')!;
 
 const chatMessages = document.getElementById('chat-messages')!;
 const chatInput = document.getElementById('chat-input') as HTMLInputElement;
@@ -113,6 +119,12 @@ const chestStorageGrid = document.getElementById('chest-storage-grid')!;
 const chestFeedback = document.getElementById('chest-feedback')!;
 const btnCloseChest = document.getElementById('btn-close-chest')!;
 
+const masterModal = document.getElementById('master-modal')!;
+const masterGoldSubtitle = document.getElementById('master-gold-subtitle')!;
+const masterBookList = document.getElementById('master-book-list')!;
+const masterFeedback = document.getElementById('master-feedback')!;
+const btnCloseMaster = document.getElementById('btn-close-master')!;
+
 const escMenu = document.getElementById('esc-menu')!;
 const btnResume = document.getElementById('btn-resume-game')!;
 const btnToggleSound = document.getElementById('btn-toggle-sound')!;
@@ -129,6 +141,7 @@ function saveStorageState(p: PlayerState): void {
         armor: p.equippedArmor || null,
         pants: p.equippedPants || null,
         head: p.equippedHead || null,
+        skillLevels: p.skillLevels || { punch: 1, blast: 1 },
       })
     );
   } catch {
@@ -143,6 +156,7 @@ function loadStorageState(name: string): {
   armor: string | null;
   pants: string | null;
   head: string | null;
+  skillLevels: { punch: number; blast: number };
 } {
   try {
     const raw = localStorage.getItem(`vohiep_save_${name}`);
@@ -155,12 +169,13 @@ function loadStorageState(name: string): {
         armor: parsed.armor || null,
         pants: parsed.pants || null,
         head: parsed.head || null,
+        skillLevels: parsed.skillLevels || { punch: 1, blast: 1 },
       };
     }
   } catch {
     // ignore
   }
-  return { chest: [], inventory: [], weapon: null, armor: null, pants: null, head: null };
+  return { chest: [], inventory: [], weapon: null, armor: null, pants: null, head: null, skillLevels: { punch: 1, blast: 1 } };
 }
 
 function closeAllModals(): void {
@@ -169,11 +184,13 @@ function closeAllModals(): void {
   isQuestOpen = false;
   isShopOpen = false;
   isChestOpen = false;
+  isMasterOpen = false;
   escMenu.classList.add('hidden');
   upgradeModal.classList.add('hidden');
   questModal.classList.add('hidden');
   shopModal.classList.add('hidden');
   chestModal.classList.add('hidden');
+  masterModal.classList.add('hidden');
 }
 
 function renderClassSelection(): void {
@@ -283,10 +300,11 @@ function drawMinimap(snapshot: WorldSnapshot, selfId: string, currentMap: MapId)
       minimapCtx.fillRect(mx - 2, H - 19, 4, 5);
     }
   } else {
-    // NPCs (blue), Chest (red/gold), Dummies (yellow)
+    // NPCs (blue: Trưởng Làng, Thợ Rèn, Đại Sư Võ Quán), Chest (red), Dummies (yellow)
     minimapCtx.fillStyle = '#339af0';
     minimapCtx.fillRect((VILLAGE_NPCS.QUEST_X / mapW) * W - 2, H - 20, 4, 6);
     minimapCtx.fillRect((VILLAGE_NPCS.SHOP_X / mapW) * W - 2, H - 20, 4, 6);
+    minimapCtx.fillRect((VILLAGE_NPCS.MASTER_X / mapW) * W - 2, H - 20, 4, 6);
     minimapCtx.fillStyle = '#ff6b6b';
     minimapCtx.fillRect((VILLAGE_NPCS.CHEST_X / mapW) * W - 2, H - 20, 5, 5);
     minimapCtx.fillStyle = '#ffd43b';
@@ -645,6 +663,70 @@ function openChestModal(): void {
   chestModal.classList.remove('hidden');
 }
 
+// --- 5. Đại Sư Võ Quán – Skill Book Shop Modal (Max Lv.5) ---
+function renderMasterModal(force = false): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const lvs = p.skillLevels || { punch: 1, blast: 1 };
+  const key = `${p.classId}|${p.gold}|${lvs.punch}|${lvs.blast}`;
+  if (!force && key === lastMasterRenderKey) return;
+  lastMasterRenderKey = key;
+
+  masterGoldSubtitle.textContent = `Vàng hiện có: ${p.gold.toLocaleString('vi-VN')} 🪙 • Nâng lên Lv.5 (MAX) để kích hoạt chiêu TO GẤP 5 LẦN!`;
+  const classDef = CLASS_DEFINITIONS[p.classId];
+  const skills: SkillType[] = ['punch', 'blast'];
+  masterBookList.innerHTML = '';
+
+  for (const sk of skills) {
+    const sDef = classDef.skills[sk];
+    const curLv = lvs[sk] || 1;
+    const isMax = curLv >= SKILL_MAX_LEVEL;
+    const nextLv = curLv + 1;
+    const cost = SKILL_BOOK_COSTS[nextLv] || 1500;
+    const canBuy = !isMax && p.gold >= cost;
+
+    const bonusDesc = isMax
+      ? 'ĐÃ ĐẠT CẢNH GIỚI TỐI THƯỢNG: x3 Sát thương, -20% Hồi chiêu, Chiêu TO GẤP 5 LẦN!'
+      : nextLv === SKILL_MAX_LEVEL
+        ? '🔥 ĐỘT PHÁ LV.5 (MAX): Sát thương x3 Lv.1, -20% Hồi chiêu, Hiệu ứng & Hitbox TO GẤP 5 LẦN!'
+        : `Nâng lên Lv.${nextLv}: +25% Sát thương, tăng tầm & kích thước hiệu ứng chiêu.`;
+
+    const card = document.createElement('div');
+    card.className = 'upgrade-item';
+    card.innerHTML = `
+      <div class="shop-item-row">
+        <img class="shop-item-icon" src="${getSkillIconDataUrl(p.classId, sk)}" alt="${sDef.name}" />
+        <div class="shop-item-meta">
+          <div class="upgrade-item-top">
+            <span class="upgrade-item-name">📖 Bí Kíp ${sDef.name} [${sDef.key}]</span>
+            <span class="upgrade-item-lv">${isMax ? 'MAX Lv.5' : `Lv.${curLv}/${SKILL_MAX_LEVEL}`}</span>
+          </div>
+          <div class="upgrade-item-bonus">${bonusDesc}</div>
+        </div>
+      </div>
+      ${
+        isMax
+          ? `<button type="button" class="btn-skill-max" disabled>★ ĐÃ ĐẠT MAX ★</button>`
+          : `<button type="button" class="btn-upgrade-stat" ${canBuy ? '' : 'disabled'}>Mua & Nâng Cấp Lv.${nextLv} (${cost.toLocaleString('vi-VN')} Vàng 🪙)</button>`
+      }
+    `;
+    const btn = card.querySelector('.btn-upgrade-stat') as HTMLButtonElement | null;
+    if (btn) {
+      btn.addEventListener('click', () => gameSocket.upgradeSkillBook(sk));
+    }
+    masterBookList.appendChild(card);
+  }
+}
+
+function openMasterModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isMasterOpen = true;
+  masterFeedback.textContent = '';
+  renderMasterModal(true);
+  masterModal.classList.remove('hidden');
+}
+
 const hudBridge: HudBridge = {
   onSelfStateUpdate: (player: PlayerState) => {
     latestSelfPlayer = player;
@@ -674,10 +756,19 @@ const hudBridge: HudBridge = {
 
     updateQuestTracker(player);
 
+    // Update Hotbar Skill Level badges (Lv.1..Lv.4 -> MAX golden glow at Lv.5)
+    const pLv = player.skillLevels?.punch || 1;
+    const bLv = player.skillLevels?.blast || 1;
+    skillLvPunch.textContent = pLv >= SKILL_MAX_LEVEL ? 'MAX' : `Lv.${pLv}`;
+    skillLvBlast.textContent = bLv >= SKILL_MAX_LEVEL ? 'MAX' : `Lv.${bLv}`;
+    skillSlotPunch.classList.toggle('skill-max', pLv >= SKILL_MAX_LEVEL);
+    skillSlotBlast.classList.toggle('skill-max', bLv >= SKILL_MAX_LEVEL);
+
     if (isUpgradeOpen) renderUpgradeModal();
     if (isQuestOpen) renderQuestModal();
     if (isShopOpen) renderShopModal();
     if (isChestOpen) renderChestModal();
+    if (isMasterOpen) renderMasterModal();
 
     respawnBanner.classList.toggle('hidden', player.alive);
   },
@@ -715,8 +806,9 @@ const hudBridge: HudBridge = {
     if (target === 'quest') openQuestModal();
     else if (target === 'shop') openShopModal('shop');
     else if (target === 'chest') openChestModal();
+    else if (target === 'master') openMasterModal();
   },
-  isInputBlocked: () => isMenuOpen || isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isChatFocused,
+  isInputBlocked: () => isMenuOpen || isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isChatFocused,
 };
 
 function startGame(): void {
@@ -766,6 +858,9 @@ function startGame(): void {
     } else if (res.action === 'chest_move') {
       chestFeedback.style.color = color;
       chestFeedback.textContent = res.ok ? 'Đã chuyển vật phẩm thành công!' : msg;
+    } else if (res.action === 'skill_upgrade') {
+      masterFeedback.style.color = color;
+      masterFeedback.textContent = res.ok ? 'Đột phá kỹ năng thành công! Ra Bãi Tập Bù Nhìn thử chiêu ngay!' : msg;
     }
   });
 
@@ -803,6 +898,7 @@ function startGame(): void {
     savedArmor: saved.armor,
     savedPants: saved.pants,
     savedHead: saved.head,
+    savedSkillLevels: saved.skillLevels,
   });
 }
 
@@ -852,6 +948,7 @@ btnCloseUpgrade.addEventListener('click', closeAllModals);
 btnCloseQuest.addEventListener('click', closeAllModals);
 btnCloseShop.addEventListener('click', closeAllModals);
 btnCloseChest.addEventListener('click', closeAllModals);
+btnCloseMaster.addEventListener('click', closeAllModals);
 btnOpenBag.addEventListener('click', () => openShopModal('bag'));
 
 tabShop.addEventListener('click', () => {
@@ -863,7 +960,7 @@ tabBag.addEventListener('click', () => {
   renderShopModal(true);
 });
 
-[upgradeModal, questModal, shopModal, chestModal].forEach((modal) => {
+[upgradeModal, questModal, shopModal, chestModal, masterModal].forEach((modal) => {
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeAllModals();
   });
@@ -881,7 +978,7 @@ window.addEventListener('keydown', (e) => {
       chatInput.blur();
       return;
     }
-    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen) {
+    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen) {
       closeAllModals();
       return;
     }
@@ -897,7 +994,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (e.key === 'Enter' && !isMenuOpen && !isUpgradeOpen && !isQuestOpen && !isShopOpen && !isChestOpen) {
+  if (e.key === 'Enter' && !isMenuOpen && !isUpgradeOpen && !isQuestOpen && !isShopOpen && !isChestOpen && !isMasterOpen) {
     e.preventDefault();
     if (isChatFocused) submitChat();
     else chatInput.focus();
