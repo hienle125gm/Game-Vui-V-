@@ -27,6 +27,10 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('char_phong_anh', '/assets/char_phong_anh.png');
   scene.load.image('char_hoa_linh', '/assets/char_hoa_linh.png');
 
+  scene.load.image('outfit_than_long', '/assets/outfit_than_long.png');
+  scene.load.image('outfit_hoa_ma', '/assets/outfit_hoa_ma.png');
+  scene.load.image('outfit_tien_phong', '/assets/outfit_tien_phong.png');
+
   scene.load.image('mob_slime', '/assets/mob_slime.png');
   scene.load.image('mob_soi_rung', '/assets/mob_soi_rung.png');
   scene.load.image('mob_ma_thu', '/assets/mob_ma_thu.png');
