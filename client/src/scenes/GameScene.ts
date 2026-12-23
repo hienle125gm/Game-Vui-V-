@@ -3,6 +3,7 @@ import {
   AttackBroadcast,
   CLASS_DEFINITIONS,
   COMBAT_CONFIG,
+  COSTUME_DEFINITIONS,
   DamageEvent,
   DummyState,
   EQUIPMENT_DEFINITIONS,
@@ -813,14 +814,20 @@ export class GameScene extends Phaser.Scene {
       let entry = this.projectileSprites.get(pr.id);
       const isMax = (pr.skillLevel || 1) >= 5;
       if (!entry) {
-        const texKey = isMax ? 'vfx_fireball_lv5' : `proj_${pr.classId}`;
+        const texKey = isMax
+          ? pr.classId === 'phong_anh'
+            ? 'vfx_blast_lv5_phong_anh'
+            : pr.classId === 'hoa_linh'
+              ? 'vfx_blast_lv5_hoa_linh'
+              : 'vfx_fireball_lv5'
+          : `proj_${pr.classId}`;
         const sprite = this.add
           .sprite(pr.x, pr.y - 12, texKey)
           .setBlendMode(Phaser.BlendModes.ADD)
           .setDepth(17);
         if (isMax) {
-          // 5x giant fireball (~2x character height!)
-          sprite.setScale(1.38);
+          // Class-unique 5x giant projectile!
+          sprite.setScale(pr.classId === 'hoa_linh' ? 1.25 : pr.classId === 'phong_anh' ? 1.28 : 1.38);
         } else {
           const lvScale = 1 + ((pr.skillLevel || 1) - 1) * 0.16;
           sprite.setScale((pr.classId === 'hoa_linh' ? 0.85 : 0.72) * lvScale);
@@ -842,7 +849,10 @@ export class GameScene extends Phaser.Scene {
 
       if (show) {
         if (isMax) {
-          // Dense blazing ember & ash trail for Lv.5 giant fireball
+          // Class-specific dense energy trail for Lv.5 giant projectiles!
+          const c0 = pr.classId === 'phong_anh' ? 0xe3fafc : pr.classId === 'hoa_linh' ? 0xffe066 : 0xffe066;
+          const c1 = pr.classId === 'phong_anh' ? 0x38d9ff : pr.classId === 'hoa_linh' ? 0xff4d1f : 0xff6b2b;
+          const c2 = pr.classId === 'phong_anh' ? 0x20c997 : 0x555555;
           for (let k = 0; k < 3; k++) {
             const spark = this.add
               .image(
@@ -850,8 +860,8 @@ export class GameScene extends Phaser.Scene {
                 pr.y - 12 + Phaser.Math.Between(-65, 65),
                 'spark_px'
               )
-              .setTint(k === 0 ? 0xffe066 : k === 1 ? 0xff6b2b : 0x555555)
-              .setBlendMode(k === 2 ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
+              .setTint(k === 0 ? c0 : k === 1 ? c1 : c2)
+              .setBlendMode(k === 2 && pr.classId !== 'phong_anh' ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
               .setScale(Phaser.Math.FloatBetween(0.6, 1.35))
               .setDepth(16);
             this.tweens.add({
@@ -887,27 +897,47 @@ export class GameScene extends Phaser.Scene {
       if (!activeProjIds.has(id)) {
         if (entry.mapId === this.currentMap) {
           if (entry.skillLevel >= 5) {
-            // GIANT 5x FIERY EXPLOSION + BASS BOOM + CAMERA ZOOM + GROUND CRATER DECAL!
+            // CLASS-UNIQUE GIANT 5x EXPLOSION!
             soundFX.playMegaExplosion();
-            this.cameras.main.shake(260, 0.016);
-            this.triggerCameraZoomPulse(1.07, 360);
-            this.spawnGroundCrater(entry.sprite.x);
+            this.cameras.main.shake(230, 0.013);
+            this.triggerCameraZoomPulse(1.06, 320);
+            if (entry.classId !== 'phong_anh') {
+              this.spawnGroundCrater(entry.sprite.x);
+            }
+            const boomKey =
+              entry.classId === 'phong_anh'
+                ? 'vfx_boom_lv5_phong_anh'
+                : entry.classId === 'hoa_linh'
+                  ? 'vfx_boom_lv5_hoa_linh'
+                  : 'vfx_explosion_lv5';
             const boom = this.add
-              .image(entry.sprite.x, entry.sprite.y, 'vfx_explosion_lv5')
+              .image(
+                entry.sprite.x,
+                entry.classId === 'hoa_linh' ? entry.sprite.y - 45 : entry.sprite.y,
+                boomKey
+              )
               .setBlendMode(Phaser.BlendModes.ADD)
               .setScale(0.45)
               .setDepth(21);
             this.tweens.add({
               targets: boom,
-              scale: 1.75,
+              scale: entry.classId === 'hoa_linh' ? 1.65 : 1.75,
               alpha: 0,
-              angle: 45,
+              angle: entry.classId === 'phong_anh' ? 135 : entry.classId === 'hoa_linh' ? 0 : 45,
               duration: 460,
               ease: 'Cubic.easeOut',
               onComplete: () => boom.destroy(),
             });
-            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xffd43b, 26);
-            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff4d1f, 22);
+            if (entry.classId === 'phong_anh') {
+              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0x38d9ff, 26);
+              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0x63e6be, 22);
+            } else if (entry.classId === 'hoa_linh') {
+              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff922b, 28);
+              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff2a1f, 24);
+            } else {
+              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xffd43b, 26);
+              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff4d1f, 22);
+            }
           } else {
             const burstTint =
               entry.classId === 'phong_anh' ? 0x38d9ff : entry.classId === 'hoa_linh' ? 0xffa94d : 0xff595e;
@@ -1079,35 +1109,76 @@ export class GameScene extends Phaser.Scene {
 
     if (event.skill === 'punch') {
       if (isMax) {
-        // === LV.5 MAX GIANT BAGUA / DRAGON-RUNE SHOCKWAVE (5x SCALE + 70ms HITSTOP + HEAVY SHAKE + CRATER!) ===
+        // === CLASS-UNIQUE LV.5 MAX MELEE VFX (No air-swing freeze — hitstop triggers only on real hit!) ===
         soundFX.playMegaPunch();
         if (event.playerId === this.selfId) {
-          this.hitstopUntil = this.time.now + 70;
-          this.triggerCameraZoomPulse(1.06, 300);
+          this.triggerCameraZoomPulse(1.045, 240);
         }
-        this.cameras.main.shake(240, 0.014);
-        this.spawnGroundCrater(event.x + event.facing * 95);
+        this.cameras.main.shake(180, 0.01);
 
-        const bagua = this.add
-          .image(event.x + event.facing * 92, event.y - 54, 'vfx_punch_lv5_bagua')
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(0.42)
-          .setDepth(19);
+        if (event.classId === 'phong_anh') {
+          // PHONG ẢNH LV.5: Tam Liên Trảm Bão Kiếm Khí (Emerald-Cyan Triple Crescent Slash!)
+          const storm = this.add
+            .image(event.x + event.facing * 98, event.y - 54, 'vfx_punch_lv5_phong_anh')
+            .setFlipX(event.facing === -1)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(0.45)
+            .setDepth(19);
+          this.tweens.add({
+            targets: storm,
+            x: storm.x + event.facing * 68,
+            scale: 1.72,
+            angle: event.facing * 35,
+            alpha: 0,
+            duration: 340,
+            ease: 'Cubic.easeOut',
+            onComplete: () => storm.destroy(),
+          });
+          this.spawnBurstParticles(event.x + event.facing * 95, event.y - 54, 0x38d9ff, 22);
+          this.spawnBurstParticles(event.x + event.facing * 120, event.y - 54, 0x63e6be, 18);
+        } else if (event.classId === 'hoa_linh') {
+          // HỎA LINH LV.5: Phượng Hoàng Hỏa Vũ Ấn (Blazing Phoenix Flame Wings!)
+          this.spawnGroundCrater(event.x + event.facing * 95);
+          const phoenix = this.add
+            .image(event.x + event.facing * 92, event.y - 58, 'vfx_punch_lv5_hoa_linh')
+            .setFlipX(event.facing === -1)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(0.42)
+            .setDepth(19);
+          this.tweens.add({
+            targets: phoenix,
+            x: phoenix.x + event.facing * 52,
+            y: phoenix.y - 16,
+            scale: 1.76,
+            alpha: 0,
+            duration: 380,
+            ease: 'Cubic.easeOut',
+            onComplete: () => phoenix.destroy(),
+          });
+          this.spawnBurstParticles(event.x + event.facing * 95, event.y - 54, 0xff922b, 22);
+          this.spawnBurstParticles(event.x + event.facing * 115, event.y - 54, 0xff2a1f, 20);
+        } else {
+          // THIẾT QUYỀN LV.5: Hoàng Kim Bát Quái Ấn + Địa Chấn Nứt Đất!
+          this.spawnGroundCrater(event.x + event.facing * 95);
+          const bagua = this.add
+            .image(event.x + event.facing * 92, event.y - 54, 'vfx_punch_lv5_bagua')
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(0.42)
+            .setDepth(19);
 
-        this.tweens.add({
-          targets: bagua,
-          x: bagua.x + event.facing * 42,
-          scale: 1.78, // ~570px blazing mandala — 5x normal punch!
-          angle: event.facing * 155,
-          alpha: 0,
-          duration: 390,
-          ease: 'Cubic.easeOut',
-          onComplete: () => bagua.destroy(),
-        });
-
-        // Lightning & fire sparks bursting outward
-        this.spawnBurstParticles(event.x + event.facing * 95, event.y - 54, 0xffe066, 20);
-        this.spawnBurstParticles(event.x + event.facing * 115, event.y - 54, 0xff4d1f, 18);
+          this.tweens.add({
+            targets: bagua,
+            x: bagua.x + event.facing * 42,
+            scale: 1.78,
+            angle: event.facing * 155,
+            alpha: 0,
+            duration: 390,
+            ease: 'Cubic.easeOut',
+            onComplete: () => bagua.destroy(),
+          });
+          this.spawnBurstParticles(event.x + event.facing * 95, event.y - 54, 0xffe066, 20);
+          this.spawnBurstParticles(event.x + event.facing * 115, event.y - 54, 0xff4d1f, 18);
+        }
       } else {
         const isComboFinisher = event.comboStep === 3;
         const lvScale = (1 + (skillLv - 1) * 0.18) * (isComboFinisher ? 1.4 : 1);
@@ -1137,24 +1208,31 @@ export class GameScene extends Phaser.Scene {
       }
     } else {
       if (isMax) {
-        // Recoil local caster + camera shake on giant fireball launch!
+        // Recoil local caster + class-colored launch burst!
         if (event.playerId === this.selfId) {
-          this.localX = Math.max(40, Math.min(MAP_CONFIGS[this.currentMap].width - 40, this.localX - event.facing * 16));
+          this.localX = Math.max(40, Math.min(MAP_CONFIGS[this.currentMap].width - 40, this.localX - event.facing * 12));
         }
-        this.cameras.main.shake(170, 0.01);
+        this.cameras.main.shake(150, 0.009);
+        const launchKey =
+          event.classId === 'phong_anh'
+            ? 'vfx_boom_lv5_phong_anh'
+            : event.classId === 'hoa_linh'
+              ? 'vfx_boom_lv5_hoa_linh'
+              : 'vfx_explosion_lv5';
         const ring = this.add
-          .image(event.x + event.facing * 44, event.y - 54, 'vfx_explosion_lv5')
+          .image(event.x + event.facing * 44, event.y - 54, launchKey)
           .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(0.25)
+          .setScale(0.24)
           .setDepth(18);
         this.tweens.add({
           targets: ring,
-          scale: 0.95,
+          scale: 0.92,
           alpha: 0,
-          duration: 280,
+          duration: 270,
           onComplete: () => ring.destroy(),
         });
-        this.spawnBurstParticles(event.x + event.facing * 44, event.y - 54, 0xffe066, 18);
+        const launchTint = event.classId === 'phong_anh' ? 0x38d9ff : event.classId === 'hoa_linh' ? 0xff6b2b : 0xffe066;
+        this.spawnBurstParticles(event.x + event.facing * 44, event.y - 54, launchTint, 18);
       } else {
         const ring = this.add
           .image(event.x + event.facing * 32, event.y - 44, 'spark_px')
@@ -1222,6 +1300,10 @@ export class GameScene extends Phaser.Scene {
 
     if (event.attackerId === this.selfId && event.targetType !== 'player') {
       this.hudBridge.onComboHit();
+      if (event.skill === 'punch' && (event.skillLevel || 1) >= 5) {
+        // Crisp 34ms impact hitstop ONLY when Lv.5 punch connects on a real target!
+        this.hitstopUntil = Math.max(this.hitstopUntil, this.time.now + 34);
+      }
     }
 
     const isMaxHit = ((event.skillLevel || 1) >= 5 || event.isCrit) && event.targetType !== 'player';
@@ -1625,10 +1707,15 @@ export class GameScene extends Phaser.Scene {
       this.selfPlayer.equippedPants,
       this.selfPlayer.equippedHead,
     ].reduce((sum, id) => sum + (id && EQUIPMENT_DEFINITIONS[id]?.bonusSpeed ? EQUIPMENT_DEFINITIONS[id].bonusSpeed! : 0), 0);
+    const costumeSpeedBonus =
+      this.selfPlayer.equippedCostume && COSTUME_DEFINITIONS[this.selfPlayer.equippedCostume]
+        ? COSTUME_DEFINITIONS[this.selfPlayer.equippedCostume].bonusSpeed
+        : 0;
     const effectiveSpeed =
       classDef.speed +
       (this.selfPlayer.upgrades?.speed || 0) * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel +
-      gearSpeedBonus;
+      gearSpeedBonus +
+      costumeSpeedBonus;
 
     if (this.selfPlayer.alive && !blocked) {
       const wantCharge = this.keys.C.isDown && this.onGround && !this.isDashing;
@@ -1674,16 +1761,18 @@ export class GameScene extends Phaser.Scene {
 
         const speedMult = this.isFlying ? 1.28 : 1.0;
         const maxVx = effectiveSpeed * speedMult;
-        const accel = this.isFlying ? 1400 : 1950;
-        const friction = this.isFlying ? 950 : 1650;
+        const accel = this.isFlying ? 1850 : 2800;
+        const friction = this.isFlying ? 1200 : 2250;
 
         if (left && !right) {
           if (this.localVx > 80 && this.onGround) this.spawnDustCloud(this.localX, this.localY, 1);
-          this.localVx = Math.max(-maxVx, this.localVx - accel * dt);
+          const turnBoost = this.localVx > 0 ? 2.4 : 1.0;
+          this.localVx = Math.max(-maxVx, this.localVx - accel * turnBoost * dt);
           this.localFacing = -1;
         } else if (right && !left) {
           if (this.localVx < -80 && this.onGround) this.spawnDustCloud(this.localX, this.localY, -1);
-          this.localVx = Math.min(maxVx, this.localVx + accel * dt);
+          const turnBoost = this.localVx < 0 ? 2.4 : 1.0;
+          this.localVx = Math.min(maxVx, this.localVx + accel * turnBoost * dt);
           this.localFacing = 1;
         } else {
           if (Math.abs(this.localVx) <= friction * dt) this.localVx = 0;
@@ -1853,15 +1942,18 @@ export class GameScene extends Phaser.Scene {
       this.spawnDustCloud(this.localX - this.localFacing * 14, this.localY, -this.localFacing);
     }
 
-    // Smooth Camera Look-Ahead (+85px toward facing direction!)
+    // Frame-rate independent, buttery-smooth Camera Follow (no turnaround jerk!)
     const cam = this.cameras.main;
-    this.cameraLookAheadX = Phaser.Math.Linear(this.cameraLookAheadX, this.localFacing * 85, 0.08);
+    const desiredLookAhead = Math.abs(this.localVx) > 25 ? this.localFacing * 52 : 0;
+    const lookAlpha = 1 - Math.exp(-3.2 * dt);
+    this.cameraLookAheadX = Phaser.Math.Linear(this.cameraLookAheadX, desiredLookAhead, lookAlpha);
     const targetScrollX = Phaser.Math.Clamp(
       this.localX + this.cameraLookAheadX - cam.width * 0.5,
       0,
       Math.max(0, mapW - cam.width)
     );
-    cam.scrollX = Phaser.Math.Linear(cam.scrollX, targetScrollX, 0.14);
+    const camAlpha = 1 - Math.exp(-10.5 * dt);
+    cam.scrollX = Phaser.Math.Linear(cam.scrollX, targetScrollX, camAlpha);
 
     if (now - this.lastMoveSentAt >= 50) {
       this.lastMoveSentAt = now;
@@ -2026,9 +2118,15 @@ export class GameScene extends Phaser.Scene {
       }
 
       const colorNum = parseInt(skillDef.color.replace('#', ''), 16);
+      const lv5OrbTint =
+        this.selfPlayer.classId === 'phong_anh'
+          ? 0x38d9ff
+          : this.selfPlayer.classId === 'hoa_linh'
+            ? 0xff6b2b
+            : 0xffe066;
       const orb = this.add
         .image(this.localX + this.localFacing * 26, this.localY - 46, 'spark_px')
-        .setTint(skillLv >= 5 ? 0xffe066 : colorNum)
+        .setTint(skillLv >= 5 ? lv5OrbTint : colorNum)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setScale(0.3)
         .setDepth(18);

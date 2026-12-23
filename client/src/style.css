@@ -477,7 +477,7 @@ kbd {
   position: fixed;
   bottom: 14px;
   left: 14px;
-  width: 330px;
+  width: min(300px, 28vw);
   padding: 8px;
   display: flex;
   flex-direction: column;
@@ -548,12 +548,13 @@ kbd {
 /* Bottom-Center Skills */
 .hud-bottom-center {
   position: fixed;
-  bottom: 30px;
+  bottom: 28px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 52px;
+  gap: 20px;
   pointer-events: auto;
+  z-index: 44;
 }
 
 .skill-slot {

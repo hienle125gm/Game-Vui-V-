@@ -713,4 +713,263 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
     ctx.fill();
     scene.textures.addCanvas('dust_cloud', c);
   }
+
+  // 18. LV.5 PHONG ẢNH [J]: Tam Liên Trảm Bão Kiếm Khí (Emerald-Cyan Triple Crescent Cyclone!)
+  if (!scene.textures.exists('vfx_punch_lv5_phong_anh')) {
+    const [c, ctx] = createSmoothCanvas(340, 340);
+    const cx = 170;
+    const cy = 170;
+
+    // Outer jade wind cyclone aura
+    const bg = ctx.createRadialGradient(cx, cy, 18, cx, cy, 165);
+    bg.addColorStop(0, 'rgba(230, 255, 252, 0.92)');
+    bg.addColorStop(0.32, 'rgba(56, 217, 255, 0.72)');
+    bg.addColorStop(0.68, 'rgba(32, 201, 151, 0.36)');
+    bg.addColorStop(1, 'rgba(12, 133, 153, 0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 340, 340);
+
+    // Swirling wind vortex rings
+    for (let r = 0; r < 3; r++) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(r * 1.05);
+      ctx.strokeStyle = r === 0 ? '#e3fafc' : r === 1 ? '#38d9ff' : '#38d9a9';
+      ctx.lineWidth = 5 - r;
+      ctx.beginPath();
+      ctx.arc(0, 0, 72 + r * 36, -0.9, 1.9);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3 Giant Crescent Sword-Qi Slashes (Tam Liên Trảm)
+    const slashOffsets = [
+      { ox: -16, oy: -42, rot: -0.35, rad: 108, col: '#63e6be' },
+      { ox: 12, oy: 0, rot: 0, rad: 128, col: '#e3fafc' },
+      { ox: -12, oy: 42, rot: 0.35, rad: 108, col: '#38d9ff' },
+    ];
+    for (const s of slashOffsets) {
+      ctx.save();
+      ctx.translate(cx + s.ox, cy + s.oy);
+      ctx.rotate(s.rot);
+      ctx.fillStyle = s.col;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.rad, -1.05, 1.05, false);
+      ctx.arc(-26, 0, s.rad * 0.88, 1.05, -1.05, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    scene.textures.addCanvas('vfx_punch_lv5_phong_anh', c);
+  }
+
+  // 19. LV.5 PHONG ẢNH [K]: Siêu Trăng Khuyết Thanh Phong Kiếm Khí (Giant Wind-Blade Crescent!)
+  if (!scene.textures.exists('vfx_blast_lv5_phong_anh')) {
+    const [c, ctx] = createSmoothCanvas(280, 260);
+    // Streaming wind-blade tail
+    const tail = ctx.createLinearGradient(0, 130, 230, 130);
+    tail.addColorStop(0, 'rgba(32, 201, 151, 0)');
+    tail.addColorStop(0.45, 'rgba(56, 217, 255, 0.55)');
+    tail.addColorStop(1, 'rgba(230, 255, 252, 0.95)');
+    ctx.fillStyle = tail;
+    ctx.beginPath();
+    ctx.moveTo(8, 130);
+    ctx.quadraticCurveTo(130, 22, 226, 18);
+    ctx.quadraticCurveTo(186, 130, 226, 242);
+    ctx.quadraticCurveTo(130, 238, 8, 130);
+    ctx.closePath();
+    ctx.fill();
+
+    // Giant glowing emerald-cyan crescent blade
+    const bladeGrad = ctx.createLinearGradient(150, 130, 270, 130);
+    bladeGrad.addColorStop(0, '#12b886');
+    bladeGrad.addColorStop(0.55, '#38d9ff');
+    bladeGrad.addColorStop(1, '#ffffff');
+    ctx.fillStyle = bladeGrad;
+    ctx.beginPath();
+    ctx.arc(146, 130, 122, -1.25, 1.25, false);
+    ctx.arc(110, 130, 108, 1.18, -1.18, true);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner white-hot cutting edge
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(150, 130, 114, -1.05, 1.05);
+    ctx.stroke();
+    scene.textures.addCanvas('vfx_blast_lv5_phong_anh', c);
+  }
+
+  // 20. LV.5 PHONG ẢNH [K] Explosion: Bão Kiếm Khí Ngọc Bích
+  if (!scene.textures.exists('vfx_boom_lv5_phong_anh')) {
+    const [c, ctx] = createSmoothCanvas(340, 340);
+    const cx = 170;
+    const cy = 170;
+    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 165);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.28, '#66f0ff');
+    g.addColorStop(0.62, 'rgba(32, 201, 151, 0.7)');
+    g.addColorStop(1, 'rgba(12, 133, 153, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 340, 340);
+
+    ctx.strokeStyle = '#e3fafc';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 120, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crossed mega wind-blade slashes
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((i * Math.PI) / 3);
+      ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#63e6be';
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(155, 0);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-40, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    scene.textures.addCanvas('vfx_boom_lv5_phong_anh', c);
+  }
+
+  // 21. LV.5 HỎA LINH [J]: Phượng Hoàng Hỏa Vũ Ấn (Blazing Phoenix Wings & Flame Seal!)
+  if (!scene.textures.exists('vfx_punch_lv5_hoa_linh')) {
+    const [c, ctx] = createSmoothCanvas(360, 340);
+    const cx = 180;
+    const cy = 170;
+    const g = ctx.createRadialGradient(cx, cy, 14, cx, cy, 170);
+    g.addColorStop(0, '#fff9db');
+    g.addColorStop(0.25, 'rgba(255, 146, 43, 0.9)');
+    g.addColorStop(0.6, 'rgba(232, 50, 26, 0.55)');
+    g.addColorStop(1, 'rgba(180, 20, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 360, 340);
+
+    // Sweeping Phoenix Flame Wings (upper & lower feathered arcs)
+    for (const dir of [-1, 1]) {
+      for (let f = 0; f < 5; f++) {
+        ctx.save();
+        ctx.translate(cx - 24, cy);
+        ctx.rotate(dir * (0.28 + f * 0.22));
+        const fg = ctx.createLinearGradient(0, 0, 170, 0);
+        fg.addColorStop(0, '#ffffff');
+        fg.addColorStop(0.35, '#ffd43b');
+        fg.addColorStop(0.75, '#ff4d1f');
+        fg.addColorStop(1, 'rgba(201, 42, 42, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(86, dir * -26, 172 - f * 14, dir * -8);
+        ctx.quadraticCurveTo(92, dir * 18, 0, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Blazing core flame ring
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+    ctx.stroke();
+    scene.textures.addCanvas('vfx_punch_lv5_hoa_linh', c);
+  }
+
+  // 22. LV.5 HỎA LINH [K]: Hỏa Long Xuất Thế (Giant Blazing Fire Dragon Head & Body!)
+  if (!scene.textures.exists('vfx_blast_lv5_hoa_linh')) {
+    const [c, ctx] = createSmoothCanvas(340, 230);
+    // Undulating dragon flame body
+    const bodyGrad = ctx.createLinearGradient(0, 115, 320, 115);
+    bodyGrad.addColorStop(0, 'rgba(232, 42, 20, 0)');
+    bodyGrad.addColorStop(0.3, 'rgba(255, 77, 31, 0.85)');
+    bodyGrad.addColorStop(0.75, '#ff922b');
+    bodyGrad.addColorStop(1, '#fff3bf');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(6, 115);
+    ctx.bezierCurveTo(75, 42, 145, 168, 225, 68);
+    ctx.lineTo(316, 108);
+    ctx.lineTo(232, 166);
+    ctx.bezierCurveTo(148, 208, 72, 128, 6, 115);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dragon head silhouette (upper jaw, snout, horns, roaring mouth)
+    ctx.fillStyle = '#ff6b1a';
+    ctx.beginPath();
+    ctx.moveTo(205, 80);
+    ctx.lineTo(278, 56);
+    ctx.lineTo(330, 88); // snout tip
+    ctx.lineTo(298, 112); // upper jaw
+    ctx.lineTo(254, 114);
+    ctx.lineTo(312, 142); // lower jaw
+    ctx.lineTo(266, 164);
+    ctx.lineTo(208, 142);
+    ctx.closePath();
+    ctx.fill();
+
+    // Golden dragon horns sweeping back
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(236, 70);
+    ctx.quadraticCurveTo(205, 32, 168, 24);
+    ctx.moveTo(254, 66);
+    ctx.quadraticCurveTo(226, 36, 198, 34);
+    ctx.stroke();
+
+    // Glowing white-gold dragon eye & roaring fire core
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(272, 86, 10, 5, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    const roar = ctx.createRadialGradient(294, 122, 4, 294, 122, 34);
+    roar.addColorStop(0, '#ffffff');
+    roar.addColorStop(0.5, '#ffe066');
+    roar.addColorStop(1, 'rgba(255, 77, 31, 0)');
+    ctx.fillStyle = roar;
+    ctx.beginPath();
+    ctx.arc(294, 122, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    scene.textures.addCanvas('vfx_blast_lv5_hoa_linh', c);
+  }
+
+  // 23. LV.5 HỎA LINH [K] Explosion: Cột Lửa Hỏa Long Bùng Cháy
+  if (!scene.textures.exists('vfx_boom_lv5_hoa_linh')) {
+    const [c, ctx] = createSmoothCanvas(340, 360);
+    const cx = 170;
+    const cy = 190;
+    // Tall phoenix-dragon fire pillar
+    const pillar = ctx.createLinearGradient(cx, 350, cx, 10);
+    pillar.addColorStop(0, '#ff4d1f');
+    pillar.addColorStop(0.45, '#ff922b');
+    pillar.addColorStop(0.8, '#ffe066');
+    pillar.addColorStop(1, 'rgba(255, 249, 219, 0)');
+    ctx.fillStyle = pillar;
+    ctx.beginPath();
+    ctx.moveTo(75, 340);
+    ctx.quadraticCurveTo(108, 160, cx, 12);
+    ctx.quadraticCurveTo(232, 160, 265, 340);
+    ctx.closePath();
+    ctx.fill();
+
+    // White-hot core burst
+    const core = ctx.createRadialGradient(cx, cy, 10, cx, cy, 145);
+    core.addColorStop(0, '#ffffff');
+    core.addColorStop(0.35, 'rgba(255, 224, 102, 0.85)');
+    core.addColorStop(0.75, 'rgba(255, 77, 31, 0.45)');
+    core.addColorStop(1, 'rgba(255, 77, 31, 0)');
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, 340, 360);
+    scene.textures.addCanvas('vfx_boom_lv5_hoa_linh', c);
+  }
 }

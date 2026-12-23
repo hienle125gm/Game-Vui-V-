@@ -195,7 +195,7 @@ export class CharacterRig {
     this.root.setScale(facing, 1); // auto flip theo hướng di chuyển
 
     const t = now * 0.008;
-    const smooth = Math.min(1, dt * 18);
+    const smooth = 1 - Math.exp(-20 * dt);
     const handX = this.outfitSet ? 26 : 20;
     const handY = this.outfitSet ? -46 : -46;
 
@@ -217,7 +217,7 @@ export class CharacterRig {
       if (inPunch) cPose = 'punch';
       else if (inBlast) cPose = 'blast';
       else if (state === 'fly' || state === 'jump' || state === 'dash') cPose = 'fly';
-      else if (state === 'run') cPose = Math.floor(now / 140) % 2 === 0 ? 'run1' : 'run2';
+      else if (state === 'run') cPose = Math.floor(now / 115) % 2 === 0 ? 'run1' : 'run2';
       this.applyTexture(cPose);
     }
 
