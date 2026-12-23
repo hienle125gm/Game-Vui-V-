@@ -1,0 +1,1026 @@
+import {
+  AttackBroadcast,
+  AttackPayload,
+  ChatMessage,
+  CLASS_DEFINITIONS,
+  DamageEvent,
+  DummyState,
+  EQUIPMENT_DEFINITIONS,
+  getLevelBreakthroughCost,
+  getUpgradeCost,
+  JoinPayload,
+  MAP_CONFIGS,
+  MapId,
+  MartialClassId,
+  MONSTER_DEFINITIONS,
+  MonsterState,
+  MonsterTypeId,
+  MovePayload,
+  PlayerQuestProgress,
+  PlayerState,
+  ProjectileState,
+  QUEST_DEFINITIONS,
+  STAT_UPGRADE_CONFIGS,
+  StatUpgradeType,
+  VILLAGE_NPCS,
+  WORLD_CONFIG,
+  WorldSnapshot,
+} from '../../shared/types';
+
+interface ServerPlayer extends PlayerState {
+  lastPunchAt: number;
+  lastBlastAt: number;
+  lastCombatAt: number;
+  lastMoveAt: number;
+  respawnAt?: number;
+  attackAnimUntil: number;
+}
+
+interface ServerMonster extends MonsterState {
+  patrolDir: 1 | -1;
+  patrolTimer: number;
+  lastAttackAt: number;
+  contributors: Map<string, number>;
+}
+
+interface ServerDummy extends DummyState {
+  lastHitAt: number;
+}
+
+interface ServerProjectile extends ProjectileState {
+  damage: number;
+  maxDistance: number;
+  traveled: number;
+  splashRadius: number;
+  hitIds: Set<string>;
+}
+
+export interface GameWorldCallbacks {
+  onWorldSnapshot: (snapshot: WorldSnapshot) => void;
+  onAttack: (event: AttackBroadcast) => void;
+  onDamage: (event: DamageEvent) => void;
+  onMonsterDied: (data: {
+    monsterId: string;
+    x: number;
+    y: number;
+    killerName: string;
+    exp: number;
+    gold: number;
+  }) => void;
+  onMonsterRespawn: (monster: MonsterState) => void;
+  onPlayerLevelUp: (data: { playerId: string; mapId: MapId; name: string; level: number; x: number; y: number }) => void;
+  onChat: (msg: ChatMessage) => void;
+}
+
+const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; x: number }> = [
+  // 6 Slime
+  { type: 'slime', x: 460 },
+  { type: 'slime', x: 600 },
+  { type: 'slime', x: 740 },
+  { type: 'slime', x: 880 },
+  { type: 'slime', x: 1020 },
+  { type: 'slime', x: 1150 },
+  // 5 Sói Rừng
+  { type: 'soi_rung', x: 1290 },
+  { type: 'soi_rung', x: 1420 },
+  { type: 'soi_rung', x: 1550 },
+  { type: 'soi_rung', x: 1680 },
+  { type: 'soi_rung', x: 1810 },
+  // 4 Ma Thú
+  { type: 'ma_thu', x: 1960 },
+  { type: 'ma_thu', x: 2090 },
+  { type: 'ma_thu', x: 2210 },
+  { type: 'ma_thu', x: 2320 },
+];
+
+export class GameWorld {
+  private players = new Map<string, ServerPlayer>();
+  private monsters = new Map<string, ServerMonster>();
+  private dummies = new Map<string, ServerDummy>();
+  private projectiles = new Map<string, ServerProjectile>();
+  private chatHistory: ChatMessage[] = [];
+  private nextProjectileId = 1;
+  private nextChatId = 1;
+  private lastTickAt = Date.now();
+  private tickTimer: NodeJS.Timeout | null = null;
+
+  constructor(private callbacks: GameWorldCallbacks) {
+    this.initMonsters();
+    this.initDummies();
+    this.pushSystemMessage('Chào mừng đến với Võ Hiệp Online! Đi sang trái cổng Rừng Linh Thú để vào Làng Linh Thú (Khu an toàn).');
+  }
+
+  private initMonsters(): void {
+    MONSTER_SPAWNS.forEach((spawn, index) => {
+      const def = MONSTER_DEFINITIONS[spawn.type];
+      const id = `${spawn.type}_${index + 1}`;
+      this.monsters.set(id, {
+        id,
+        type: spawn.type,
+        name: def.name,
+        x: spawn.x,
+        y: WORLD_CONFIG.GROUND_Y,
+        spawnX: spawn.x,
+        facing: -1,
+        hp: def.maxHp,
+        maxHp: def.maxHp,
+        alive: true,
+        state: 'idle',
+        patrolDir: index % 2 === 0 ? 1 : -1,
+        patrolTimer: 1500 + Math.random() * 2000,
+        lastAttackAt: 0,
+        contributors: new Map(),
+      });
+    });
+  }
+
+  private initDummies(): void {
+    VILLAGE_NPCS.DUMMY_POSITIONS.forEach((x, idx) => {
+      const id = `dummy_${idx + 1}`;
+      this.dummies.set(id, {
+        id,
+        name: `Bù Nhìn ${idx + 1}`,
+        x,
+        y: WORLD_CONFIG.GROUND_Y,
+        hp: 500,
+        maxHp: 500,
+        lastHitAt: 0,
+      });
+    });
+  }
+
+  public start(): void {
+    if (this.tickTimer) return;
+    this.lastTickAt = Date.now();
+    this.tickTimer = setInterval(() => this.tick(), WORLD_CONFIG.SERVER_TICK_MS);
+  }
+
+  public stop(): void {
+    if (this.tickTimer) {
+      clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+  }
+
+  public getChatHistory(): ChatMessage[] {
+    return this.chatHistory.slice(-30);
+  }
+
+  private serializePlayer(p: ServerPlayer): PlayerState {
+    return {
+      id: p.id,
+      name: p.name,
+      classId: p.classId,
+      mapId: p.mapId,
+      x: Math.round(p.x),
+      y: Math.round(p.y),
+      vx: Math.round(p.vx),
+      vy: Math.round(p.vy),
+      facing: p.facing,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      level: p.level,
+      exp: p.exp,
+      expToNext: p.expToNext,
+      availableExp: p.availableExp,
+      upgrades: { ...p.upgrades },
+      gold: p.gold,
+      equippedWeapon: p.equippedWeapon,
+      equippedArmor: p.equippedArmor,
+      inventory: [...p.inventory],
+      chest: [...p.chest],
+      quests: JSON.parse(JSON.stringify(p.quests)),
+      alive: p.alive,
+      anim: p.anim,
+    };
+  }
+
+  public getSnapshot(): WorldSnapshot {
+    return {
+      players: Array.from(this.players.values()).map((p) => this.serializePlayer(p)),
+      monsters: Array.from(this.monsters.values()).map((m) => ({
+        id: m.id,
+        type: m.type,
+        name: m.name,
+        x: Math.round(m.x),
+        y: Math.round(m.y),
+        spawnX: m.spawnX,
+        facing: m.facing,
+        hp: m.hp,
+        maxHp: m.maxHp,
+        alive: m.alive,
+        state: m.state,
+        respawnAt: m.respawnAt,
+      })),
+      dummies: Array.from(this.dummies.values()).map((d) => ({
+        id: d.id,
+        name: d.name,
+        x: d.x,
+        y: d.y,
+        hp: d.hp,
+        maxHp: d.maxHp,
+      })),
+      projectiles: Array.from(this.projectiles.values()).map((pr) => ({
+        id: pr.id,
+        ownerId: pr.ownerId,
+        mapId: pr.mapId,
+        classId: pr.classId,
+        x: Math.round(pr.x),
+        y: Math.round(pr.y),
+        vx: Math.round(pr.vx),
+        facing: pr.facing,
+        color: pr.color,
+      })),
+      serverTime: Date.now(),
+    };
+  }
+
+  private computeMaxHp(p: ServerPlayer): number {
+    const baseHp = CLASS_DEFINITIONS[p.classId].maxHp;
+    const lvHp = (p.level - 1) * 25;
+    const upgHp = p.upgrades.hp * STAT_UPGRADE_CONFIGS.hp.bonusPerLevel;
+    const armorHp = p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor] ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusHp : 0;
+    return baseHp + lvHp + upgHp + armorHp;
+  }
+
+  public addPlayer(socketId: string, payload: JoinPayload): PlayerState {
+    const classId: MartialClassId =
+      payload.classId && CLASS_DEFINITIONS[payload.classId] ? payload.classId : 'thiet_quyen';
+    const def = CLASS_DEFINITIONS[classId];
+    const cleanName = this.sanitizeName(payload.name, def.name);
+    const now = Date.now();
+
+    const validItem = (id: unknown): id is string => typeof id === 'string' && Boolean(EQUIPMENT_DEFINITIONS[id]);
+    const savedInventory = Array.isArray(payload.savedInventory) ? payload.savedInventory.filter(validItem).slice(0, 24) : [];
+    const savedChest = Array.isArray(payload.savedChest) ? payload.savedChest.filter(validItem).slice(0, 24) : [];
+    const savedWeapon = validItem(payload.savedWeapon) ? payload.savedWeapon : null;
+    const savedArmor = validItem(payload.savedArmor) ? payload.savedArmor : null;
+
+    const initialQuests: Record<string, PlayerQuestProgress> = {};
+    for (const q of QUEST_DEFINITIONS) {
+      initialQuests[q.id] = { questId: q.id, status: 'available', progress: 0 };
+    }
+
+    const player: ServerPlayer = {
+      id: socketId,
+      name: cleanName,
+      classId,
+      mapId: 'rung_linh_thu',
+      x: WORLD_CONFIG.SPAWN_X + Math.floor(Math.random() * 60 - 30),
+      y: WORLD_CONFIG.GROUND_Y,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      hp: def.maxHp,
+      maxHp: def.maxHp,
+      level: 1,
+      exp: 0,
+      expToNext: getLevelBreakthroughCost(1),
+      availableExp: 0,
+      upgrades: { hp: 0, punch: 0, blast: 0, speed: 0 },
+      gold: 0,
+      equippedWeapon: savedWeapon,
+      equippedArmor: savedArmor,
+      inventory: savedInventory,
+      chest: savedChest,
+      quests: initialQuests,
+      alive: true,
+      anim: 'idle',
+      lastPunchAt: 0,
+      lastBlastAt: 0,
+      lastCombatAt: now,
+      lastMoveAt: now,
+      attackAnimUntil: 0,
+    };
+
+    player.maxHp = this.computeMaxHp(player);
+    player.hp = player.maxHp;
+
+    this.players.set(socketId, player);
+    this.pushSystemMessage(`${cleanName} (${def.name}) đã tiến vào thế giới Võ Hiệp!`);
+    return this.serializePlayer(player);
+  }
+
+  public removePlayer(socketId: string): void {
+    const existing = this.players.get(socketId);
+    if (!existing) return;
+    this.players.delete(socketId);
+    this.pushSystemMessage(`${existing.name} đã rời khỏi trò chơi.`);
+  }
+
+  public changeMap(socketId: string, targetMap: MapId): PlayerState | null {
+    const player = this.players.get(socketId);
+    if (!player || !player.alive || !MAP_CONFIGS[targetMap]) return null;
+    if (player.mapId === targetMap) return this.serializePlayer(player);
+
+    player.mapId = targetMap;
+    player.y = WORLD_CONFIG.GROUND_Y;
+    player.vx = 0;
+    player.vy = 0;
+
+    if (targetMap === 'lang_linh_thu') {
+      player.x = VILLAGE_NPCS.PORTAL_TO_FOREST_X - 75;
+      player.facing = -1;
+      player.hp = player.maxHp; // Heal on entering safe village
+    } else {
+      player.x = VILLAGE_NPCS.FOREST_PORTAL_TO_VILLAGE_X + 95;
+      player.facing = 1;
+    }
+
+    return this.serializePlayer(player);
+  }
+
+  public switchClass(socketId: string, newClassId: MartialClassId): PlayerState | null {
+    const player = this.players.get(socketId);
+    if (!player || !CLASS_DEFINITIONS[newClassId]) return null;
+    const def = CLASS_DEFINITIONS[newClassId];
+    player.classId = newClassId;
+    player.maxHp = this.computeMaxHp(player);
+    player.hp = player.maxHp;
+    player.alive = true;
+    player.respawnAt = undefined;
+    this.pushSystemMessage(`${player.name} đã chuyển sang môn phái ${def.name}!`);
+    return this.serializePlayer(player);
+  }
+
+  public breakthroughLevel(socketId: string): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+
+    const cost = getLevelBreakthroughCost(player.level);
+    const spendable = Math.max(player.availableExp, player.exp);
+    if (spendable < cost) {
+      return { ok: false, reason: `Cần ${cost} EXP để đột phá lên Cấp ${player.level + 1}!` };
+    }
+
+    // Deduct EXP cleanly
+    if (player.availableExp >= cost) {
+      player.availableExp -= cost;
+    } else {
+      player.availableExp = 0;
+    }
+    if (player.exp >= cost) {
+      player.exp -= cost;
+    } else {
+      player.exp = 0;
+    }
+
+    player.level += 1;
+    player.expToNext = getLevelBreakthroughCost(player.level);
+    player.maxHp = this.computeMaxHp(player);
+    player.hp = player.maxHp;
+
+    this.callbacks.onPlayerLevelUp({
+      playerId: player.id,
+      mapId: player.mapId,
+      name: player.name,
+      level: player.level,
+      x: Math.round(player.x),
+      y: Math.round(player.y),
+    });
+    this.pushSystemMessage(`${player.name} đã đột phá thành công lên Cấp ${player.level}! (+25 HP tối đa, +Sát thương cơ bản)`);
+
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public upgradeStat(socketId: string, stat: StatUpgradeType): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const cfg = STAT_UPGRADE_CONFIGS[stat];
+    if (!cfg) return { ok: false, reason: 'Chỉ số không hợp lệ.' };
+
+    const curLv = player.upgrades[stat] || 0;
+    if (curLv >= cfg.maxLevel) {
+      return { ok: false, reason: 'Đã đạt cấp tối đa!' };
+    }
+
+    const cost = getUpgradeCost(stat, curLv);
+    if (player.availableExp < cost) {
+      return { ok: false, reason: 'Chưa đủ kinh nghiệm tích lũy!' };
+    }
+
+    player.availableExp -= cost;
+    player.upgrades[stat] = curLv + 1;
+
+    if (stat === 'hp') {
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = Math.min(player.maxHp, player.hp + cfg.bonusPerLevel);
+    }
+
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  // Quests
+  public acceptQuest(socketId: string, questId: string): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const qDef = QUEST_DEFINITIONS.find((q) => q.id === questId);
+    if (!qDef) return { ok: false, reason: 'Nhiệm vụ không tồn tại.' };
+
+    const state = player.quests[questId];
+    if (!state || state.status !== 'available') {
+      return { ok: false, reason: 'Không thể nhận nhiệm vụ này.' };
+    }
+    state.status = 'active';
+    state.progress = 0;
+    this.pushSystemMessage(`${player.name} đã nhận nhiệm vụ: ${qDef.title}!`);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public claimQuest(socketId: string, questId: string): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const qDef = QUEST_DEFINITIONS.find((q) => q.id === questId);
+    if (!qDef) return { ok: false, reason: 'Nhiệm vụ không tồn tại.' };
+
+    const state = player.quests[questId];
+    if (!state || state.status !== 'completed') {
+      return { ok: false, reason: 'Nhiệm vụ chưa hoàn thành.' };
+    }
+    state.status = 'claimed';
+    this.grantRewards(player, qDef.rewardExp, qDef.rewardGold);
+    this.pushSystemMessage(`${player.name} hoàn thành "${qDef.title}", nhận +${qDef.rewardGold} Vàng và +${qDef.rewardExp} EXP!`);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  // Shop, Equipment & Chest
+  public buyItem(socketId: string, itemId: string): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const item = EQUIPMENT_DEFINITIONS[itemId];
+    if (!item) return { ok: false, reason: 'Vật phẩm không tồn tại.' };
+    if (player.gold < item.price) {
+      return { ok: false, reason: `Không đủ Vàng (cần ${item.price} Vàng)!` };
+    }
+    if (player.inventory.length >= 20) {
+      return { ok: false, reason: 'Túi đồ đã đầy (tối đa 20 món)!' };
+    }
+
+    player.gold -= item.price;
+    player.inventory.push(itemId);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public equipItem(socketId: string, itemId: string): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const item = EQUIPMENT_DEFINITIONS[itemId];
+    if (!item) return { ok: false, reason: 'Vật phẩm không hợp lệ.' };
+
+    const idx = player.inventory.indexOf(itemId);
+    if (idx === -1) return { ok: false, reason: 'Không có vật phẩm này trong túi đồ.' };
+
+    player.inventory.splice(idx, 1);
+    if (item.slot === 'weapon') {
+      if (player.equippedWeapon) player.inventory.push(player.equippedWeapon);
+      player.equippedWeapon = itemId;
+    } else {
+      if (player.equippedArmor) player.inventory.push(player.equippedArmor);
+      player.equippedArmor = itemId;
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = Math.min(player.maxHp, player.hp + item.bonusHp);
+    }
+
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public unequipSlot(socketId: string, slot: 'weapon' | 'armor'): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    if (player.inventory.length >= 20) return { ok: false, reason: 'Túi đồ đã đầy!' };
+
+    if (slot === 'weapon' && player.equippedWeapon) {
+      player.inventory.push(player.equippedWeapon);
+      player.equippedWeapon = null;
+    } else if (slot === 'armor' && player.equippedArmor) {
+      player.inventory.push(player.equippedArmor);
+      player.equippedArmor = null;
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = Math.min(player.maxHp, player.hp);
+    }
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public moveChestItem(
+    socketId: string,
+    direction: 'to_chest' | 'to_inventory',
+    index: number
+  ): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+
+    if (direction === 'to_chest') {
+      if (index < 0 || index >= player.inventory.length) return { ok: false, reason: 'Vật phẩm không tồn tại.' };
+      if (player.chest.length >= 16) return { ok: false, reason: 'Rương đồ đã đầy (16 ô)!' };
+      const [itemId] = player.inventory.splice(index, 1);
+      player.chest.push(itemId);
+    } else {
+      if (index < 0 || index >= player.chest.length) return { ok: false, reason: 'Vật phẩm không tồn tại.' };
+      if (player.inventory.length >= 20) return { ok: false, reason: 'Túi đồ đã đầy!' };
+      const [itemId] = player.chest.splice(index, 1);
+      player.inventory.push(itemId);
+    }
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public handleMove(socketId: string, payload: MovePayload): void {
+    const player = this.players.get(socketId);
+    if (!player || !player.alive) return;
+
+    const now = Date.now();
+    const dt = Math.min(0.25, Math.max(0.016, (now - player.lastMoveAt) / 1000));
+    player.lastMoveAt = now;
+
+    const mapWidth = MAP_CONFIGS[player.mapId].width;
+    const def = CLASS_DEFINITIONS[player.classId];
+    const effectiveSpeed = def.speed + player.upgrades.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
+    const maxDx = effectiveSpeed * dt * 2.4 + 55;
+    const clampedX = Math.max(36, Math.min(mapWidth - 36, Number(payload.x) || player.x));
+    const dx = clampedX - player.x;
+    if (Math.abs(dx) <= maxDx) {
+      player.x = clampedX;
+    } else {
+      player.x += Math.sign(dx) * maxDx;
+    }
+
+    const clampedY = Math.max(120, Math.min(WORLD_CONFIG.GROUND_Y, Number(payload.y) || WORLD_CONFIG.GROUND_Y));
+    player.y = clampedY;
+    player.vx = Math.max(-effectiveSpeed * 1.5, Math.min(effectiveSpeed * 1.5, Number(payload.vx) || 0));
+    player.vy = Math.max(-700, Math.min(900, Number(payload.vy) || 0));
+    player.facing = payload.facing === -1 ? -1 : 1;
+
+    if (now > player.attackAnimUntil) {
+      player.anim = payload.anim === 'run' || payload.anim === 'jump' ? payload.anim : 'idle';
+    }
+  }
+
+  public handleAttack(socketId: string, payload: AttackPayload): void {
+    const player = this.players.get(socketId);
+    if (!player || !player.alive) return;
+
+    const skillType = payload.skill === 'blast' ? 'blast' : 'punch';
+    const def = CLASS_DEFINITIONS[player.classId];
+    const skill = def.skills[skillType];
+    const now = Date.now();
+
+    if (skillType === 'punch') {
+      if (now - player.lastPunchAt < skill.cooldownMs - 30) return;
+      player.lastPunchAt = now;
+    } else {
+      if (now - player.lastBlastAt < skill.cooldownMs - 30) return;
+      player.lastBlastAt = now;
+    }
+
+    player.facing = payload.facing === -1 ? -1 : 1;
+    player.anim = skillType;
+    player.attackAnimUntil = now + (skillType === 'punch' ? 240 : 320);
+    player.lastCombatAt = now;
+
+    this.callbacks.onAttack({
+      playerId: player.id,
+      mapId: player.mapId,
+      classId: player.classId,
+      skill: skillType,
+      x: Math.round(player.x),
+      y: Math.round(player.y),
+      facing: player.facing,
+    });
+
+    const levelBonus = skillType === 'punch' ? (player.level - 1) * 3 : (player.level - 1) * 5;
+    const upgradeBonus =
+      skillType === 'punch'
+        ? player.upgrades.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel
+        : player.upgrades.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel;
+    const weaponBonus =
+      player.equippedWeapon && EQUIPMENT_DEFINITIONS[player.equippedWeapon]
+        ? EQUIPMENT_DEFINITIONS[player.equippedWeapon].bonusAtk
+        : 0;
+    const finalDamage = skill.damage + levelBonus + upgradeBonus + weaponBonus;
+
+    if (skillType === 'punch') {
+      this.resolveMeleeAttack(player, finalDamage, skill.range);
+    } else {
+      this.spawnProjectile(player, finalDamage, skill.range, skill.projectileSpeed || 450, skill.color);
+    }
+  }
+
+  private resolveMeleeAttack(player: ServerPlayer, damage: number, range: number): void {
+    if (player.mapId === 'rung_linh_thu') {
+      for (const monster of this.monsters.values()) {
+        if (!monster.alive) continue;
+        const def = MONSTER_DEFINITIONS[monster.type];
+        const dx = monster.x - player.x;
+        const dy = Math.abs(monster.y - player.y);
+        const effectiveRange = range + def.width * 0.5;
+        const inFront = player.facing === 1 ? dx >= -16 && dx <= effectiveRange : dx <= 16 && dx >= -effectiveRange;
+        if (inFront && dy <= 76) {
+          this.damageMonster(monster, player, damage, 'punch');
+          monster.x = Math.max(
+            80,
+            Math.min(MAP_CONFIGS.rung_linh_thu.width - 80, monster.x + player.facing * (monster.type === 'ma_thu' ? 8 : 18))
+          );
+        }
+      }
+    } else if (player.mapId === 'lang_linh_thu') {
+      for (const dummy of this.dummies.values()) {
+        const dx = dummy.x - player.x;
+        const dy = Math.abs(dummy.y - player.y);
+        const effectiveRange = range + 34;
+        const inFront = player.facing === 1 ? dx >= -16 && dx <= effectiveRange : dx <= 16 && dx >= -effectiveRange;
+        if (inFront && dy <= 80) {
+          this.damageDummy(dummy, player, damage, 'punch');
+        }
+      }
+    }
+  }
+
+  private damageDummy(dummy: ServerDummy, attacker: ServerPlayer, damage: number, skill: 'punch' | 'blast'): void {
+    const now = Date.now();
+    dummy.lastHitAt = now;
+    dummy.hp = Math.max(1, dummy.hp - damage);
+    this.callbacks.onDamage({
+      mapId: 'lang_linh_thu',
+      targetType: 'dummy',
+      targetId: dummy.id,
+      attackerId: attacker.id,
+      amount: damage,
+      x: dummy.x,
+      y: dummy.y - 78,
+      skill,
+    });
+  }
+
+  private spawnProjectile(
+    player: ServerPlayer,
+    damage: number,
+    maxDistance: number,
+    speed: number,
+    color: string
+  ): void {
+    const id = `proj_${this.nextProjectileId++}`;
+    this.projectiles.set(id, {
+      id,
+      ownerId: player.id,
+      mapId: player.mapId,
+      classId: player.classId,
+      x: player.x + player.facing * 28,
+      y: player.y - 26,
+      vx: player.facing * speed,
+      facing: player.facing,
+      color,
+      damage,
+      maxDistance,
+      traveled: 0,
+      splashRadius: player.classId === 'hoa_linh' ? 68 : 28,
+      hitIds: new Set(),
+    });
+  }
+
+  private damageMonster(
+    monster: ServerMonster,
+    attacker: ServerPlayer,
+    damage: number,
+    skill: 'punch' | 'blast'
+  ): void {
+    if (!monster.alive) return;
+    const now = Date.now();
+    monster.hp = Math.max(0, monster.hp - damage);
+    monster.contributors.set(attacker.id, now);
+    attacker.lastCombatAt = now;
+
+    this.callbacks.onDamage({
+      mapId: 'rung_linh_thu',
+      targetType: 'monster',
+      targetId: monster.id,
+      attackerId: attacker.id,
+      amount: damage,
+      x: Math.round(monster.x),
+      y: Math.round(monster.y - MONSTER_DEFINITIONS[monster.type].height),
+      skill,
+    });
+
+    if (monster.hp <= 0) {
+      this.killMonster(monster, attacker);
+    }
+  }
+
+  private updateQuestProgressForKill(player: ServerPlayer, monsterType: MonsterTypeId): void {
+    for (const qDef of QUEST_DEFINITIONS) {
+      if (qDef.targetMonster !== monsterType) continue;
+      const st = player.quests[qDef.id];
+      if (!st || st.status !== 'active') continue;
+      st.progress = Math.min(qDef.targetCount, st.progress + 1);
+      if (st.progress >= qDef.targetCount) {
+        st.status = 'completed';
+        this.pushSystemMessage(`${player.name} đã hoàn thành mục tiêu "${qDef.title}"! Hãy về gặp Trưởng Làng để nhận thưởng.`);
+      }
+    }
+  }
+
+  private killMonster(monster: ServerMonster, killer: ServerPlayer): void {
+    const now = Date.now();
+    const def = MONSTER_DEFINITIONS[monster.type];
+    monster.alive = false;
+    monster.state = 'dead';
+    monster.respawnAt = now + WORLD_CONFIG.MONSTER_RESPAWN_MS;
+
+    this.grantRewards(killer, def.exp, def.gold);
+    this.updateQuestProgressForKill(killer, monster.type);
+
+    for (const [contributorId, hitTime] of monster.contributors.entries()) {
+      if (contributorId === killer.id) continue;
+      if (now - hitTime > 12000) continue;
+      const ally = this.players.get(contributorId);
+      if (ally) {
+        this.grantRewards(ally, Math.max(1, Math.floor(def.exp * 0.5)), Math.max(1, Math.floor(def.gold * 0.5)));
+        this.updateQuestProgressForKill(ally, monster.type);
+      }
+    }
+    monster.contributors.clear();
+
+    this.callbacks.onMonsterDied({
+      monsterId: monster.id,
+      x: Math.round(monster.x),
+      y: Math.round(monster.y),
+      killerName: killer.name,
+      exp: def.exp,
+      gold: def.gold,
+    });
+  }
+
+  private grantRewards(player: ServerPlayer, expGain: number, goldGain: number): void {
+    player.exp += expGain;
+    player.availableExp += expGain;
+    player.gold += goldGain;
+
+    // Auto-level up if exp reaches expToNext (while keeping availableExp for player's own upgrades/breakthroughs)
+    const threshold = player.expToNext * 1.5;
+    if (player.exp >= threshold) {
+      player.exp -= player.expToNext;
+      player.level += 1;
+      player.expToNext = getLevelBreakthroughCost(player.level);
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = player.maxHp;
+
+      this.callbacks.onPlayerLevelUp({
+        playerId: player.id,
+        mapId: player.mapId,
+        name: player.name,
+        level: player.level,
+        x: Math.round(player.x),
+        y: Math.round(player.y),
+      });
+      this.pushSystemMessage(`${player.name} đã đột phá lên Cấp ${player.level}!`);
+    }
+  }
+
+  public handleChat(socketId: string, rawText: string): void {
+    const player = this.players.get(socketId);
+    if (!player) return;
+    const text = String(rawText || '').trim().slice(0, 140);
+    if (!text) return;
+
+    const msg: ChatMessage = {
+      id: `chat_${this.nextChatId++}`,
+      channel: 'Thế Giới',
+      sender: player.name,
+      text,
+      timestamp: Date.now(),
+    };
+    this.chatHistory.push(msg);
+    if (this.chatHistory.length > 50) this.chatHistory.shift();
+    this.callbacks.onChat(msg);
+  }
+
+  private pushSystemMessage(text: string): void {
+    const msg: ChatMessage = {
+      id: `chat_${this.nextChatId++}`,
+      channel: 'Hệ Thống',
+      sender: 'Hệ Thống',
+      text,
+      timestamp: Date.now(),
+    };
+    this.chatHistory.push(msg);
+    if (this.chatHistory.length > 50) this.chatHistory.shift();
+    this.callbacks.onChat(msg);
+  }
+
+  private sanitizeName(raw: string, fallback: string): string {
+    const cleaned = String(raw || '')
+      .replace(/[<>]/g, '')
+      .trim()
+      .slice(0, 16);
+    return cleaned || fallback;
+  }
+
+  private tick(): void {
+    const now = Date.now();
+    const dt = Math.min(0.1, (now - this.lastTickAt) / 1000);
+    this.lastTickAt = now;
+
+    this.updatePlayers(now);
+    this.updateProjectiles(dt);
+    this.updateMonsters(now, dt);
+    this.updateDummies(now);
+
+    this.callbacks.onWorldSnapshot(this.getSnapshot());
+  }
+
+  private updateDummies(now: number): void {
+    for (const d of this.dummies.values()) {
+      if (d.hp < d.maxHp && now - d.lastHitAt >= 3500) {
+        d.hp = d.maxHp;
+      }
+    }
+  }
+
+  private updatePlayers(now: number): void {
+    for (const player of this.players.values()) {
+      if (!player.alive && player.respawnAt && now >= player.respawnAt) {
+        player.alive = true;
+        player.hp = player.maxHp;
+        player.mapId = 'rung_linh_thu';
+        player.x = WORLD_CONFIG.SPAWN_X;
+        player.y = WORLD_CONFIG.GROUND_Y;
+        player.anim = 'idle';
+        player.respawnAt = undefined;
+      } else if (player.alive && player.hp < player.maxHp && (player.mapId === 'lang_linh_thu' || now - player.lastCombatAt > 4000)) {
+        if (now % 1000 < WORLD_CONFIG.SERVER_TICK_MS) {
+          player.hp = Math.min(player.maxHp, player.hp + Math.max(6, Math.floor(player.maxHp * 0.08)));
+        }
+      }
+    }
+  }
+
+  private updateProjectiles(dt: number): void {
+    for (const [id, proj] of this.projectiles.entries()) {
+      const step = proj.vx * dt;
+      proj.x += step;
+      proj.traveled += Math.abs(step);
+
+      const owner = this.players.get(proj.ownerId);
+      let collided = false;
+
+      if (owner) {
+        if (proj.mapId === 'rung_linh_thu') {
+          for (const monster of this.monsters.values()) {
+            if (!monster.alive || proj.hitIds.has(monster.id)) continue;
+            const def = MONSTER_DEFINITIONS[monster.type];
+            const dx = Math.abs(proj.x - monster.x);
+            const dy = Math.abs(proj.y - (monster.y - def.height * 0.5));
+
+            if (dx <= def.width * 0.55 + 16 && dy <= def.height * 0.65 + 24) {
+              collided = true;
+              if (proj.splashRadius > 30) {
+                for (const target of this.monsters.values()) {
+                  if (!target.alive) continue;
+                  if (Math.abs(target.x - proj.x) <= proj.splashRadius && Math.abs(target.y - WORLD_CONFIG.GROUND_Y) < 80) {
+                    this.damageMonster(target, owner, proj.damage, 'blast');
+                  }
+                }
+              } else {
+                this.damageMonster(monster, owner, proj.damage, 'blast');
+              }
+              break;
+            }
+          }
+        } else if (proj.mapId === 'lang_linh_thu') {
+          for (const dummy of this.dummies.values()) {
+            if (proj.hitIds.has(dummy.id)) continue;
+            const dx = Math.abs(proj.x - dummy.x);
+            const dy = Math.abs(proj.y - (dummy.y - 40));
+            if (dx <= 34 && dy <= 52) {
+              collided = true;
+              if (proj.splashRadius > 30) {
+                for (const target of this.dummies.values()) {
+                  if (Math.abs(target.x - proj.x) <= proj.splashRadius) {
+                    this.damageDummy(target, owner, proj.damage, 'blast');
+                  }
+                }
+              } else {
+                this.damageDummy(dummy, owner, proj.damage, 'blast');
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      const maxW = MAP_CONFIGS[proj.mapId].width;
+      if (collided || proj.traveled >= proj.maxDistance || proj.x < 0 || proj.x > maxW) {
+        this.projectiles.delete(id);
+      }
+    }
+  }
+
+  private updateMonsters(now: number, dt: number): void {
+    const forestPlayers = Array.from(this.players.values()).filter((p) => p.alive && p.mapId === 'rung_linh_thu');
+
+    for (const monster of this.monsters.values()) {
+      if (!monster.alive) {
+        if (monster.respawnAt && now >= monster.respawnAt) {
+          const def = MONSTER_DEFINITIONS[monster.type];
+          monster.alive = true;
+          monster.hp = def.maxHp;
+          monster.x = monster.spawnX;
+          monster.y = WORLD_CONFIG.GROUND_Y;
+          monster.state = 'idle';
+          monster.respawnAt = undefined;
+          this.callbacks.onMonsterRespawn({
+            id: monster.id,
+            type: monster.type,
+            name: monster.name,
+            x: monster.x,
+            y: monster.y,
+            spawnX: monster.spawnX,
+            facing: monster.facing,
+            hp: monster.hp,
+            maxHp: monster.maxHp,
+            alive: true,
+            state: 'idle',
+          });
+        }
+        continue;
+      }
+
+      const def = MONSTER_DEFINITIONS[monster.type];
+
+      let target: ServerPlayer | null = null;
+      let bestDist = Infinity;
+      for (const p of forestPlayers) {
+        const dist = Math.abs(p.x - monster.x);
+        const distFromSpawn = Math.abs(p.x - monster.spawnX);
+        if (dist <= def.aggroRange && distFromSpawn <= 420 && dist < bestDist) {
+          bestDist = dist;
+          target = p;
+        }
+      }
+
+      if (target) {
+        const dx = target.x - monster.x;
+        monster.facing = dx >= 0 ? 1 : -1;
+
+        if (Math.abs(dx) <= def.attackRange && Math.abs(target.y - monster.y) <= 70) {
+          monster.state = 'attack';
+          if (now - monster.lastAttackAt >= def.attackCooldownMs) {
+            monster.lastAttackAt = now;
+            this.damagePlayer(target, monster, def.damage);
+          }
+        } else {
+          monster.state = 'chase';
+          monster.x += Math.sign(dx) * def.speed * dt;
+        }
+      } else {
+        const distFromSpawn = monster.x - monster.spawnX;
+        if (Math.abs(distFromSpawn) > 95) {
+          monster.patrolDir = distFromSpawn > 0 ? -1 : 1;
+        }
+
+        monster.patrolTimer -= dt * 1000;
+        if (monster.patrolTimer <= 0) {
+          monster.patrolTimer = 1400 + Math.random() * 2000;
+          if (Math.random() < 0.35) {
+            monster.state = 'idle';
+          } else {
+            monster.state = 'walk';
+            if (Math.abs(distFromSpawn) <= 80) {
+              monster.patrolDir = Math.random() < 0.5 ? -1 : 1;
+            }
+          }
+        }
+
+        if (monster.state === 'walk' || Math.abs(distFromSpawn) > 95) {
+          monster.state = 'walk';
+          monster.facing = monster.patrolDir;
+          monster.x += monster.patrolDir * def.speed * 0.45 * dt;
+        }
+      }
+
+      monster.x = Math.max(80, Math.min(MAP_CONFIGS.rung_linh_thu.width - 80, monster.x));
+    }
+  }
+
+  private damagePlayer(player: ServerPlayer, monster: ServerMonster, damage: number): void {
+    if (!player.alive) return;
+    const now = Date.now();
+    player.hp = Math.max(0, player.hp - damage);
+    player.lastCombatAt = now;
+
+    this.callbacks.onDamage({
+      mapId: 'rung_linh_thu',
+      targetType: 'player',
+      targetId: player.id,
+      attackerId: monster.id,
+      amount: damage,
+      x: Math.round(player.x),
+      y: Math.round(player.y - 52),
+    });
+
+    if (player.hp <= 0) {
+      player.alive = false;
+      player.anim = 'dead';
+      player.respawnAt = now + WORLD_CONFIG.PLAYER_RESPAWN_MS;
+      this.pushSystemMessage(`${player.name} bị ${monster.name} đánh gục! Đang hồi sinh tại cổng rừng...`);
+    }
+  }
+}

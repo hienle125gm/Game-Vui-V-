@@ -1,0 +1,864 @@
+import './style.css';
+import Phaser from 'phaser';
+import {
+  ChatMessage,
+  CLASS_DEFINITIONS,
+  EQUIPMENT_DEFINITIONS,
+  getLevelBreakthroughCost,
+  getUpgradeCost,
+  MAP_CONFIGS,
+  MapId,
+  MartialClassId,
+  PlayerState,
+  QUEST_DEFINITIONS,
+  SkillType,
+  STAT_UPGRADE_CONFIGS,
+  StatUpgradeType,
+  VILLAGE_NPCS,
+  WorldSnapshot,
+} from '@shared/types';
+import { getPortraitDataUrl, getSkillIconDataUrl } from './graphics/PixelArtGenerator';
+import { gameSocket } from './network/socket';
+import { GameScene, HudBridge, VillageInteractTarget } from './scenes/GameScene';
+import { soundFX } from './audio/SoundFX';
+
+let selectedClass: MartialClassId = 'thiet_quyen';
+let phaserGame: Phaser.Game | null = null;
+let activeScene: GameScene | null = null;
+
+let isMenuOpen = false;
+let isUpgradeOpen = false;
+let isQuestOpen = false;
+let isShopOpen = false;
+let isChestOpen = false;
+let shopActiveTab: 'shop' | 'bag' = 'shop';
+let isChatFocused = false;
+
+let currentClassId: MartialClassId | null = null;
+let latestSelfPlayer: PlayerState | null = null;
+let lastUpgradeRenderKey = '';
+let lastQuestRenderKey = '';
+let lastShopRenderKey = '';
+let lastChestRenderKey = '';
+
+// DOM references
+const lobbyOverlay = document.getElementById('lobby-overlay')!;
+const classGrid = document.getElementById('class-grid')!;
+const nameInput = document.getElementById('player-name-input') as HTMLInputElement;
+const btnStart = document.getElementById('btn-start-game')!;
+
+const hudLayer = document.getElementById('hud-layer')!;
+const hudPlayerCard = document.getElementById('hud-player-card')!;
+const hudUpgradePill = document.getElementById('hud-upgrade-pill') as HTMLButtonElement;
+const hudAvatar = document.getElementById('hud-avatar') as HTMLImageElement;
+const hudName = document.getElementById('hud-player-name')!;
+const hudLevel = document.getElementById('hud-player-level')!;
+const hudHpFill = document.getElementById('hud-hp-fill')!;
+const hudHpText = document.getElementById('hud-hp-text')!;
+const hudClassBadge = document.getElementById('hud-class-badge')!;
+const hudExpText = document.getElementById('hud-exp-text')!;
+const hudExpFill = document.getElementById('hud-exp-fill')!;
+const hudGoldText = document.getElementById('hud-gold-text')!;
+const respawnBanner = document.getElementById('respawn-banner')!;
+const questTracker = document.getElementById('quest-tracker')!;
+const btnOpenBag = document.getElementById('btn-open-bag')!;
+
+const minimapTitle = document.getElementById('minimap-title')!;
+const minimapLegend = document.getElementById('minimap-legend')!;
+const minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
+const minimapCtx = minimapCanvas.getContext('2d')!;
+
+const skillIconPunch = document.getElementById('skill-icon-punch') as HTMLImageElement;
+const skillIconBlast = document.getElementById('skill-icon-blast') as HTMLImageElement;
+const skillNamePunch = document.getElementById('skill-name-punch')!;
+const skillNameBlast = document.getElementById('skill-name-blast')!;
+const skillCdPunch = document.getElementById('skill-cd-punch')!;
+const skillCdBlast = document.getElementById('skill-cd-blast')!;
+const skillSlotPunch = document.getElementById('skill-slot-punch')!;
+const skillSlotBlast = document.getElementById('skill-slot-blast')!;
+
+const chatMessages = document.getElementById('chat-messages')!;
+const chatInput = document.getElementById('chat-input') as HTMLInputElement;
+const btnChatSend = document.getElementById('btn-chat-send')!;
+
+// Modals
+const upgradeModal = document.getElementById('upgrade-modal')!;
+const upgradeAvatar = document.getElementById('upgrade-avatar') as HTMLImageElement;
+const upgradeSubtitle = document.getElementById('upgrade-subtitle')!;
+const upgradeAvailableExp = document.getElementById('upgrade-available-exp')!;
+const upgradeCurrentSummary = document.getElementById('upgrade-current-summary')!;
+const upgradeList = document.getElementById('upgrade-list')!;
+const upgradeFeedback = document.getElementById('upgrade-feedback')!;
+const btnCloseUpgrade = document.getElementById('btn-close-upgrade')!;
+const btnBreakthrough = document.getElementById('btn-breakthrough-level') as HTMLButtonElement;
+
+const questModal = document.getElementById('quest-modal')!;
+const questList = document.getElementById('quest-list')!;
+const questFeedback = document.getElementById('quest-feedback')!;
+const btnCloseQuest = document.getElementById('btn-close-quest')!;
+
+const shopModal = document.getElementById('shop-modal')!;
+const shopGoldSubtitle = document.getElementById('shop-gold-subtitle')!;
+const tabShop = document.getElementById('tab-shop')!;
+const tabBag = document.getElementById('tab-bag')!;
+const shopContent = document.getElementById('shop-content')!;
+const bagContent = document.getElementById('bag-content')!;
+const shopFeedback = document.getElementById('shop-feedback')!;
+const btnCloseShop = document.getElementById('btn-close-shop')!;
+
+const chestModal = document.getElementById('chest-modal')!;
+const chestBagGrid = document.getElementById('chest-bag-grid')!;
+const chestStorageGrid = document.getElementById('chest-storage-grid')!;
+const chestFeedback = document.getElementById('chest-feedback')!;
+const btnCloseChest = document.getElementById('btn-close-chest')!;
+
+const escMenu = document.getElementById('esc-menu')!;
+const btnResume = document.getElementById('btn-resume-game')!;
+const btnToggleSound = document.getElementById('btn-toggle-sound')!;
+
+function saveStorageState(p: PlayerState): void {
+  try {
+    const key = `vohiep_save_${p.name}`;
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        chest: p.chest || [],
+        inventory: p.inventory || [],
+        weapon: p.equippedWeapon || null,
+        armor: p.equippedArmor || null,
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadStorageState(name: string): {
+  chest: string[];
+  inventory: string[];
+  weapon: string | null;
+  armor: string | null;
+} {
+  try {
+    const raw = localStorage.getItem(`vohiep_save_${name}`);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return { chest: [], inventory: [], weapon: null, armor: null };
+}
+
+function closeAllModals(): void {
+  isMenuOpen = false;
+  isUpgradeOpen = false;
+  isQuestOpen = false;
+  isShopOpen = false;
+  isChestOpen = false;
+  escMenu.classList.add('hidden');
+  upgradeModal.classList.add('hidden');
+  questModal.classList.add('hidden');
+  shopModal.classList.add('hidden');
+  chestModal.classList.add('hidden');
+}
+
+function renderClassSelection(): void {
+  classGrid.innerHTML = '';
+  const order: MartialClassId[] = ['thiet_quyen', 'phong_anh', 'hoa_linh'];
+
+  for (const cid of order) {
+    const def = CLASS_DEFINITIONS[cid];
+    const card = document.createElement('div');
+    card.className = `class-card ${cid === selectedClass ? 'selected' : ''}`;
+    card.innerHTML = `
+      <div class="class-card-header" style="background:${def.primaryColor}">${def.name}</div>
+      <div class="class-card-top">
+        <img class="class-portrait" src="${getPortraitDataUrl(cid)}" alt="${def.name}" />
+        <div class="class-stats">
+          <div>HP: <b>${def.maxHp}</b></div>
+          <div>Đấm (J): <b>${def.skills.punch.damage}</b></div>
+          <div>Chưởng (K): <b>${def.skills.blast.damage}</b></div>
+          <div>Tốc độ: <b>${def.speed}</b></div>
+        </div>
+      </div>
+      <div class="class-skills">
+        <div class="class-skill-item">
+          <img src="${getSkillIconDataUrl(cid, 'punch')}" alt="J" />
+          <span><b>[J] ${def.skills.punch.name}</b> (${def.skills.punch.cooldownMs / 1000}s)</span>
+        </div>
+        <div class="class-skill-item">
+          <img src="${getSkillIconDataUrl(cid, 'blast')}" alt="K" />
+          <span><b>[K] ${def.skills.blast.name}</b> (${def.skills.blast.cooldownMs / 1000}s)</span>
+        </div>
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      selectedClass = cid;
+      renderClassSelection();
+    });
+    classGrid.appendChild(card);
+  }
+}
+
+function updateClassIcons(classId: MartialClassId): void {
+  if (currentClassId === classId) return;
+  currentClassId = classId;
+  const def = CLASS_DEFINITIONS[classId];
+  hudAvatar.src = getPortraitDataUrl(classId);
+  hudClassBadge.textContent = def.name;
+  skillIconPunch.src = getSkillIconDataUrl(classId, 'punch');
+  skillIconBlast.src = getSkillIconDataUrl(classId, 'blast');
+  skillNamePunch.textContent = def.skills.punch.name;
+  skillNameBlast.textContent = def.skills.blast.name;
+}
+
+const cooldownEnds: Record<SkillType, number> = { punch: 0, blast: 0 };
+
+function startCooldownTicker(): void {
+  const tick = () => {
+    const now = performance.now();
+    (['punch', 'blast'] as SkillType[]).forEach((sk) => {
+      const el = sk === 'punch' ? skillCdPunch : skillCdBlast;
+      const remain = cooldownEnds[sk] - now;
+      if (remain > 0) {
+        el.classList.remove('hidden');
+        el.textContent = (remain / 1000).toFixed(1);
+      } else {
+        el.classList.add('hidden');
+      }
+    });
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function escapeHtml(str: string): string {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function appendChatMessage(msg: ChatMessage): void {
+  const row = document.createElement('div');
+  row.className = 'chat-msg';
+  if (msg.channel === 'Hệ Thống') {
+    row.innerHTML = `<span class="chat-channel-sys">[Hệ Thống]</span> <span>${escapeHtml(msg.text)}</span>`;
+  } else {
+    row.innerHTML = `<span class="chat-channel-world">[Thế Giới]</span> <span class="chat-sender">${escapeHtml(msg.sender)}:</span> <span>${escapeHtml(msg.text)}</span>`;
+  }
+  chatMessages.appendChild(row);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function drawMinimap(snapshot: WorldSnapshot, selfId: string, currentMap: MapId): void {
+  const W = minimapCanvas.width;
+  const H = minimapCanvas.height;
+  const mapW = MAP_CONFIGS[currentMap].width;
+  minimapCtx.clearRect(0, 0, W, H);
+
+  minimapCtx.fillStyle = currentMap === 'lang_linh_thu' ? '#1c3b34' : '#1b4332';
+  minimapCtx.fillRect(0, 0, W, H - 14);
+  minimapCtx.fillStyle = currentMap === 'lang_linh_thu' ? '#8d99ae' : '#40916c';
+  minimapCtx.fillRect(0, H - 14, W, 4);
+  minimapCtx.fillStyle = '#6f4019';
+  minimapCtx.fillRect(0, H - 10, W, 10);
+
+  if (currentMap === 'rung_linh_thu') {
+    for (const m of snapshot.monsters) {
+      if (!m.alive) continue;
+      const mx = (m.x / mapW) * W;
+      minimapCtx.fillStyle = m.type === 'ma_thu' ? '#cc5de8' : m.type === 'soi_rung' ? '#ff922b' : '#ff595e';
+      minimapCtx.fillRect(mx - 2, H - 19, 4, 5);
+    }
+  } else {
+    // NPCs (blue), Chest (red/gold), Dummies (yellow)
+    minimapCtx.fillStyle = '#339af0';
+    minimapCtx.fillRect((VILLAGE_NPCS.QUEST_X / mapW) * W - 2, H - 20, 4, 6);
+    minimapCtx.fillRect((VILLAGE_NPCS.SHOP_X / mapW) * W - 2, H - 20, 4, 6);
+    minimapCtx.fillStyle = '#ff6b6b';
+    minimapCtx.fillRect((VILLAGE_NPCS.CHEST_X / mapW) * W - 2, H - 20, 5, 5);
+    minimapCtx.fillStyle = '#ffd43b';
+    for (const dx of VILLAGE_NPCS.DUMMY_POSITIONS) {
+      minimapCtx.fillRect((dx / mapW) * W - 1.5, H - 19, 3, 5);
+    }
+  }
+
+  for (const p of snapshot.players) {
+    if (p.mapId !== currentMap) continue;
+    const px = (p.x / mapW) * W;
+    minimapCtx.fillStyle = p.id === selfId ? '#51cf66' : '#339af0';
+    minimapCtx.beginPath();
+    minimapCtx.arc(px, H - 20, p.id === selfId ? 4 : 3, 0, Math.PI * 2);
+    minimapCtx.fill();
+  }
+}
+
+// --- 1. Upgrade Modal (Fixed: no 50ms DOM wipe!) ---
+function canAffordAnyUpgrade(player: PlayerState): boolean {
+  const lvCost = getLevelBreakthroughCost(player.level);
+  if (Math.max(player.availableExp || 0, player.exp || 0) >= lvCost) return true;
+  const keys: StatUpgradeType[] = ['hp', 'punch', 'blast', 'speed'];
+  return keys.some((stat) => {
+    const cfg = STAT_UPGRADE_CONFIGS[stat];
+    const lv = player.upgrades?.[stat] || 0;
+    return lv < cfg.maxLevel && (player.availableExp || 0) >= getUpgradeCost(stat, lv);
+  });
+}
+
+function renderUpgradeModal(force = false): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const renderKey = `${p.classId}|${p.level}|${p.exp}|${p.availableExp}|${p.maxHp}|${p.equippedWeapon}|${p.equippedArmor}|${JSON.stringify(p.upgrades)}`;
+  if (!force && renderKey === lastUpgradeRenderKey) return;
+  lastUpgradeRenderKey = renderKey;
+
+  const def = CLASS_DEFINITIONS[p.classId];
+  const upg = p.upgrades || { hp: 0, punch: 0, blast: 0, speed: 0 };
+  const weaponAtk = p.equippedWeapon && EQUIPMENT_DEFINITIONS[p.equippedWeapon] ? EQUIPMENT_DEFINITIONS[p.equippedWeapon].bonusAtk : 0;
+
+  const totalPunch =
+    def.skills.punch.damage + (p.level - 1) * 3 + upg.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel + weaponAtk;
+  const totalBlast =
+    def.skills.blast.damage + (p.level - 1) * 5 + upg.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel + weaponAtk;
+  const totalSpeed = def.speed + upg.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
+
+  upgradeAvatar.src = getPortraitDataUrl(p.classId);
+  upgradeSubtitle.textContent = `${p.name} • ${def.name} • Lv.${p.level}`;
+  upgradeAvailableExp.textContent = `${p.availableExp || 0} EXP`;
+
+  const lvCost = getLevelBreakthroughCost(p.level);
+  const canBreak = Math.max(p.availableExp || 0, p.exp || 0) >= lvCost;
+  btnBreakthrough.textContent = `⚡ Đột Phá Lv.${p.level + 1} (${lvCost} EXP)`;
+  btnBreakthrough.disabled = !canBreak;
+
+  upgradeCurrentSummary.innerHTML = `
+    <span class="summary-pill">HP: <b>${p.maxHp}</b></span>
+    <span class="summary-pill">Đấm (J): <b>${totalPunch}</b></span>
+    <span class="summary-pill">Chưởng (K): <b>${totalBlast}</b></span>
+    <span class="summary-pill">Tốc độ: <b>${totalSpeed}</b></span>
+  `;
+
+  const statOrder: StatUpgradeType[] = ['hp', 'punch', 'blast', 'speed'];
+  upgradeList.innerHTML = '';
+
+  for (const stat of statOrder) {
+    const cfg = STAT_UPGRADE_CONFIGS[stat];
+    const lv = upg[stat] || 0;
+    const isMax = lv >= cfg.maxLevel;
+    const cost = getUpgradeCost(stat, lv);
+    const affordable = !isMax && (p.availableExp || 0) >= cost;
+
+    const item = document.createElement('div');
+    item.className = 'upgrade-item';
+    item.innerHTML = `
+      <div>
+        <div class="upgrade-item-top">
+          <span class="upgrade-item-name">${cfg.name}</span>
+          <span class="upgrade-item-lv">Cấp ${lv}/${cfg.maxLevel}</span>
+        </div>
+        <div class="upgrade-item-desc">${cfg.description}</div>
+        <div class="upgrade-item-bonus">+${cfg.bonusPerLevel} ${cfg.statLabel} mỗi cấp</div>
+      </div>
+      <button type="button" class="btn-upgrade-stat" data-stat="${stat}" ${affordable ? '' : 'disabled'}>
+        ${isMax ? 'ĐÃ TỐI ĐA' : `Nâng Cấp (${cost} EXP)`}
+      </button>
+    `;
+
+    const btn = item.querySelector('.btn-upgrade-stat') as HTMLButtonElement;
+    btn.addEventListener('click', () => gameSocket.upgradeStat(stat));
+    upgradeList.appendChild(item);
+  }
+}
+
+function openUpgradeModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isUpgradeOpen = true;
+  upgradeFeedback.textContent = '';
+  renderUpgradeModal(true);
+  upgradeModal.classList.remove('hidden');
+}
+
+// --- 2. Quest Modal ---
+function renderQuestModal(force = false): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const key = JSON.stringify(p.quests);
+  if (!force && key === lastQuestRenderKey) return;
+  lastQuestRenderKey = key;
+
+  questList.innerHTML = '';
+  for (const qDef of QUEST_DEFINITIONS) {
+    const st = p.quests?.[qDef.id] || { questId: qDef.id, status: 'available', progress: 0 };
+    const row = document.createElement('div');
+    row.className = 'quest-row';
+
+    let btnHtml = '';
+    if (st.status === 'available') {
+      btnHtml = `<button type="button" class="btn-primary btn-quest-act" data-act="accept" data-id="${qDef.id}">Nhận Nhiệm Vụ</button>`;
+    } else if (st.status === 'active') {
+      btnHtml = `<button type="button" class="btn-secondary" disabled>Đang làm (${st.progress}/${qDef.targetCount})</button>`;
+    } else if (st.status === 'completed') {
+      btnHtml = `<button type="button" class="btn-breakthrough btn-quest-act" data-act="claim" data-id="${qDef.id}">🎁 Trả Nhiệm Vụ</button>`;
+    } else {
+      btnHtml = `<button type="button" class="btn-secondary" disabled>✓ Đã Hoàn Thành</button>`;
+    }
+
+    row.innerHTML = `
+      <div class="quest-row-info">
+        <h4>${qDef.title}</h4>
+        <p>${qDef.description}</p>
+        <div class="quest-reward">Thưởng: +${qDef.rewardGold} Vàng 🪙 • +${qDef.rewardExp} EXP</div>
+      </div>
+      <div>${btnHtml}</div>
+    `;
+    const actBtn = row.querySelector('.btn-quest-act') as HTMLButtonElement | null;
+    if (actBtn) {
+      actBtn.addEventListener('click', () => {
+        if (actBtn.dataset.act === 'accept') gameSocket.acceptQuest(qDef.id);
+        else gameSocket.claimQuest(qDef.id);
+      });
+    }
+    questList.appendChild(row);
+  }
+}
+
+function updateQuestTracker(p: PlayerState): void {
+  const active = QUEST_DEFINITIONS.filter((q) => {
+    const st = p.quests?.[q.id];
+    return st && (st.status === 'active' || st.status === 'completed');
+  });
+  if (active.length === 0) {
+    questTracker.classList.add('hidden');
+    return;
+  }
+  questTracker.classList.remove('hidden');
+  questTracker.innerHTML = active
+    .map((q) => {
+      const st = p.quests[q.id];
+      if (st.status === 'completed') {
+        return `<div>✅ <b>${q.title}</b> (Về gặp Trưởng Làng!)</div>`;
+      }
+      return `<div>📜 <b>${q.title}</b>: ${st.progress}/${q.targetCount}</div>`;
+    })
+    .join('');
+}
+
+function openQuestModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isQuestOpen = true;
+  questFeedback.textContent = '';
+  renderQuestModal(true);
+  questModal.classList.remove('hidden');
+}
+
+// --- 3. Shop & Inventory Modal ---
+function renderShopModal(force = false): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const key = `${shopActiveTab}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.inventory.join(',')}`;
+  if (!force && key === lastShopRenderKey) return;
+  lastShopRenderKey = key;
+
+  shopGoldSubtitle.textContent = `Vàng hiện có: ${p.gold} 🪙 • Mặc Kiếm & Áo sẽ đổi trực tiếp ngoại hình nhân vật!`;
+  tabShop.classList.toggle('active', shopActiveTab === 'shop');
+  tabBag.classList.toggle('active', shopActiveTab === 'bag');
+  shopContent.classList.toggle('hidden', shopActiveTab !== 'shop');
+  bagContent.classList.toggle('hidden', shopActiveTab !== 'bag');
+
+  if (shopActiveTab === 'shop') {
+    shopContent.innerHTML = '';
+    for (const item of Object.values(EQUIPMENT_DEFINITIONS)) {
+      const canBuy = p.gold >= item.price;
+      const card = document.createElement('div');
+      card.className = 'upgrade-item';
+      const icon = item.slot === 'weapon' ? '⚔️' : '👘';
+      card.innerHTML = `
+        <div>
+          <div class="upgrade-item-top">
+            <span class="upgrade-item-name" style="color:${item.color}">${icon} ${item.name}</span>
+            <span class="upgrade-item-lv">${item.slot === 'weapon' ? 'Vũ Khí' : 'Áo Giáp'}</span>
+          </div>
+          <div class="upgrade-item-desc">${item.description}</div>
+        </div>
+        <button type="button" class="btn-upgrade-stat" ${canBuy ? '' : 'disabled'}>
+          Mua (${item.price} Vàng 🪙)
+        </button>
+      `;
+      const btn = card.querySelector('button')!;
+      btn.addEventListener('click', () => gameSocket.buyItem(item.id));
+      shopContent.appendChild(card);
+    }
+  } else {
+    const wItem = p.equippedWeapon ? EQUIPMENT_DEFINITIONS[p.equippedWeapon] : null;
+    const aItem = p.equippedArmor ? EQUIPMENT_DEFINITIONS[p.equippedArmor] : null;
+
+    bagContent.innerHTML = `
+      <div class="equipped-bar">
+        <div class="equipped-slot">
+          <div>⚔️ Vũ khí: <b style="color:${wItem?.color || '#adb5bd'}">${wItem ? wItem.name : 'Chưa mặc'}</b></div>
+          ${wItem ? `<button type="button" class="btn-secondary" id="btn-unequip-w">Tháo</button>` : ''}
+        </div>
+        <div class="equipped-slot">
+          <div>👘 Áo giáp: <b style="color:${aItem?.color || '#adb5bd'}">${aItem ? aItem.name : 'Mặc định'}</b></div>
+          ${aItem ? `<button type="button" class="btn-secondary" id="btn-unequip-a">Tháo</button>` : ''}
+        </div>
+      </div>
+      <div class="item-grid" id="bag-items-grid"></div>
+    `;
+
+    bagContent.querySelector('#btn-unequip-w')?.addEventListener('click', () => gameSocket.unequipSlot('weapon'));
+    bagContent.querySelector('#btn-unequip-a')?.addEventListener('click', () => gameSocket.unequipSlot('armor'));
+
+    const grid = bagContent.querySelector('#bag-items-grid')!;
+    for (let i = 0; i < 12; i++) {
+      const id = p.inventory[i];
+      const slot = document.createElement('div');
+      if (id && EQUIPMENT_DEFINITIONS[id]) {
+        const eq = EQUIPMENT_DEFINITIONS[id];
+        slot.className = 'grid-slot';
+        slot.innerHTML = `<span style="color:${eq.color}">${eq.slot === 'weapon' ? '⚔️' : '👘'} ${eq.name}</span><small style="color:#69db7c">Bấm để Mặc</small>`;
+        slot.addEventListener('click', () => gameSocket.equipItem(eq.id));
+      } else {
+        slot.className = 'grid-slot empty';
+        slot.textContent = 'Trống';
+      }
+      grid.appendChild(slot);
+    }
+  }
+}
+
+function openShopModal(tab: 'shop' | 'bag' = 'shop'): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  shopActiveTab = tab;
+  isShopOpen = true;
+  shopFeedback.textContent = '';
+  renderShopModal(true);
+  shopModal.classList.remove('hidden');
+}
+
+// --- 4. Chest Modal ---
+function renderChestModal(force = false): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const key = `${p.inventory.join(',')}|${p.chest.join(',')}`;
+  if (!force && key === lastChestRenderKey) return;
+  lastChestRenderKey = key;
+
+  chestBagGrid.innerHTML = '';
+  for (let i = 0; i < 12; i++) {
+    const id = p.inventory[i];
+    const slot = document.createElement('div');
+    if (id && EQUIPMENT_DEFINITIONS[id]) {
+      const eq = EQUIPMENT_DEFINITIONS[id];
+      slot.className = 'grid-slot';
+      slot.innerHTML = `<span style="color:${eq.color}">${eq.slot === 'weapon' ? '⚔️' : '👘'} ${eq.name}</span><small>→ Cất</small>`;
+      slot.addEventListener('click', () => gameSocket.moveChestItem('to_chest', i));
+    } else {
+      slot.className = 'grid-slot empty';
+      slot.textContent = 'Trống';
+    }
+    chestBagGrid.appendChild(slot);
+  }
+
+  chestStorageGrid.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const id = p.chest[i];
+    const slot = document.createElement('div');
+    if (id && EQUIPMENT_DEFINITIONS[id]) {
+      const eq = EQUIPMENT_DEFINITIONS[id];
+      slot.className = 'grid-slot';
+      slot.innerHTML = `<span style="color:${eq.color}">${eq.slot === 'weapon' ? '⚔️' : '👘'} ${eq.name}</span><small>← Lấy</small>`;
+      slot.addEventListener('click', () => gameSocket.moveChestItem('to_inventory', i));
+    } else {
+      slot.className = 'grid-slot empty';
+      slot.textContent = 'Trống';
+    }
+    chestStorageGrid.appendChild(slot);
+  }
+}
+
+function openChestModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isChestOpen = true;
+  chestFeedback.textContent = '';
+  renderChestModal(true);
+  chestModal.classList.remove('hidden');
+}
+
+const hudBridge: HudBridge = {
+  onSelfStateUpdate: (player: PlayerState) => {
+    latestSelfPlayer = player;
+    saveStorageState(player);
+    updateClassIcons(player.classId);
+
+    hudName.textContent = player.name;
+    hudLevel.textContent = `Lv.${player.level}`;
+    const hpPct = Math.max(0, Math.min(100, (player.hp / Math.max(1, player.maxHp)) * 100));
+    hudHpFill.style.width = `${hpPct}%`;
+    hudHpText.textContent = `${player.hp}/${player.maxHp}`;
+
+    const expPct = Math.min(100, Math.floor((player.exp / Math.max(1, player.expToNext)) * 100));
+    hudExpText.textContent = `EXP: ${expPct}% (${player.exp}/${player.expToNext})`;
+    hudExpFill.style.width = `${expPct}%`;
+    hudGoldText.textContent = String(player.gold);
+
+    const lvCost = getLevelBreakthroughCost(player.level);
+    const affordable = canAffordAnyUpgrade(player);
+    hudUpgradePill.classList.toggle('can-upgrade', affordable);
+    hudUpgradePill.textContent =
+      Math.max(player.availableExp || 0, player.exp || 0) >= lvCost
+        ? `⬆ Nâng cấp (${lvCost} EXP)`
+        : affordable
+          ? `⬆ Nâng cấp (${player.availableExp} EXP)`
+          : `⬆ Nâng cấp`;
+
+    updateQuestTracker(player);
+
+    if (isUpgradeOpen) renderUpgradeModal();
+    if (isQuestOpen) renderQuestModal();
+    if (isShopOpen) renderShopModal();
+    if (isChestOpen) renderChestModal();
+
+    respawnBanner.classList.toggle('hidden', player.alive);
+  },
+  onCooldownTrigger: (skill: SkillType, cooldownMs: number) => {
+    cooldownEnds[skill] = performance.now() + cooldownMs;
+  },
+  onMinimapUpdate: (snapshot, selfId, currentMap) => {
+    drawMinimap(snapshot, selfId, currentMap);
+  },
+  onMapChanged: (mapId: MapId) => {
+    minimapTitle.textContent = MAP_CONFIGS[mapId].name;
+    if (mapId === 'lang_linh_thu') {
+      minimapLegend.innerHTML = `
+        <span><i class="dot dot-self"></i>Bạn</span>
+        <span><i class="dot dot-ally"></i>NPC</span>
+        <span><i class="dot" style="background:#ffd43b"></i>Bù nhìn</span>
+        <span><i class="dot dot-mob"></i>Rương</span>
+      `;
+      appendChatMessage({
+        id: `local_${Date.now()}`,
+        channel: 'Hệ Thống',
+        sender: 'Hệ Thống',
+        text: 'Đã chuyển sang map Làng Linh Thú (Khu an toàn). Gặp Trưởng Làng nhận Nhiệm vụ hoặc Thợ Rèn mua Kiếm/Áo!',
+        timestamp: Date.now(),
+      });
+    } else {
+      minimapLegend.innerHTML = `
+        <span><i class="dot dot-self"></i>Bạn</span>
+        <span><i class="dot dot-ally"></i>Người chơi</span>
+        <span><i class="dot dot-mob"></i>Quái</span>
+      `;
+    }
+  },
+  onInteractNpc: (target: VillageInteractTarget) => {
+    if (target === 'quest') openQuestModal();
+    else if (target === 'shop') openShopModal('shop');
+    else if (target === 'chest') openChestModal();
+  },
+  isInputBlocked: () => isMenuOpen || isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isChatFocused,
+};
+
+function startGame(): void {
+  const playerName = nameInput.value.trim() || CLASS_DEFINITIONS[selectedClass].name;
+  btnStart.setAttribute('disabled', 'true');
+  btnStart.textContent = 'Đang kết nối máy chủ...';
+
+  const saved = loadStorageState(playerName);
+
+  gameSocket.connect();
+  gameSocket.onChat((msg) => appendChatMessage(msg));
+
+  gameSocket.onUpgradeResult((res) => {
+    if (res.ok && res.player) {
+      latestSelfPlayer = res.player;
+      soundFX.playLevelUp();
+      upgradeFeedback.style.color = '#69db7c';
+      upgradeFeedback.textContent = 'Nâng cấp chỉ số thành công!';
+      hudBridge.onSelfStateUpdate(res.player);
+    } else {
+      upgradeFeedback.style.color = '#ff8787';
+      upgradeFeedback.textContent = res.reason || 'Không thể nâng cấp!';
+    }
+  });
+
+  gameSocket.onActionResult((res) => {
+    if (res.ok && res.player) {
+      latestSelfPlayer = res.player;
+      soundFX.playLevelUp();
+      hudBridge.onSelfStateUpdate(res.player);
+    }
+    const msg = res.ok ? 'Thao tác thành công!' : res.reason || 'Không thể thực hiện!';
+    const color = res.ok ? '#69db7c' : '#ff8787';
+    if (res.action === 'breakthrough') {
+      upgradeFeedback.style.color = color;
+      upgradeFeedback.textContent = res.ok ? 'Đột phá lên cấp thành công!' : msg;
+    } else if (res.action.startsWith('quest_')) {
+      questFeedback.style.color = color;
+      questFeedback.textContent = res.ok ? (res.action === 'quest_claim' ? 'Đã nhận thưởng nhiệm vụ!' : 'Đã nhận nhiệm vụ!') : msg;
+    } else if (res.action === 'shop_buy' || res.action.startsWith('equip_')) {
+      shopFeedback.style.color = color;
+      shopFeedback.textContent = res.ok
+        ? res.action === 'shop_buy'
+          ? 'Mua thành công! Chuyển sang tab Túi Đồ để mặc.'
+          : 'Đã cập nhật trang bị & ngoại hình!'
+        : msg;
+    } else if (res.action === 'chest_move') {
+      chestFeedback.style.color = color;
+      chestFeedback.textContent = res.ok ? 'Đã chuyển vật phẩm thành công!' : msg;
+    }
+  });
+
+  gameSocket.onJoined((joinedData) => {
+    lobbyOverlay.classList.add('hidden');
+    hudLayer.classList.remove('hidden');
+
+    chatMessages.innerHTML = '';
+    joinedData.chatHistory.forEach((m) => appendChatMessage(m));
+
+    if (!phaserGame) {
+      activeScene = new GameScene();
+      activeScene.configure(hudBridge, joinedData);
+      phaserGame = new Phaser.Game({
+        type: Phaser.AUTO,
+        parent: 'phaser-container',
+        width: Math.min(1280, window.innerWidth),
+        height: 600,
+        antialias: true,
+        pixelArt: false,
+        backgroundColor: '#4ea8de',
+        scene: [activeScene],
+      });
+    } else {
+      activeScene?.applyJoinedData(joinedData);
+    }
+  });
+
+  gameSocket.joinGame({
+    name: playerName,
+    classId: selectedClass,
+    savedChest: saved.chest,
+    savedInventory: saved.inventory,
+    savedWeapon: saved.weapon,
+    savedArmor: saved.armor,
+  });
+}
+
+// Event Listeners
+function submitChat(): void {
+  const text = chatInput.value.trim();
+  if (text) {
+    gameSocket.sendChat(text);
+    chatInput.value = '';
+  }
+  chatInput.blur();
+}
+
+chatInput.addEventListener('focus', () => (isChatFocused = true));
+chatInput.addEventListener('blur', () => (isChatFocused = false));
+btnChatSend.addEventListener('click', submitChat);
+
+document.getElementById('phaser-container')?.addEventListener('mousedown', () => {
+  if (isChatFocused) chatInput.blur();
+});
+
+skillSlotPunch.addEventListener('click', () => activeScene?.tryTriggerSkill('punch'));
+skillSlotBlast.addEventListener('click', () => activeScene?.tryTriggerSkill('blast'));
+
+// Reliable Upgrade Button & Player Card click handlers
+hudUpgradePill.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!latestSelfPlayer) return;
+  const lvCost = getLevelBreakthroughCost(latestSelfPlayer.level);
+  // If player has enough EXP for level breakthrough, trigger level breakthrough immediately OR open upgrade modal
+  if (Math.max(latestSelfPlayer.availableExp || 0, latestSelfPlayer.exp || 0) >= lvCost && !isUpgradeOpen) {
+    openUpgradeModal();
+  } else if (isUpgradeOpen) {
+    closeAllModals();
+  } else {
+    openUpgradeModal();
+  }
+});
+
+hudPlayerCard.addEventListener('click', () => {
+  if (isUpgradeOpen) closeAllModals();
+  else openUpgradeModal();
+});
+
+btnBreakthrough.addEventListener('click', () => gameSocket.breakthroughLevel());
+btnCloseUpgrade.addEventListener('click', closeAllModals);
+btnCloseQuest.addEventListener('click', closeAllModals);
+btnCloseShop.addEventListener('click', closeAllModals);
+btnCloseChest.addEventListener('click', closeAllModals);
+btnOpenBag.addEventListener('click', () => openShopModal('bag'));
+
+tabShop.addEventListener('click', () => {
+  shopActiveTab = 'shop';
+  renderShopModal(true);
+});
+tabBag.addEventListener('click', () => {
+  shopActiveTab = 'bag';
+  renderShopModal(true);
+});
+
+[upgradeModal, questModal, shopModal, chestModal].forEach((modal) => {
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeAllModals();
+  });
+});
+
+window.addEventListener('keydown', (e) => {
+  if (!lobbyOverlay.classList.contains('hidden')) {
+    if (e.key === 'Enter') startGame();
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (isChatFocused) {
+      chatInput.blur();
+      return;
+    }
+    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen) {
+      closeAllModals();
+      return;
+    }
+    isMenuOpen = !isMenuOpen;
+    escMenu.classList.toggle('hidden', !isMenuOpen);
+    return;
+  }
+
+  if (!isChatFocused && (e.key === 'b' || e.key === 'B')) {
+    e.preventDefault();
+    if (isShopOpen && shopActiveTab === 'bag') closeAllModals();
+    else openShopModal('bag');
+    return;
+  }
+
+  if (e.key === 'Enter' && !isMenuOpen && !isUpgradeOpen && !isQuestOpen && !isShopOpen && !isChestOpen) {
+    e.preventDefault();
+    if (isChatFocused) submitChat();
+    else chatInput.focus();
+  }
+});
+
+btnResume.addEventListener('click', closeAllModals);
+
+btnToggleSound.addEventListener('click', () => {
+  soundFX.enabled = !soundFX.enabled;
+  btnToggleSound.textContent = `Âm thanh: ${soundFX.enabled ? 'BẬT' : 'TẮT'}`;
+});
+
+document.querySelectorAll('.btn-class-switch').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const cid = (btn as HTMLElement).dataset.class as MartialClassId;
+    gameSocket.switchClass(cid);
+    closeAllModals();
+  });
+});
+
+btnStart.addEventListener('click', startGame);
+
+renderClassSelection();
+startCooldownTicker();

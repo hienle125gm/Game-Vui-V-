@@ -1,0 +1,166 @@
+import { io, Socket } from 'socket.io-client';
+import {
+  AttackBroadcast,
+  AttackPayload,
+  ChatMessage,
+  DamageEvent,
+  EquipSlot,
+  JoinPayload,
+  MapId,
+  MartialClassId,
+  MonsterState,
+  MovePayload,
+  PlayerState,
+  StatUpgradeType,
+  WorldSnapshot,
+} from '@shared/types';
+
+export interface JoinedData {
+  selfId: string;
+  player: PlayerState;
+  snapshot: WorldSnapshot;
+  chatHistory: ChatMessage[];
+}
+
+export interface ActionResult {
+  action: string;
+  ok: boolean;
+  player?: PlayerState;
+  reason?: string;
+}
+
+export class GameSocket {
+  private socket: Socket | null = null;
+
+  public connect(): Socket {
+    if (this.socket && this.socket.connected) return this.socket;
+    this.socket = io({
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 10,
+    });
+    return this.socket;
+  }
+
+  public joinGame(payload: JoinPayload): void {
+    this.socket?.emit('player:join', payload);
+  }
+
+  public sendMove(payload: MovePayload): void {
+    this.socket?.emit('player:move', payload);
+  }
+
+  public sendAttack(payload: AttackPayload): void {
+    this.socket?.emit('player:attack', payload);
+  }
+
+  public changeMap(mapId: MapId): void {
+    this.socket?.emit('player:change_map', { mapId });
+  }
+
+  public switchClass(classId: MartialClassId): void {
+    this.socket?.emit('player:switch_class', { classId });
+  }
+
+  public breakthroughLevel(): void {
+    this.socket?.emit('player:breakthrough_level');
+  }
+
+  public upgradeStat(stat: StatUpgradeType): void {
+    this.socket?.emit('player:upgrade_stat', { stat });
+  }
+
+  public acceptQuest(questId: string): void {
+    this.socket?.emit('quest:accept', { questId });
+  }
+
+  public claimQuest(questId: string): void {
+    this.socket?.emit('quest:claim', { questId });
+  }
+
+  public buyItem(itemId: string): void {
+    this.socket?.emit('shop:buy', { itemId });
+  }
+
+  public equipItem(itemId: string): void {
+    this.socket?.emit('equip:wear', { itemId });
+  }
+
+  public unequipSlot(slot: EquipSlot): void {
+    this.socket?.emit('equip:remove', { slot });
+  }
+
+  public moveChestItem(direction: 'to_chest' | 'to_inventory', index: number): void {
+    this.socket?.emit('chest:move', { direction, index });
+  }
+
+  public sendChat(text: string): void {
+    this.socket?.emit('chat:send', { text });
+  }
+
+  public onJoined(cb: (data: JoinedData) => void): void {
+    this.socket?.off('player:joined');
+    this.socket?.on('player:joined', cb);
+  }
+
+  public onSnapshot(cb: (snapshot: WorldSnapshot) => void): void {
+    this.socket?.off('world:snapshot');
+    this.socket?.on('world:snapshot', cb);
+  }
+
+  public onAttacked(cb: (event: AttackBroadcast) => void): void {
+    this.socket?.off('player:attacked');
+    this.socket?.on('player:attacked', cb);
+  }
+
+  public onDamage(cb: (event: DamageEvent) => void): void {
+    this.socket?.off('combat:damage');
+    this.socket?.on('combat:damage', cb);
+  }
+
+  public onMonsterDied(
+    cb: (data: { monsterId: string; x: number; y: number; killerName: string; exp: number; gold: number }) => void
+  ): void {
+    this.socket?.off('monster:died');
+    this.socket?.on('monster:died', cb);
+  }
+
+  public onMonsterRespawn(cb: (monster: MonsterState) => void): void {
+    this.socket?.off('monster:respawn');
+    this.socket?.on('monster:respawn', cb);
+  }
+
+  public onLevelUp(
+    cb: (data: { playerId: string; mapId: MapId; name: string; level: number; x: number; y: number }) => void
+  ): void {
+    this.socket?.off('player:levelup');
+    this.socket?.on('player:levelup', cb);
+  }
+
+  public onChat(cb: (msg: ChatMessage) => void): void {
+    this.socket?.off('chat:message');
+    this.socket?.on('chat:message', cb);
+  }
+
+  public onClassSwitched(cb: (player: PlayerState) => void): void {
+    this.socket?.off('player:class_switched');
+    this.socket?.on('player:class_switched', cb);
+  }
+
+  public onMapChanged(cb: (player: PlayerState) => void): void {
+    this.socket?.off('player:map_changed');
+    this.socket?.on('player:map_changed', cb);
+  }
+
+  public onUpgradeResult(cb: (res: { ok: boolean; player?: PlayerState; reason?: string }) => void): void {
+    this.socket?.off('player:upgrade_result');
+    this.socket?.on('player:upgrade_result', cb);
+  }
+
+  public onActionResult(cb: (res: ActionResult) => void): void {
+    this.socket?.off('player:action_result');
+    this.socket?.on('player:action_result', cb);
+  }
+}
+
+export const gameSocket = new GameSocket();

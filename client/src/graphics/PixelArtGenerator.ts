@@ -1,0 +1,388 @@
+import Phaser from 'phaser';
+import { MartialClassId, SkillType } from '@shared/types';
+
+function createSmoothCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  return [canvas, ctx];
+}
+
+export function getPortraitDataUrl(classId: MartialClassId): string {
+  return `/assets/char_${classId}.png`;
+}
+
+export function getSkillIconDataUrl(classId: MartialClassId, skill: SkillType): string {
+  return `/assets/skill_${classId}_${skill}.png`;
+}
+
+export function preloadGameAssets(scene: Phaser.Scene): void {
+  scene.load.image('bg_forest', '/assets/bg_forest.jpg');
+  scene.load.image('bg_village', '/assets/bg_village.jpg');
+
+  scene.load.image('char_thiet_quyen', '/assets/char_thiet_quyen.png');
+  scene.load.image('char_phong_anh', '/assets/char_phong_anh.png');
+  scene.load.image('char_hoa_linh', '/assets/char_hoa_linh.png');
+
+  scene.load.image('mob_slime', '/assets/mob_slime.png');
+  scene.load.image('mob_soi_rung', '/assets/mob_soi_rung.png');
+  scene.load.image('mob_ma_thu', '/assets/mob_ma_thu.png');
+
+  scene.load.image('npc_quest', '/assets/npc-quest.png');
+  scene.load.image('npc_shop', '/assets/npc-shop.png');
+  scene.load.image('prop_dummy', '/assets/dummy.png');
+  scene.load.image('prop_chest', '/assets/chest.png');
+}
+
+export function generateAllGameTextures(scene: Phaser.Scene): void {
+  // 1. Soft radial glow particle (for embers, wind wisps, sparks, light motes)
+  if (!scene.textures.exists('spark_px')) {
+    const [c, ctx] = createSmoothCanvas(32, 32);
+    const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.85)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 32, 32);
+    scene.textures.addCanvas('spark_px', c);
+  }
+
+  // 2. Soft ground shadow ellipse
+  if (!scene.textures.exists('shadow_ellipse')) {
+    const [c, ctx] = createSmoothCanvas(96, 28);
+    const g = ctx.createRadialGradient(48, 14, 4, 48, 14, 44);
+    g.addColorStop(0, 'rgba(0,0,0,0.48)');
+    g.addColorStop(0.65, 'rgba(0,0,0,0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(48, 14, 44, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('shadow_ellipse', c);
+  }
+
+  // 3. Painted mossy wooden/grassy elevated platform
+  if (!scene.textures.exists('platform_tile')) {
+    const [c, ctx] = createSmoothCanvas(180, 36);
+    // Stone/earth base with rounded edges
+    const rockGrad = ctx.createLinearGradient(0, 10, 0, 34);
+    rockGrad.addColorStop(0, '#6e5239');
+    rockGrad.addColorStop(1, '#3b291c');
+    ctx.fillStyle = rockGrad;
+    ctx.beginPath();
+    ctx.roundRect(4, 10, 172, 22, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#24170f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Lush grass top cap
+    const grassGrad = ctx.createLinearGradient(0, 2, 0, 16);
+    grassGrad.addColorStop(0, '#74db57');
+    grassGrad.addColorStop(0.55, '#37a83c');
+    grassGrad.addColorStop(1, '#1f6f2c');
+    ctx.fillStyle = grassGrad;
+    ctx.beginPath();
+    ctx.roundRect(2, 3, 176, 13, 7);
+    ctx.fill();
+
+    // Highlights & grass tufts
+    ctx.fillStyle = '#a8f07a';
+    for (let x = 16; x < 166; x += 26) {
+      ctx.beginPath();
+      ctx.ellipse(x, 7, 8, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    scene.textures.addCanvas('platform_tile', c);
+  }
+
+  // 4. HD Punch Slash / Impact VFX (for J skill)
+  if (!scene.textures.exists('vfx_punch_thiet_quyen')) {
+    const [c, ctx] = createSmoothCanvas(128, 128);
+    // Fiery crimson starburst impact
+    const glow = ctx.createRadialGradient(64, 64, 4, 64, 64, 58);
+    glow.addColorStop(0, 'rgba(255,255,230,1)');
+    glow.addColorStop(0.35, 'rgba(255,110,40,0.9)');
+    glow.addColorStop(0.7, 'rgba(220,30,20,0.45)');
+    glow.addColorStop(1, 'rgba(220,30,20,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(64, 64, 58, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sharp impact rays
+    ctx.save();
+    ctx.translate(64, 64);
+    ctx.fillStyle = '#fff5d6';
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(54, 0);
+      ctx.lineTo(0, 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    scene.textures.addCanvas('vfx_punch_thiet_quyen', c);
+  }
+
+  if (!scene.textures.exists('vfx_punch_phong_anh')) {
+    const [c, ctx] = createSmoothCanvas(128, 128);
+    // Sweeping emerald-cyan wind crescent slash
+    ctx.save();
+    ctx.translate(44, 64);
+    const grad = ctx.createLinearGradient(-10, -54, 56, 54);
+    grad.addColorStop(0, 'rgba(40,240,180,0)');
+    grad.addColorStop(0.45, 'rgba(60,255,200,0.95)');
+    grad.addColorStop(0.75, 'rgba(210,255,250,1)');
+    grad.addColorStop(1, 'rgba(40,210,255,0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, 48, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(4, 0, 46, -Math.PI * 0.38, Math.PI * 0.38);
+    ctx.stroke();
+    ctx.restore();
+    scene.textures.addCanvas('vfx_punch_phong_anh', c);
+  }
+
+  if (!scene.textures.exists('vfx_punch_hoa_linh')) {
+    const [c, ctx] = createSmoothCanvas(128, 128);
+    // Blazing flame arc
+    ctx.save();
+    ctx.translate(46, 64);
+    const grad = ctx.createRadialGradient(20, 0, 8, 20, 0, 56);
+    grad.addColorStop(0, 'rgba(255,250,190,1)');
+    grad.addColorStop(0.45, 'rgba(255,150,20,0.9)');
+    grad.addColorStop(1, 'rgba(220,40,0,0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 22;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, -Math.PI * 0.48, Math.PI * 0.48);
+    ctx.stroke();
+    ctx.restore();
+    scene.textures.addCanvas('vfx_punch_hoa_linh', c);
+  }
+
+  // 5. HD Glowing Projectiles (for K skill)
+  if (!scene.textures.exists('proj_thiet_quyen')) {
+    // Liệt Địa Chưởng: Blazing crimson-gold meteor energy blast
+    const [c, ctx] = createSmoothCanvas(144, 72);
+    const trail = ctx.createLinearGradient(6, 36, 134, 36);
+    trail.addColorStop(0, 'rgba(255,50,10,0)');
+    trail.addColorStop(0.5, 'rgba(255,90,20,0.85)');
+    trail.addColorStop(0.85, 'rgba(255,215,90,1)');
+    trail.addColorStop(1, 'rgba(255,255,240,1)');
+
+    ctx.fillStyle = trail;
+    ctx.beginPath();
+    ctx.moveTo(8, 36);
+    ctx.quadraticCurveTo(75, 4, 132, 36);
+    ctx.quadraticCurveTo(75, 68, 8, 36);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bright core
+    const core = ctx.createRadialGradient(108, 36, 3, 108, 36, 26);
+    core.addColorStop(0, '#ffffff');
+    core.addColorStop(0.45, '#ffd43b');
+    core.addColorStop(1, 'rgba(255,60,10,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(108, 36, 26, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('proj_thiet_quyen', c);
+  }
+
+  if (!scene.textures.exists('proj_phong_anh')) {
+    // Thanh Phong Kiếm Khí: Glowing cyan-emerald crescent sword-wave
+    const [c, ctx] = createSmoothCanvas(144, 88);
+    // Outer wind aura
+    const aura = ctx.createLinearGradient(10, 44, 134, 44);
+    aura.addColorStop(0, 'rgba(20,220,160,0)');
+    aura.addColorStop(0.55, 'rgba(40,240,210,0.85)');
+    aura.addColorStop(1, 'rgba(220,255,255,1)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.moveTo(20, 44);
+    ctx.quadraticCurveTo(96, 2, 132, 44);
+    ctx.quadraticCurveTo(96, 86, 20, 44);
+    ctx.closePath();
+    ctx.fill();
+
+    // Razor crescent blade edge
+    ctx.strokeStyle = '#e6ffff';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(82, 44, 38, -Math.PI * 0.42, Math.PI * 0.42);
+    ctx.stroke();
+
+    // Speed lines
+    ctx.strokeStyle = 'rgba(120,255,220,0.75)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(14, 28);
+    ctx.lineTo(84, 28);
+    ctx.moveTo(8, 44);
+    ctx.lineTo(94, 44);
+    ctx.moveTo(18, 60);
+    ctx.lineTo(84, 60);
+    ctx.stroke();
+    scene.textures.addCanvas('proj_phong_anh', c);
+  }
+
+  if (!scene.textures.exists('proj_hoa_linh')) {
+    // Hỏa Long Chưởng: Roaring golden-orange Fire Dragon wave!
+    const [c, ctx] = createSmoothCanvas(180, 90);
+    // Fiery sinuous dragon body trail
+    const bodyGrad = ctx.createLinearGradient(6, 45, 168, 45);
+    bodyGrad.addColorStop(0, 'rgba(255,60,0,0)');
+    bodyGrad.addColorStop(0.4, 'rgba(255,110,10,0.85)');
+    bodyGrad.addColorStop(0.8, 'rgba(255,205,50,1)');
+    bodyGrad.addColorStop(1, 'rgba(255,255,220,1)');
+
+    ctx.strokeStyle = bodyGrad;
+    ctx.lineWidth = 24;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(14, 48);
+    ctx.bezierCurveTo(50, 18, 86, 72, 136, 44);
+    ctx.stroke();
+
+    // Bright inner flame ribbon
+    ctx.strokeStyle = 'rgba(255,250,190,0.9)';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(32, 46);
+    ctx.bezierCurveTo(60, 24, 92, 66, 144, 44);
+    ctx.stroke();
+
+    // Stylized Fire Dragon head at the front
+    ctx.fillStyle = '#ff922b';
+    ctx.beginPath();
+    ctx.moveTo(124, 26);
+    ctx.lineTo(172, 34);
+    ctx.lineTo(154, 48);
+    ctx.lineTo(168, 62);
+    ctx.lineTo(122, 60);
+    ctx.closePath();
+    ctx.fill();
+
+    // Golden dragon horns & glowing eye
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(132, 30);
+    ctx.lineTo(110, 12);
+    ctx.moveTo(138, 30);
+    ctx.lineTo(122, 16);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(146, 39, 4, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('proj_hoa_linh', c);
+  }
+
+  // 6. Swirling mystical map portal gate
+  if (!scene.textures.exists('portal_vortex')) {
+    const [c, ctx] = createSmoothCanvas(110, 150);
+    // Stone arch frame
+    ctx.strokeStyle = '#7c6a55';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.ellipse(55, 82, 42, 58, 0, Math.PI, Math.PI * 2);
+    ctx.lineTo(97, 142);
+    ctx.moveTo(13, 82);
+    ctx.lineTo(13, 142);
+    ctx.stroke();
+
+    // Glowing golden-cyan vortex inside
+    const grad = ctx.createRadialGradient(55, 84, 6, 55, 84, 48);
+    grad.addColorStop(0, 'rgba(255,255,235,1)');
+    grad.addColorStop(0.35, 'rgba(255,212,75,0.92)');
+    grad.addColorStop(0.7, 'rgba(60,210,255,0.65)');
+    grad.addColorStop(1, 'rgba(40,120,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(55, 86, 36, 52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('portal_vortex', c);
+  }
+
+  // 7. Equippable Swords (rendered directly in character's hand!)
+  const swordDefs = [
+    { key: 'weapon_sword_thanh_phong', blade: '#66f0ff', edge: '#e6ffff', hilt: '#20c997' },
+    { key: 'weapon_sword_huyet_long', blade: '#ff4d4f', edge: '#ffd43b', hilt: '#8c1d18' },
+    { key: 'weapon_sword_thien_loi', blade: '#ffd43b', edge: '#ffffff', hilt: '#f08c00' },
+  ];
+  for (const sw of swordDefs) {
+    if (scene.textures.exists(sw.key)) continue;
+    const [c, ctx] = createSmoothCanvas(72, 72);
+    ctx.save();
+    ctx.translate(16, 56);
+    ctx.rotate(-Math.PI * 0.28);
+    // Outer glow
+    ctx.shadowColor = sw.blade;
+    ctx.shadowBlur = 10;
+    // Blade
+    ctx.fillStyle = sw.blade;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(48, -5);
+    ctx.lineTo(58, 0);
+    ctx.lineTo(48, 5);
+    ctx.lineTo(0, 4);
+    ctx.closePath();
+    ctx.fill();
+    // Bright center ridge
+    ctx.fillStyle = sw.edge;
+    ctx.fillRect(4, -1.5, 46, 3);
+    // Guard & hilt
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffd43b';
+    ctx.fillRect(-3, -10, 6, 20);
+    ctx.fillStyle = sw.hilt;
+    ctx.fillRect(-14, -3, 12, 6);
+    ctx.restore();
+    scene.textures.addCanvas(sw.key, c);
+  }
+
+  // 8. Training yard wooden stage
+  if (!scene.textures.exists('training_stage')) {
+    const [c, ctx] = createSmoothCanvas(460, 40);
+    const g = ctx.createLinearGradient(0, 0, 0, 40);
+    g.addColorStop(0, '#9c6b3f');
+    g.addColorStop(1, '#5e3c1f');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(4, 6, 452, 30, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#3b2410';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Plank lines
+    ctx.strokeStyle = 'rgba(40,20,5,0.4)';
+    ctx.lineWidth = 2;
+    for (let x = 44; x < 450; x += 44) {
+      ctx.beginPath();
+      ctx.moveTo(x, 8);
+      ctx.lineTo(x, 34);
+      ctx.stroke();
+    }
+    scene.textures.addCanvas('training_stage', c);
+  }
+}

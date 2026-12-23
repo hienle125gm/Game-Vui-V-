@@ -1,0 +1,166 @@
+import express from 'express';
+import http from 'http';
+import cors from 'cors';
+import path from 'path';
+import fs from 'fs';
+import { Server } from 'socket.io';
+import { GameWorld } from './gameWorld';
+import {
+  AttackPayload,
+  EquipSlot,
+  JoinPayload,
+  MapId,
+  MartialClassId,
+  MovePayload,
+  StatUpgradeType,
+} from '../../shared/types';
+
+const PORT = Number(process.env.PORT) || 3001;
+
+const app = express();
+app.use(cors());
+
+const clientDistCandidates = [
+  path.resolve(__dirname, '../../../client/dist'),
+  path.resolve(__dirname, '../../../../client/dist'),
+];
+const clientDist = clientDistCandidates.find((p) => fs.existsSync(p));
+if (clientDist) {
+  app.use(express.static(clientDist));
+}
+
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', game: 'Võ Hiệp Online' });
+});
+
+if (clientDist) {
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+}
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST'],
+  },
+});
+
+const world = new GameWorld({
+  onWorldSnapshot: (snapshot) => {
+    io.emit('world:snapshot', snapshot);
+  },
+  onAttack: (event) => {
+    io.emit('player:attacked', event);
+  },
+  onDamage: (event) => {
+    io.emit('combat:damage', event);
+  },
+  onMonsterDied: (data) => {
+    io.emit('monster:died', data);
+  },
+  onMonsterRespawn: (monster) => {
+    io.emit('monster:respawn', monster);
+  },
+  onPlayerLevelUp: (data) => {
+    io.emit('player:levelup', data);
+  },
+  onChat: (msg) => {
+    io.emit('chat:message', msg);
+  },
+});
+
+io.on('connection', (socket) => {
+  console.log(`[Socket] Connected: ${socket.id}`);
+
+  socket.on('player:join', (payload: JoinPayload) => {
+    const player = world.addPlayer(socket.id, payload);
+    socket.emit('player:joined', {
+      selfId: socket.id,
+      player,
+      snapshot: world.getSnapshot(),
+      chatHistory: world.getChatHistory(),
+    });
+  });
+
+  socket.on('player:move', (payload: MovePayload) => {
+    world.handleMove(socket.id, payload);
+  });
+
+  socket.on('player:attack', (payload: AttackPayload) => {
+    world.handleAttack(socket.id, payload);
+  });
+
+  socket.on('player:change_map', (payload: { mapId: MapId }) => {
+    const updated = world.changeMap(socket.id, payload?.mapId);
+    if (updated) {
+      socket.emit('player:map_changed', updated);
+    }
+  });
+
+  socket.on('player:switch_class', (payload: { classId: MartialClassId }) => {
+    const updated = world.switchClass(socket.id, payload.classId);
+    if (updated) {
+      socket.emit('player:class_switched', updated);
+    }
+  });
+
+  socket.on('player:breakthrough_level', () => {
+    const result = world.breakthroughLevel(socket.id);
+    socket.emit('player:action_result', { action: 'breakthrough', ...result });
+  });
+
+  socket.on('player:upgrade_stat', (payload: { stat: StatUpgradeType }) => {
+    const result = world.upgradeStat(socket.id, payload?.stat);
+    socket.emit('player:upgrade_result', result);
+  });
+
+  socket.on('quest:accept', (payload: { questId: string }) => {
+    const result = world.acceptQuest(socket.id, payload?.questId);
+    socket.emit('player:action_result', { action: 'quest_accept', ...result });
+  });
+
+  socket.on('quest:claim', (payload: { questId: string }) => {
+    const result = world.claimQuest(socket.id, payload?.questId);
+    socket.emit('player:action_result', { action: 'quest_claim', ...result });
+  });
+
+  socket.on('shop:buy', (payload: { itemId: string }) => {
+    const result = world.buyItem(socket.id, payload?.itemId);
+    socket.emit('player:action_result', { action: 'shop_buy', ...result });
+  });
+
+  socket.on('equip:wear', (payload: { itemId: string }) => {
+    const result = world.equipItem(socket.id, payload?.itemId);
+    socket.emit('player:action_result', { action: 'equip_wear', ...result });
+  });
+
+  socket.on('equip:remove', (payload: { slot: EquipSlot }) => {
+    const result = world.unequipSlot(socket.id, payload?.slot);
+    socket.emit('player:action_result', { action: 'equip_remove', ...result });
+  });
+
+  socket.on('chest:move', (payload: { direction: 'to_chest' | 'to_inventory'; index: number }) => {
+    const result = world.moveChestItem(socket.id, payload?.direction, Number(payload?.index));
+    socket.emit('player:action_result', { action: 'chest_move', ...result });
+  });
+
+  socket.on('chat:send', (payload: { text: string }) => {
+    world.handleChat(socket.id, payload?.text || '');
+  });
+
+  socket.on('disconnect', () => {
+    console.log(`[Socket] Disconnected: ${socket.id}`);
+    world.removePlayer(socket.id);
+  });
+});
+
+world.start();
+
+server.listen(PORT, () => {
+  console.log(`==============================================`);
+  console.log(`  VÕ HIỆP ONLINE - Game Server đang chạy!`);
+  console.log(`  URL: http://localhost:${PORT}`);
+  console.log(`==============================================`);
+});

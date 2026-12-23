@@ -1,0 +1,16 @@
+{
+  "name": "vo-hiep-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Võ Hiệp Online - 2D Online Multiplayer RPG (Phaser 3 + TypeScript + Node.js + Socket.IO)",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "install:all": "npm --prefix server install --include=dev && npm --prefix client install --include=dev",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build && npm --prefix server run build",
+    "start": "npm --prefix server run start"
+  }
+}

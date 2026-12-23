@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Võ Hiệp Online – Tu Luyện, Chiến Đấu, Cùng Nhau Phiêu Lưu</title>
+  </head>
+  <body>
+    <!-- Màn hình đăng nhập & chọn trường phái -->
+    <div id="lobby-overlay" class="overlay">
+      <div class="lobby-card">
+        <div class="lobby-header">
+          <h1 class="game-title">Võ Hiệp Online</h1>
+          <p class="game-subtitle">Tu luyện • Chiến đấu • Cùng nhau phiêu lưu tại Rừng Linh Thú & Làng Linh Thú</p>
+        </div>
+
+        <div class="name-input-row">
+          <label for="player-name-input">Tên hiệp khách:</label>
+          <input
+            id="player-name-input"
+            type="text"
+            maxlength="16"
+            placeholder="Nhập tên nhân vật (VD: HỏaLinh)"
+            value="HiệpKhách"
+          />
+        </div>
+
+        <div class="class-grid" id="class-grid"></div>
+
+        <div class="lobby-footer">
+          <button id="btn-start-game" class="btn-primary">Bắt Đầu Phiêu Lưu</button>
+          <div class="controls-hint">
+            Điều khiển: <kbd>A</kbd><kbd>D</kbd> Di chuyển • <kbd>Space</kbd> Nhảy • <kbd>J</kbd> Đấm • <kbd>K</kbd> Chưởng • <kbd>E</kbd> Tương tác NPC • <kbd>B</kbd> Túi đồ • <kbd>Enter</kbd> Chat
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Khu vực Game Canvas + HUD -->
+    <div id="game-wrapper">
+      <div id="phaser-container"></div>
+
+      <!-- HUD Trong Game -->
+      <div id="hud-layer" class="hidden">
+        <!-- Góc trên trái: Avatar, Tên, Cấp độ, Thanh HP + Nút Nâng Cấp -->
+        <div id="hud-player-card" class="hud-panel hud-top-left hud-clickable" title="Nhấn để mở Bảng Nâng Cấp & Đột Phá">
+          <img id="hud-avatar" class="hud-avatar" alt="Avatar" />
+          <div class="hud-player-info">
+            <div class="hud-player-title">
+              <span id="hud-player-name">HỏaLinh</span>
+              <span id="hud-player-level" class="hud-level">Lv.1</span>
+            </div>
+            <div class="hp-bar-outer">
+              <div id="hud-hp-fill" class="hp-bar-fill"></div>
+              <span id="hud-hp-text" class="hp-bar-text">100/100</span>
+            </div>
+            <div class="hud-player-footer">
+              <div id="hud-class-badge" class="hud-class-badge">Hỏa Linh</div>
+              <button id="hud-upgrade-pill" type="button" class="hud-upgrade-pill">⬆ Nâng cấp</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Theo dõi nhiệm vụ đang nhận -->
+        <div id="quest-tracker" class="hud-panel quest-tracker hidden"></div>
+
+        <!-- Góc trên phải: Mini-map + Nút Túi Đồ -->
+        <div class="hud-top-right-stack">
+          <div class="hud-panel hud-top-right">
+            <div id="minimap-title" class="minimap-title">Rừng Linh Thú</div>
+            <canvas id="minimap-canvas" width="210" height="58"></canvas>
+            <div id="minimap-legend" class="minimap-legend">
+              <span><i class="dot dot-self"></i>Bạn</span>
+              <span><i class="dot dot-ally"></i>Người chơi</span>
+              <span><i class="dot dot-mob"></i>Quái</span>
+            </div>
+          </div>
+          <div class="hud-quick-bar">
+            <button id="btn-open-bag" type="button" class="btn-quick-hud">🎒 Túi Đồ (B)</button>
+          </div>
+        </div>
+
+        <!-- Góc dưới trái: Chat Thế Giới -->
+        <div class="hud-panel hud-bottom-left">
+          <div id="chat-messages" class="chat-messages"></div>
+          <div class="chat-input-row">
+            <input id="chat-input" type="text" maxlength="140" placeholder="Nhấn Enter để chat Thế Giới..." />
+            <button id="btn-chat-send" class="btn-chat-send">Gửi</button>
+          </div>
+        </div>
+
+        <!-- Góc dưới giữa: 2 Ô Kỹ Năng J & K -->
+        <div class="hud-bottom-center">
+          <div class="skill-slot" id="skill-slot-punch" title="Nhấn J để Đấm">
+            <img id="skill-icon-punch" alt="Đấm" />
+            <span class="skill-key">J</span>
+            <div id="skill-cd-punch" class="skill-cd-overlay hidden"></div>
+            <div id="skill-name-punch" class="skill-label">Hỏa Quyền</div>
+          </div>
+          <div class="skill-slot" id="skill-slot-blast" title="Nhấn K để Chưởng">
+            <img id="skill-icon-blast" alt="Chưởng" />
+            <span class="skill-key">K</span>
+            <div id="skill-cd-blast" class="skill-cd-overlay hidden"></div>
+            <div id="skill-name-blast" class="skill-label">Hỏa Long Chưởng</div>
+          </div>
+        </div>
+
+        <!-- Góc dưới phải: EXP & Vàng -->
+        <div class="hud-panel hud-bottom-right">
+          <div class="exp-row">
+            <span id="hud-exp-text">EXP: 0%</span>
+            <div class="exp-bar-outer">
+              <div id="hud-exp-fill" class="exp-bar-fill"></div>
+            </div>
+          </div>
+          <div class="gold-row">
+            <span class="gold-coin">🪙</span>
+            <span id="hud-gold-text">0</span>
+            <span class="gold-label">Vàng</span>
+          </div>
+        </div>
+
+        <!-- Thông báo tử vong / hồi sinh -->
+        <div id="respawn-banner" class="respawn-banner hidden">
+          Bạn đã bị đánh gục! Đang hồi sinh tại cổng rừng sau 5 giây...
+        </div>
+      </div>
+
+      <!-- 1. Bảng Nâng Cấp Chỉ Số & Đột Phá Cấp Độ -->
+      <div id="upgrade-modal" class="overlay hidden">
+        <div class="upgrade-card">
+          <div class="upgrade-header">
+            <div class="upgrade-header-left">
+              <img id="upgrade-avatar" class="upgrade-avatar" alt="Avatar" />
+              <div>
+                <h2>Tu Luyện – Nâng Cấp Sức Mạnh</h2>
+                <div id="upgrade-subtitle" class="upgrade-subtitle">HỏaLinh • Hỏa Linh • Lv.1</div>
+              </div>
+            </div>
+            <button id="btn-close-upgrade" type="button" class="btn-icon-close" title="Đóng">✕</button>
+          </div>
+
+          <div class="upgrade-exp-banner">
+            <div class="exp-banner-row">
+              <div>
+                <span class="exp-banner-label">Kinh nghiệm tích lũy:</span>
+                <strong id="upgrade-available-exp" class="exp-banner-value">0 EXP</strong>
+              </div>
+              <button id="btn-breakthrough-level" type="button" class="btn-breakthrough">
+                ⚡ Đột Phá Lên Cấp (70 EXP)
+              </button>
+            </div>
+            <div id="upgrade-current-summary" class="upgrade-summary-pills"></div>
+          </div>
+
+          <div id="upgrade-list" class="upgrade-list"></div>
+          <div id="upgrade-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 2. Bảng Nhiệm Vụ (Trưởng Làng) -->
+      <div id="quest-modal" class="overlay hidden">
+        <div class="upgrade-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>📜 Nhiệm Vụ Trưởng Làng</h2>
+              <div class="upgrade-subtitle">Hoàn thành nhiệm vụ săn quái tại Rừng Linh Thú để nhận Vàng & EXP!</div>
+            </div>
+            <button id="btn-close-quest" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div id="quest-list" class="modal-vertical-list"></div>
+          <div id="quest-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 3. Cửa Hàng Thợ Rèn & Túi Đồ Trang Bị -->
+      <div id="shop-modal" class="overlay hidden">
+        <div class="upgrade-card shop-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>⚒ Thợ Rèn & Túi Đồ Trang Bị</h2>
+              <div id="shop-gold-subtitle" class="upgrade-subtitle">Vàng hiện có: 0 🪙 • Mặc Kiếm & Áo sẽ đổi ngoại hình nhân vật!</div>
+            </div>
+            <button id="btn-close-shop" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div class="modal-tabs">
+            <button id="tab-shop" type="button" class="modal-tab active">Cửa Hàng Thợ Rèn</button>
+            <button id="tab-bag" type="button" class="modal-tab">Túi Đồ & Trang Bị</button>
+          </div>
+          <div id="shop-content" class="upgrade-list"></div>
+          <div id="bag-content" class="bag-panel hidden"></div>
+          <div id="shop-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 4. Rương Chứa Đồ -->
+      <div id="chest-modal" class="overlay hidden">
+        <div class="upgrade-card chest-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>📦 Rương Chứa Đồ Làng Linh Thú</h2>
+              <div class="upgrade-subtitle">Bấm vào vật phẩm để chuyển giữa Túi Đồ và Rương (tự động lưu trạng thái)</div>
+            </div>
+            <button id="btn-close-chest" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div class="chest-columns">
+            <div class="chest-col">
+              <h3>🎒 Túi Đồ (Bấm để Cất)</h3>
+              <div id="chest-bag-grid" class="item-grid"></div>
+            </div>
+            <div class="chest-col">
+              <h3>📦 Rương Đồ 16 ô (Bấm để Lấy)</h3>
+              <div id="chest-storage-grid" class="item-grid"></div>
+            </div>
+          </div>
+          <div id="chest-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- Menu ESC -->
+      <div id="esc-menu" class="overlay hidden">
+        <div class="menu-card">
+          <h2>Menu Võ Hiệp</h2>
+          <div class="menu-section">
+            <h3>Đổi Trường Phái</h3>
+            <div class="menu-class-buttons">
+              <button class="btn-class-switch" data-class="thiet_quyen">Thiết Quyền</button>
+              <button class="btn-class-switch" data-class="phong_anh">Phong Ảnh</button>
+              <button class="btn-class-switch" data-class="hoa_linh">Hỏa Linh</button>
+            </div>
+          </div>
+          <div class="menu-section">
+            <h3>Phím Tắt</h3>
+            <p class="menu-keys">
+              <kbd>A</kbd>/<kbd>D</kbd> Di chuyển • <kbd>Space</kbd> Nhảy • <kbd>J</kbd> Đấm • <kbd>K</kbd> Chưởng • <kbd>E</kbd> Tương tác NPC • <kbd>B</kbd> Túi đồ • <kbd>Enter</kbd> Chat
+            </p>
+          </div>
+          <div class="menu-actions">
+            <button id="btn-toggle-sound" class="btn-secondary">Âm thanh: BẬT</button>
+            <button id="btn-resume-game" class="btn-primary">Tiếp Tục Chơi</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
