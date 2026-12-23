@@ -200,6 +200,14 @@ const ICON_MAP: Record<string, string> = {
   ),
 };
 
+// Icons for the 3 sets are cropped 1:1 from the user's own design sheet (public/assets/icons/*.png)
+const SET_ICON_IDS = new Set([
+  'armor_tien_phong', 'pants_tien_phong', 'head_tien_phong',
+  'armor_hoa_ma', 'pants_hoa_ma', 'head_hoa_ma',
+  'armor_than_long', 'pants_than_long', 'head_than_long',
+]);
+
 export function getEquipmentIconUrl(itemId: string): string {
+  if (SET_ICON_IDS.has(itemId)) return `/assets/icons/${itemId}.png`;
   return ICON_MAP[itemId] || ICON_MAP.sword_thanh_phong;
 }

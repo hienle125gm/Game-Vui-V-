@@ -10,7 +10,7 @@ export type MapId = 'lang_linh_thu' | 'rung_linh_thu';
 
 export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
 
-export type GearSetId = 'thanh_phong' | 'hoa_ma' | 'than_long';
+export type GearSetId = 'tien_phong' | 'hoa_ma' | 'than_long';
 
 export interface EquipmentItem {
   id: string;
@@ -87,27 +87,27 @@ export const VILLAGE_NPCS = {
 } as const;
 
 export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
-  // === BỘ 1: BỘ THANH PHONG (Tân thủ – Xanh lá & Trắng) ===
-  armor_thanh_phong: {
-    id: 'armor_thanh_phong',
-    name: 'Áo Thanh Phong',
+  // === BỘ 1: BỘ TIÊN PHONG (Tân thủ – Xanh lá & Trắng) ===
+  armor_tien_phong: {
+    id: 'armor_tien_phong',
+    name: 'Áo Tiên Phong',
     slot: 'armor',
     tier: 'basic',
-    setId: 'thanh_phong',
+    setId: 'tien_phong',
     price: 30,
     bonusAtk: 2,
     bonusHp: 45,
     bonusDef: 4,
     color: '#2ecc71',
     tintHex: 0xa8f5d2,
-    description: 'Võ phục Thanh Phong xanh trắng nhẹ nhàng: +45 HP, +4 Giáp, +2 Công.',
+    description: 'Võ phục Tiên Phong xanh trắng nhẹ nhàng: +45 HP, +4 Giáp, +2 Công.',
   },
-  pants_thanh_phong: {
-    id: 'pants_thanh_phong',
-    name: 'Quần Thanh Phong',
+  pants_tien_phong: {
+    id: 'pants_tien_phong',
+    name: 'Quần Tiên Phong',
     slot: 'pants',
     tier: 'basic',
-    setId: 'thanh_phong',
+    setId: 'tien_phong',
     price: 25,
     bonusAtk: 0,
     bonusHp: 30,
@@ -115,14 +115,14 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     bonusSpeed: 10,
     color: '#2ecc71',
     tintHex: 0xa8f5d2,
-    description: 'Quần võ Thanh Phong gọn gàng: +30 HP, +3 Giáp, +10 Tốc độ.',
+    description: 'Quần võ Tiên Phong gọn gàng: +30 HP, +3 Giáp, +10 Tốc độ.',
   },
-  head_thanh_phong: {
-    id: 'head_thanh_phong',
-    name: 'Khăn Thanh Phong',
+  head_tien_phong: {
+    id: 'head_tien_phong',
+    name: 'Khăn Tiên Phong',
     slot: 'head',
     tier: 'basic',
-    setId: 'thanh_phong',
+    setId: 'tien_phong',
     price: 20,
     bonusAtk: 5,
     bonusHp: 15,
@@ -130,7 +130,7 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     bonusSpeed: 8,
     color: '#63e6be',
     tintHex: 0xc3fae8,
-    description: 'Khăn buộc đầu Thanh Phong kèm dải lụa: +5 Công, +15 HP, +8 Tốc độ.',
+    description: 'Khăn buộc đầu Tiên Phong kèm dải lụa: +5 Công, +15 HP, +8 Tốc độ.',
   },
 
   // === BỘ 2: BỘ HỎA MA (Siêu cấp – Đen & Đỏ rực) ===
