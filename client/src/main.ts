@@ -957,6 +957,12 @@ const hudBridge: HudBridge = {
     btnOpenAdmin.classList.toggle('hidden', !player.isAdmin);
     if (player.isAdmin) {
       btnAdminGodMode.textContent = `🛡️ Bất Tử (God Mode): ${player.godMode ? 'BẬT' : 'TẮT'}`;
+      document.querySelectorAll('.btn-admin-class').forEach((el) => {
+        const btn = el as HTMLElement;
+        const isCurrent = btn.dataset.class === player.classId;
+        btn.style.borderColor = isCurrent ? '#ffd43b' : '';
+        btn.style.boxShadow = isCurrent ? '0 0 12px rgba(255,212,59,0.55)' : '';
+      });
     }
 
     const lvCost = getLevelBreakthroughCost(player.level);

@@ -828,7 +828,7 @@ export class GameWorld {
       player.mp = player.maxMp;
     } else if (action === 'toggle_godmode') {
       player.godMode = !player.godMode;
-      this.pushSystemMessage(`[ADMIN] ${player.name} đã ${player.godMode ? 'BẬT' : 'TẮT'} chế độ Bất Tử (God Mode).`);
+      this.pushSystemMessage(`${player.name} đã ${player.godMode ? 'BẬT' : 'TẮT'} chế độ Bất Tử (God Mode).`);
     } else if (action === 'add_resources') {
       player.gold += 100000;
       player.gems += 10000;
@@ -875,6 +875,23 @@ export class GameWorld {
       this.changeMap(socketId, 'lang_linh_thu');
     } else if (action === 'teleport_forest') {
       this.changeMap(socketId, 'rung_linh_thu');
+    } else if (
+      action === 'switch_class_thiet_quyen' ||
+      action === 'switch_class_phong_anh' ||
+      action === 'switch_class_hoa_linh'
+    ) {
+      const targetClass: MartialClassId =
+        action === 'switch_class_phong_anh'
+          ? 'phong_anh'
+          : action === 'switch_class_hoa_linh'
+            ? 'hoa_linh'
+            : 'thiet_quyen';
+      player.classId = targetClass;
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = player.maxHp;
+      player.maxMp = this.computeMaxMp(player);
+      player.mp = player.maxMp;
+      this.pushSystemMessage(`${player.name} đã đổi sang trường phái [${CLASS_DEFINITIONS[targetClass].name}]!`);
     }
 
     this.persistPlayer(player);

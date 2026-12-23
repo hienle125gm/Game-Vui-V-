@@ -109,7 +109,10 @@ export type AdminActionType =
   | 'max_all'
   | 'respawn_monsters'
   | 'teleport_village'
-  | 'teleport_forest';
+  | 'teleport_forest'
+  | 'switch_class_thiet_quyen'
+  | 'switch_class_phong_anh'
+  | 'switch_class_hoa_linh';
 
 export interface EquipmentItem {
   id: string;
