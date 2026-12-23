@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import {
+  AdminActionType,
   AttackBroadcast,
   AttackPayload,
   ChatMessage,
@@ -105,6 +106,18 @@ export class GameSocket {
 
   public moveChestItem(direction: 'to_chest' | 'to_inventory', index: number): void {
     this.socket?.emit('chest:move', { direction, index });
+  }
+
+  public buyCostume(costumeId: string): void {
+    this.socket?.emit('costume:buy', { costumeId });
+  }
+
+  public equipCostume(costumeId: string | null): void {
+    this.socket?.emit('costume:equip', { costumeId });
+  }
+
+  public sendAdminAction(action: AdminActionType): void {
+    this.socket?.emit('admin:action', { action });
   }
 
   public sendChat(text: string): void {

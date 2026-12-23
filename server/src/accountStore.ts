@@ -1,7 +1,20 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { MartialClassId, PlayerQuestProgress, PlayerSkillLevels, PlayerUpgrades, QUEST_DEFINITIONS } from '../../shared/types';
+import {
+  COSTUME_DEFINITIONS,
+  EQUIPMENT_DEFINITIONS,
+  MartialClassId,
+  PlayerQuestProgress,
+  PlayerSkillLevels,
+  PlayerUpgrades,
+  QUEST_DEFINITIONS,
+  SKILL_MAX_LEVEL,
+} from '../../shared/types';
+
+export const ENABLE_ADMIN_TEST =
+  process.env.ENABLE_ADMIN_TEST === 'true' ||
+  (process.env.NODE_ENV !== 'production' && process.env.ENABLE_ADMIN_TEST !== 'false');
 
 export interface SavedCharacterData {
   name: string;
@@ -10,12 +23,15 @@ export interface SavedCharacterData {
   exp: number;
   availableExp: number;
   gold: number;
+  gems: number;
   upgrades: PlayerUpgrades;
   skillLevels: PlayerSkillLevels;
   equippedWeapon: string | null;
   equippedArmor: string | null;
   equippedPants: string | null;
   equippedHead: string | null;
+  equippedCostume: string | null;
+  unlockedCostumes: string[];
   inventory: string[];
   chest: string[];
   quests: Record<string, PlayerQuestProgress>;
@@ -25,6 +41,7 @@ interface AccountRecord {
   username: string;
   passwordSalt: string;
   passwordHash: string;
+  isAdmin?: boolean;
   createdAt: number;
   updatedAt: number;
   character: SavedCharacterData;
@@ -39,6 +56,62 @@ export class AccountStore {
 
   constructor() {
     this.loadFromDisk();
+    if (ENABLE_ADMIN_TEST) {
+      this.ensureAdminTestAccount();
+    }
+  }
+
+  private ensureAdminTestAccount(): void {
+    const adminUser = 'admintest';
+    const allEquipment = Object.keys(EQUIPMENT_DEFINITIONS);
+    const allCostumes = Object.keys(COSTUME_DEFINITIONS);
+    const existing = this.accounts.get(adminUser);
+
+    if (existing) {
+      existing.isAdmin = true;
+      existing.character.unlockedCostumes = allCostumes;
+      return;
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = this.hashPassword('admin123', salt);
+    const initialQuests: Record<string, PlayerQuestProgress> = {};
+    for (const q of QUEST_DEFINITIONS) {
+      initialQuests[q.id] = { questId: q.id, status: 'available', progress: 0 };
+    }
+
+    this.accounts.set(adminUser, {
+      username: adminUser,
+      passwordSalt: salt,
+      passwordHash,
+      isAdmin: true,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      character: {
+        name: '[ADMIN] Võ Thánh',
+        classId: 'thiet_quyen',
+        level: 99,
+        exp: 999999,
+        availableExp: 999999,
+        gold: 999999999,
+        gems: 999999,
+        upgrades: { hp: 20, punch: 20, blast: 20, speed: 10 },
+        skillLevels: { punch: SKILL_MAX_LEVEL, blast: SKILL_MAX_LEVEL },
+        equippedWeapon: 'sword_than_long',
+        equippedArmor: 'armor_than_long',
+        equippedPants: 'pants_than_long',
+        equippedHead: 'head_than_long',
+        equippedCostume: null,
+        unlockedCostumes: allCostumes,
+        inventory: allEquipment.filter(
+          (id) => !['sword_than_long', 'armor_than_long', 'pants_than_long', 'head_than_long'].includes(id)
+        ),
+        chest: [],
+        quests: initialQuests,
+      },
+    });
+    this.flushNow();
+    console.log('[AccountStore] Seeded ADMIN TEST account (admintest / admin123) for test environment.');
   }
 
   private loadFromDisk(): void {
@@ -125,12 +198,15 @@ export class AccountStore {
       exp: 0,
       availableExp: 0,
       gold: 0,
+      gems: 0,
       upgrades: { hp: 0, punch: 0, blast: 0, speed: 0 },
       skillLevels: { punch: 1, blast: 1 },
       equippedWeapon: null,
       equippedArmor: null,
       equippedPants: null,
       equippedHead: null,
+      equippedCostume: null,
+      unlockedCostumes: [],
       inventory: [],
       chest: [],
       quests: initialQuests,
@@ -151,18 +227,27 @@ export class AccountStore {
   public login(
     rawUsername: string,
     rawPassword: string
-  ): { ok: boolean; error?: string; username?: string; character?: SavedCharacterData } {
+  ): { ok: boolean; error?: string; username?: string; isAdmin?: boolean; character?: SavedCharacterData } {
     const username = String(rawUsername || '').trim().toLowerCase();
     const password = String(rawPassword || '');
     const record = this.accounts.get(username);
     if (!record) {
       return { ok: false, error: 'Tài khoản không tồn tại!' };
     }
+    if (record.isAdmin && !ENABLE_ADMIN_TEST) {
+      return { ok: false, error: 'Tài khoản Admin Test bị khóa trong môi trường Production!' };
+    }
     const candidateHash = this.hashPassword(password, record.passwordSalt);
     if (candidateHash !== record.passwordHash) {
       return { ok: false, error: 'Mật khẩu không chính xác!' };
     }
-    return { ok: true, username, character: record.character };
+    return { ok: true, username, isAdmin: Boolean(record.isAdmin && ENABLE_ADMIN_TEST), character: record.character };
+  }
+
+  public isAdminAccount(username?: string): boolean {
+    if (!username || !ENABLE_ADMIN_TEST) return false;
+    const rec = this.accounts.get(username.toLowerCase());
+    return Boolean(rec?.isAdmin);
   }
 
   public getCharacter(username: string): SavedCharacterData | null {

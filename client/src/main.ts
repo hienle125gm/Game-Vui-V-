@@ -1,8 +1,10 @@
 import './style.css';
 import Phaser from 'phaser';
 import {
+  AdminActionType,
   ChatMessage,
   CLASS_DEFINITIONS,
+  COSTUME_DEFINITIONS,
   EQUIPMENT_DEFINITIONS,
   getLevelBreakthroughCost,
   getUpgradeCost,
@@ -21,6 +23,7 @@ import {
 } from '@shared/types';
 import { getPortraitDataUrl, getSkillIconDataUrl } from './graphics/PixelArtGenerator';
 import { getEquipmentIconUrl } from './graphics/EquipmentIcons';
+import { CostumePose, getCostumePreviewDataUrl } from './graphics/CostumePixelArt';
 import { gameSocket } from './network/socket';
 import { GameScene, HudBridge, VillageInteractTarget } from './scenes/GameScene';
 import { soundFX } from './audio/SoundFX';
@@ -35,6 +38,11 @@ let isQuestOpen = false;
 let isShopOpen = false;
 let isChestOpen = false;
 let isMasterOpen = false;
+let isCostumeOpen = false;
+let isAdminOpen = false;
+let selectedCostumeId = 'ct_ngo_khong';
+let previewPoseMode: 'idle' | 'run' | 'punch' | 'blast' | 'fly' = 'idle';
+let previewAnimTimer: number | null = null;
 let shopActiveTab: 'shop' | 'bag' = 'shop';
 let isChatFocused = false;
 
@@ -45,6 +53,7 @@ let lastQuestRenderKey = '';
 let lastShopRenderKey = '';
 let lastChestRenderKey = '';
 let lastMasterRenderKey = '';
+let lastCostumeRenderKey = '';
 
 // DOM references
 const lobbyOverlay = document.getElementById('lobby-overlay')!;
@@ -77,9 +86,12 @@ const hudClassBadge = document.getElementById('hud-class-badge')!;
 const hudExpText = document.getElementById('hud-exp-text')!;
 const hudExpFill = document.getElementById('hud-exp-fill')!;
 const hudGoldText = document.getElementById('hud-gold-text')!;
+const hudGemsText = document.getElementById('hud-gems-text')!;
 const respawnBanner = document.getElementById('respawn-banner')!;
 const questTracker = document.getElementById('quest-tracker')!;
 const btnOpenBag = document.getElementById('btn-open-bag')!;
+const btnOpenCostume = document.getElementById('btn-open-costume')!;
+const btnOpenAdmin = document.getElementById('btn-open-admin')!;
 const btnQuickMute = document.getElementById('btn-quick-mute')!;
 
 const bossHpPanel = document.getElementById('boss-hp-panel')!;
@@ -149,6 +161,22 @@ const masterBookList = document.getElementById('master-book-list')!;
 const masterFeedback = document.getElementById('master-feedback')!;
 const btnCloseMaster = document.getElementById('btn-close-master')!;
 
+const costumeModal = document.getElementById('costume-modal')!;
+const costumeListEl = document.getElementById('costume-list')!;
+const costumePreviewRarity = document.getElementById('costume-preview-rarity')!;
+const costumePreviewImg = document.getElementById('costume-preview-img') as HTMLImageElement;
+const costumePreviewName = document.getElementById('costume-preview-name')!;
+const costumePreviewStats = document.getElementById('costume-preview-stats')!;
+const costumePreviewDesc = document.getElementById('costume-preview-desc')!;
+const costumePreviewActions = document.getElementById('costume-preview-actions')!;
+const costumeFeedback = document.getElementById('costume-feedback')!;
+const btnCloseCostume = document.getElementById('btn-close-costume')!;
+
+const adminModal = document.getElementById('admin-modal')!;
+const btnAdminGodMode = document.getElementById('btn-admin-godmode')!;
+const adminFeedback = document.getElementById('admin-feedback')!;
+const btnCloseAdmin = document.getElementById('btn-close-admin')!;
+
 const escMenu = document.getElementById('esc-menu')!;
 const btnResume = document.getElementById('btn-resume-game')!;
 const btnToggleSound = document.getElementById('btn-toggle-sound')!;
@@ -165,6 +193,8 @@ function saveStorageState(p: PlayerState): void {
         armor: p.equippedArmor || null,
         pants: p.equippedPants || null,
         head: p.equippedHead || null,
+        costume: p.equippedCostume || null,
+        unlockedCostumes: p.unlockedCostumes || [],
         skillLevels: p.skillLevels || { punch: 1, blast: 1 },
       })
     );
@@ -180,6 +210,8 @@ function loadStorageState(name: string): {
   armor: string | null;
   pants: string | null;
   head: string | null;
+  costume: string | null;
+  unlockedCostumes: string[];
   skillLevels: { punch: number; blast: number };
 } {
   try {
@@ -193,13 +225,25 @@ function loadStorageState(name: string): {
         armor: parsed.armor || null,
         pants: parsed.pants || null,
         head: parsed.head || null,
+        costume: parsed.costume || null,
+        unlockedCostumes: parsed.unlockedCostumes || [],
         skillLevels: parsed.skillLevels || { punch: 1, blast: 1 },
       };
     }
   } catch {
     // ignore
   }
-  return { chest: [], inventory: [], weapon: null, armor: null, pants: null, head: null, skillLevels: { punch: 1, blast: 1 } };
+  return {
+    chest: [],
+    inventory: [],
+    weapon: null,
+    armor: null,
+    pants: null,
+    head: null,
+    costume: null,
+    unlockedCostumes: [],
+    skillLevels: { punch: 1, blast: 1 },
+  };
 }
 
 function closeAllModals(): void {
@@ -209,12 +253,20 @@ function closeAllModals(): void {
   isShopOpen = false;
   isChestOpen = false;
   isMasterOpen = false;
+  isCostumeOpen = false;
+  isAdminOpen = false;
+  if (previewAnimTimer !== null) {
+    clearInterval(previewAnimTimer);
+    previewAnimTimer = null;
+  }
   escMenu.classList.add('hidden');
   upgradeModal.classList.add('hidden');
   questModal.classList.add('hidden');
   shopModal.classList.add('hidden');
   chestModal.classList.add('hidden');
   masterModal.classList.add('hidden');
+  costumeModal.classList.add('hidden');
+  adminModal.classList.add('hidden');
 }
 
 function renderClassSelection(): void {
@@ -770,6 +822,115 @@ function openMasterModal(): void {
   masterModal.classList.remove('hidden');
 }
 
+// --- 6. Hệ Thống Cải Trang (Costume List + Live Animated Preview) ---
+let previewRunFlip = false;
+function updateCostumePreviewImage(): void {
+  let pose: CostumePose = 'idle';
+  if (previewPoseMode === 'run') pose = previewRunFlip ? 'run1' : 'run2';
+  else pose = previewPoseMode;
+  costumePreviewImg.src = getCostumePreviewDataUrl(selectedCostumeId, pose);
+}
+
+function renderCostumeModal(force = false): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const key = `${selectedCostumeId}|${p.gold}|${p.gems}|${p.equippedCostume}|${(p.unlockedCostumes || []).join(',')}`;
+  if (!force && key === lastCostumeRenderKey) return;
+  lastCostumeRenderKey = key;
+
+  costumeListEl.innerHTML = '';
+  for (const cDef of Object.values(COSTUME_DEFINITIONS)) {
+    const owned = (p.unlockedCostumes || []).includes(cDef.id);
+    const equipped = p.equippedCostume === cDef.id;
+    const row = document.createElement('div');
+    row.className = `costume-row ${cDef.id === selectedCostumeId ? 'selected' : ''}`;
+    const priceText = owned
+      ? equipped
+        ? '✅ Đang mặc'
+        : '✔ Đã sở hữu'
+      : `${cDef.priceGold.toLocaleString('vi-VN')} Vàng${cDef.priceGems ? ` + ${cDef.priceGems} 💎` : ''}`;
+
+    row.innerHTML = `
+      <img class="costume-row-thumb" src="${getCostumePreviewDataUrl(cDef.id, 'idle')}" alt="${cDef.name}" />
+      <div class="costume-row-info">
+        <div class="upgrade-item-top">
+          <span class="upgrade-item-name" style="color:${cDef.rarityColor}">${cDef.name}</span>
+          <span class="upgrade-item-lv" style="color:${cDef.rarityColor};border-color:${cDef.rarityColor}">${cDef.rarityLabel}</span>
+        </div>
+        <div class="upgrade-item-bonus">+${cDef.bonusHp} HP • +${cDef.bonusAtk} Công • +${cDef.bonusSpeed} Tốc</div>
+        <div class="upgrade-item-desc">${priceText}</div>
+      </div>
+    `;
+    row.addEventListener('click', () => {
+      selectedCostumeId = cDef.id;
+      renderCostumeModal(true);
+    });
+    costumeListEl.appendChild(row);
+  }
+
+  const sel = COSTUME_DEFINITIONS[selectedCostumeId] || Object.values(COSTUME_DEFINITIONS)[0];
+  const owned = (p.unlockedCostumes || []).includes(sel.id);
+  const equipped = p.equippedCostume === sel.id;
+
+  costumePreviewRarity.textContent = sel.rarityLabel;
+  costumePreviewRarity.style.color = sel.rarityColor;
+  costumePreviewName.textContent = sel.name;
+  costumePreviewName.style.color = sel.rarityColor;
+  costumePreviewStats.textContent = `+${sel.bonusHp} HP • +${sel.bonusAtk} Công • +${sel.bonusSpeed} Tốc độ`;
+  costumePreviewDesc.textContent = sel.description;
+  updateCostumePreviewImage();
+
+  costumePreviewActions.innerHTML = '';
+  if (!owned) {
+    const canBuy = p.gold >= sel.priceGold && (p.gems || 0) >= sel.priceGems;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-upgrade-stat';
+    btn.disabled = !canBuy;
+    btn.textContent = `Mua (${sel.priceGold.toLocaleString('vi-VN')} 🪙${sel.priceGems ? ` + ${sel.priceGems} 💎` : ''})`;
+    btn.addEventListener('click', () => gameSocket.buyCostume(sel.id));
+    costumePreviewActions.appendChild(btn);
+  } else if (equipped) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary';
+    btn.style.width = '100%';
+    btn.textContent = 'Tháo Cải Trang';
+    btn.addEventListener('click', () => gameSocket.equipCostume(null));
+    costumePreviewActions.appendChild(btn);
+  } else {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-upgrade-stat';
+    btn.textContent = '✨ Mặc Cải Trang';
+    btn.addEventListener('click', () => gameSocket.equipCostume(sel.id));
+    costumePreviewActions.appendChild(btn);
+  }
+}
+
+function openCostumeModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isCostumeOpen = true;
+  costumeFeedback.textContent = '';
+  renderCostumeModal(true);
+  costumeModal.classList.remove('hidden');
+  previewAnimTimer = window.setInterval(() => {
+    previewRunFlip = !previewRunFlip;
+    if (previewPoseMode === 'run') updateCostumePreviewImage();
+  }, 220);
+}
+
+// --- 7. Admin Control Panel ---
+function openAdminModal(): void {
+  if (!latestSelfPlayer?.isAdmin) return;
+  closeAllModals();
+  isAdminOpen = true;
+  adminFeedback.textContent = '';
+  btnAdminGodMode.textContent = `🛡️ Bất Tử (God Mode): ${latestSelfPlayer.godMode ? 'BẬT' : 'TẮT'}`;
+  adminModal.classList.remove('hidden');
+}
+
 const hudBridge: HudBridge = {
   onSelfStateUpdate: (player: PlayerState) => {
     latestSelfPlayer = player;
@@ -791,7 +952,12 @@ const hudBridge: HudBridge = {
     const expPct = Math.min(100, Math.floor((player.exp / Math.max(1, player.expToNext)) * 100));
     hudExpText.textContent = `EXP: ${expPct}% (${player.exp}/${player.expToNext})`;
     hudExpFill.style.width = `${expPct}%`;
-    hudGoldText.textContent = String(player.gold);
+    hudGoldText.textContent = player.gold.toLocaleString('vi-VN');
+    hudGemsText.textContent = (player.gems || 0).toLocaleString('vi-VN');
+    btnOpenAdmin.classList.toggle('hidden', !player.isAdmin);
+    if (player.isAdmin) {
+      btnAdminGodMode.textContent = `🛡️ Bất Tử (God Mode): ${player.godMode ? 'BẬT' : 'TẮT'}`;
+    }
 
     const lvCost = getLevelBreakthroughCost(player.level);
     const affordable = canAffordAnyUpgrade(player);
@@ -818,6 +984,7 @@ const hudBridge: HudBridge = {
     if (isShopOpen) renderShopModal();
     if (isChestOpen) renderChestModal();
     if (isMasterOpen) renderMasterModal();
+    if (isCostumeOpen) renderCostumeModal();
 
     respawnBanner.classList.toggle('hidden', player.alive);
   },
@@ -868,7 +1035,8 @@ const hudBridge: HudBridge = {
     else if (target === 'chest') openChestModal();
     else if (target === 'master') openMasterModal();
   },
-  isInputBlocked: () => isMenuOpen || isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isChatFocused,
+  isInputBlocked: () =>
+    isMenuOpen || isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isChatFocused,
 };
 
 function setAuthMode(mode: 'login' | 'register'): void {
@@ -991,6 +1159,16 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
     } else if (res.action === 'skill_upgrade') {
       masterFeedback.style.color = color;
       masterFeedback.textContent = res.ok ? 'Đột phá kỹ năng thành công! Ra Bãi Tập Bù Nhìn thử chiêu ngay!' : msg;
+    } else if (res.action === 'costume_buy' || res.action === 'costume_equip') {
+      costumeFeedback.style.color = color;
+      costumeFeedback.textContent = res.ok
+        ? res.action === 'costume_buy'
+          ? 'Đã mua & mặc cải trang thành công!'
+          : 'Đã cập nhật cải trang & đồng bộ Multiplayer!'
+        : msg;
+    } else if (res.action === 'admin_action') {
+      adminFeedback.style.color = color;
+      adminFeedback.textContent = res.ok ? 'Đã thực thi lệnh Admin thành công!' : msg;
     }
   });
 
@@ -1029,6 +1207,8 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
     savedArmor: saved.armor,
     savedPants: saved.pants,
     savedHead: saved.head,
+    savedCostume: saved.costume,
+    savedUnlockedCostumes: saved.unlockedCostumes,
     savedSkillLevels: saved.skillLevels,
   });
 }
@@ -1091,7 +1271,27 @@ btnCloseQuest.addEventListener('click', closeAllModals);
 btnCloseShop.addEventListener('click', closeAllModals);
 btnCloseChest.addEventListener('click', closeAllModals);
 btnCloseMaster.addEventListener('click', closeAllModals);
+btnCloseCostume.addEventListener('click', closeAllModals);
+btnCloseAdmin.addEventListener('click', closeAllModals);
 btnOpenBag.addEventListener('click', () => openShopModal('bag'));
+btnOpenCostume.addEventListener('click', () => openCostumeModal());
+btnOpenAdmin.addEventListener('click', () => openAdminModal());
+
+document.querySelectorAll('.btn-pose').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.btn-pose').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    previewPoseMode = ((btn as HTMLElement).dataset.pose || 'idle') as typeof previewPoseMode;
+    updateCostumePreviewImage();
+  });
+});
+
+document.querySelectorAll('.btn-admin-act').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const act = (btn as HTMLElement).dataset.admin as AdminActionType;
+    gameSocket.sendAdminAction(act);
+  });
+});
 
 tabShop.addEventListener('click', () => {
   shopActiveTab = 'shop';
@@ -1102,7 +1302,7 @@ tabBag.addEventListener('click', () => {
   renderShopModal(true);
 });
 
-[upgradeModal, questModal, shopModal, chestModal, masterModal].forEach((modal) => {
+[upgradeModal, questModal, shopModal, chestModal, masterModal, costumeModal, adminModal].forEach((modal) => {
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeAllModals();
   });
@@ -1120,7 +1320,7 @@ window.addEventListener('keydown', (e) => {
       chatInput.blur();
       return;
     }
-    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen) {
+    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen) {
       closeAllModals();
       return;
     }
@@ -1136,7 +1336,31 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (e.key === 'Enter' && !isMenuOpen && !isUpgradeOpen && !isQuestOpen && !isShopOpen && !isChestOpen && !isMasterOpen) {
+  if (!isChatFocused && (e.key === 'g' || e.key === 'G')) {
+    e.preventDefault();
+    if (isCostumeOpen) closeAllModals();
+    else openCostumeModal();
+    return;
+  }
+
+  if (!isChatFocused && e.key === 'F9' && latestSelfPlayer?.isAdmin) {
+    e.preventDefault();
+    if (isAdminOpen) closeAllModals();
+    else openAdminModal();
+    return;
+  }
+
+  if (
+    e.key === 'Enter' &&
+    !isMenuOpen &&
+    !isUpgradeOpen &&
+    !isQuestOpen &&
+    !isShopOpen &&
+    !isChestOpen &&
+    !isMasterOpen &&
+    !isCostumeOpen &&
+    !isAdminOpen
+  ) {
     e.preventDefault();
     if (isChatFocused) submitChat();
     else chatInput.focus();

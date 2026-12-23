@@ -20,6 +20,7 @@ import {
   WorldSnapshot,
 } from '@shared/types';
 import { generateAllGameTextures, preloadGameAssets } from '../graphics/PixelArtGenerator';
+import { generateAllCostumeTextures } from '../graphics/CostumePixelArt';
 import { CharacterRig } from '../graphics/CharacterRig';
 import { gameSocket, JoinedData } from '../network/socket';
 import { soundFX } from '../audio/SoundFX';
@@ -179,6 +180,7 @@ export class GameScene extends Phaser.Scene {
 
   public create(): void {
     generateAllGameTextures(this);
+    generateAllCostumeTextures(this);
     this.buildForestMap();
     this.buildVillageMap();
     this.buildAtmosphericDepth();
@@ -704,7 +706,14 @@ export class GameScene extends Phaser.Scene {
       vis.classId = p.classId;
       vis.equippedWeapon = p.equippedWeapon;
       vis.equippedArmor = p.equippedArmor;
-      vis.rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead);
+      vis.rig.setAppearance(
+        p.classId,
+        p.equippedWeapon,
+        p.equippedArmor,
+        p.equippedPants,
+        p.equippedHead,
+        p.equippedCostume
+      );
 
       vis.mapId = p.mapId;
       vis.alive = p.alive;
@@ -916,7 +925,7 @@ export class GameScene extends Phaser.Scene {
   private createPlayerVisual(p: PlayerState): PlayerVisual {
     const shadow = this.add.image(p.x, p.y - 2, 'shadow_ellipse').setScale(0.75).setDepth(7);
     const rig = new CharacterRig(this, p.x, p.y, p.classId);
-    rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead);
+    rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead, p.equippedCostume);
 
     const isSelf = p.id === this.selfId;
     const nameText = this.add

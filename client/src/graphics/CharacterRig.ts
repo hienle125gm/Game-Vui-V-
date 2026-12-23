@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { EQUIPMENT_DEFINITIONS, GearSetId, MartialClassId } from '@shared/types';
+import { COSTUME_DEFINITIONS, EQUIPMENT_DEFINITIONS, GearSetId, MartialClassId } from '@shared/types';
+import { CostumePose } from './CostumePixelArt';
 
 /**
  * Character renderer that uses the user's own painted artwork 1:1:
@@ -33,6 +34,7 @@ export class CharacterRig {
   private classId: MartialClassId;
   private outfitSet: GearSetId | null = null;
   private auraSet: GearSetId | null = null;
+  private costumeId: string | null = null;
   private weaponId: string | null = null;
   private baseScale = 0.45;
   private attackStartAt = 0;
@@ -90,23 +92,35 @@ export class CharacterRig {
     this.applyTexture();
   }
 
-  private applyTexture(): void {
+  private applyTexture(costumePose: CostumePose = 'idle'): void {
     let key = `char_${this.classId}`;
     let targetH = 100;
-    if (this.outfitSet && this.scene.textures.exists(OUTFIT_TEXTURE[this.outfitSet])) {
-      key = OUTFIT_TEXTURE[this.outfitSet];
-      targetH = 106;
+
+    if (this.costumeId && COSTUME_DEFINITIONS[this.costumeId]) {
+      const cKey = `${this.costumeId}_${costumePose}`;
+      if (this.scene.textures.exists(cKey)) {
+        key = cKey;
+        targetH = 102;
+      }
+      this.auraGlow.setTint(COSTUME_DEFINITIONS[this.costumeId].auraColor).setVisible(true);
+    } else {
+      if (this.outfitSet && this.scene.textures.exists(OUTFIT_TEXTURE[this.outfitSet])) {
+        key = OUTFIT_TEXTURE[this.outfitSet];
+        targetH = 106;
+      }
+      if (this.auraSet) {
+        this.auraGlow.setTint(SET_AURA[this.auraSet]).setVisible(true);
+      } else {
+        this.auraGlow.setVisible(false);
+      }
     }
-    if (this.charSprite.texture.key !== key) this.charSprite.setTexture(key);
+
+    if (this.charSprite.texture.key !== key && this.scene.textures.exists(key)) {
+      this.charSprite.setTexture(key);
+    }
     this.charSprite.clearTint();
     this.baseScale = targetH / Math.max(1, this.charSprite.height);
     this.charSprite.setScale(this.baseScale);
-
-    if (this.auraSet) {
-      this.auraGlow.setTint(SET_AURA[this.auraSet]).setVisible(true);
-    } else {
-      this.auraGlow.setVisible(false);
-    }
   }
 
   public setAppearance(
@@ -114,17 +128,24 @@ export class CharacterRig {
     equippedWeapon: string | null,
     equippedArmor: string | null,
     equippedPants: string | null = null,
-    equippedHead: string | null = null
+    equippedHead: string | null = null,
+    equippedCostume: string | null = null
   ): void {
     const setOf = (id: string | null) => (id ? EQUIPMENT_DEFINITIONS[id]?.setId || null : null);
     const nextOutfit = setOf(equippedArmor);
     const nextAura = nextOutfit || setOf(equippedHead) || setOf(equippedPants);
 
-    if (this.classId !== classId || this.outfitSet !== nextOutfit || this.auraSet !== nextAura) {
+    if (
+      this.classId !== classId ||
+      this.outfitSet !== nextOutfit ||
+      this.auraSet !== nextAura ||
+      this.costumeId !== equippedCostume
+    ) {
       this.classId = classId;
       this.outfitSet = nextOutfit;
       this.auraSet = nextAura;
-      this.applyTexture();
+      this.costumeId = equippedCostume;
+      this.applyTexture('idle');
     }
 
     if (this.weaponId !== equippedWeapon) {
@@ -189,6 +210,16 @@ export class CharacterRig {
 
     const inPunch = state === 'punch' || (this.attackKind === 'punch' && now - this.attackStartAt < 250);
     const inBlast = state === 'blast' || (this.attackKind === 'blast' && now - this.attackStartAt < 320);
+
+    // Switch real multi-frame Pixel Art sprite when wearing a Costume!
+    if (this.costumeId) {
+      let cPose: CostumePose = 'idle';
+      if (inPunch) cPose = 'punch';
+      else if (inBlast) cPose = 'blast';
+      else if (state === 'fly' || state === 'jump' || state === 'dash') cPose = 'fly';
+      else if (state === 'run') cPose = Math.floor(now / 140) % 2 === 0 ? 'run1' : 'run2';
+      this.applyTexture(cPose);
+    }
 
     if (state === 'dead') {
       tTilt = -88;

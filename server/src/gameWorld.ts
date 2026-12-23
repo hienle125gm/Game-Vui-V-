@@ -1,9 +1,11 @@
 import {
+  AdminActionType,
   AttackBroadcast,
   AttackPayload,
   ChatMessage,
   CLASS_DEFINITIONS,
   COMBAT_CONFIG,
+  COSTUME_DEFINITIONS,
   DamageEvent,
   DummyState,
   EQUIPMENT_DEFINITIONS,
@@ -33,7 +35,7 @@ import {
   WorldSnapshot,
 } from '../../shared/types';
 
-import { accountStore } from './accountStore';
+import { accountStore, ENABLE_ADMIN_TEST } from './accountStore';
 
 interface ServerPlayer extends PlayerState {
   accountUsername?: string;
@@ -202,10 +204,15 @@ export class GameWorld {
       upgrades: { ...p.upgrades },
       skillLevels: { ...p.skillLevels },
       gold: p.gold,
+      gems: p.gems,
+      isAdmin: p.isAdmin,
+      godMode: p.godMode,
       equippedWeapon: p.equippedWeapon,
       equippedArmor: p.equippedArmor,
       equippedPants: p.equippedPants,
       equippedHead: p.equippedHead,
+      equippedCostume: p.equippedCostume,
+      unlockedCostumes: [...p.unlockedCostumes],
       inventory: [...p.inventory],
       chest: [...p.chest],
       quests: JSON.parse(JSON.stringify(p.quests)),
@@ -267,14 +274,16 @@ export class GameWorld {
     const lvHp = (p.level - 1) * 25;
     const upgHp = p.upgrades.hp * STAT_UPGRADE_CONFIGS.hp.bonusPerLevel;
     const gearHp = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusHp || 0), 0);
-    return baseHp + lvHp + upgHp + gearHp;
+    const costumeHp = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusHp : 0;
+    return baseHp + lvHp + upgHp + gearHp + costumeHp;
   }
 
   private computeSpeed(p: ServerPlayer): number {
     const baseSpd = CLASS_DEFINITIONS[p.classId].speed;
     const upgSpd = p.upgrades.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
     const gearSpd = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusSpeed || 0), 0);
-    return baseSpd + upgSpd + gearSpd;
+    const costumeSpd = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusSpeed : 0;
+    return baseSpd + upgSpd + gearSpd + costumeSpd;
   }
 
   private computeDefense(p: ServerPlayer): number {
@@ -282,7 +291,9 @@ export class GameWorld {
   }
 
   private computeGearAtk(p: ServerPlayer): number {
-    return this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusAtk || 0), 0);
+    const gearAtk = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusAtk || 0), 0);
+    const costumeAtk = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusAtk : 0;
+    return gearAtk + costumeAtk;
   }
 
   private computeMaxMp(p: ServerPlayer): number {
@@ -298,12 +309,15 @@ export class GameWorld {
       exp: p.exp,
       availableExp: p.availableExp,
       gold: p.gold,
+      gems: p.gems,
       upgrades: { ...p.upgrades },
       skillLevels: { ...p.skillLevels },
       equippedWeapon: p.equippedWeapon,
       equippedArmor: p.equippedArmor,
       equippedPants: p.equippedPants,
       equippedHead: p.equippedHead,
+      equippedCostume: p.equippedCostume,
+      unlockedCostumes: [...p.unlockedCostumes],
       inventory: [...p.inventory],
       chest: [...p.chest],
       quests: JSON.parse(JSON.stringify(p.quests)),
@@ -383,6 +397,20 @@ export class GameWorld {
     }
 
     const startLv = accountData ? Math.max(1, accountData.level) : 1;
+    const isAdmin = accountStore.isAdminAccount(payload.accountUsername);
+    const validCostume = (id: unknown): id is string => typeof id === 'string' && Boolean(COSTUME_DEFINITIONS[id]);
+    const unlockedCostumes = accountData
+      ? (accountData.unlockedCostumes || []).filter(validCostume)
+      : Array.isArray(payload.savedUnlockedCostumes)
+        ? payload.savedUnlockedCostumes.filter(validCostume)
+        : [];
+    const equippedCostume = accountData
+      ? validCostume(accountData.equippedCostume)
+        ? accountData.equippedCostume
+        : null
+      : validCostume(payload.savedCostume) && unlockedCostumes.includes(payload.savedCostume)
+        ? payload.savedCostume
+        : null;
 
     const player: ServerPlayer = {
       id: socketId,
@@ -409,10 +437,15 @@ export class GameWorld {
         : { hp: 0, punch: 0, blast: 0, speed: 0 },
       skillLevels: savedSkills,
       gold: accountData ? accountData.gold : 0,
+      gems: accountData ? accountData.gems || 0 : 0,
+      isAdmin,
+      godMode: isAdmin,
       equippedWeapon: savedWeapon,
       equippedArmor: savedArmor,
       equippedPants: savedPants,
       equippedHead: savedHead,
+      equippedCostume,
+      unlockedCostumes,
       inventory: savedInventory,
       chest: savedChest,
       quests: initialQuests,
@@ -723,6 +756,127 @@ export class GameWorld {
       const [itemId] = player.chest.splice(index, 1);
       player.inventory.push(itemId);
     }
+    this.persistPlayer(player);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  // === COSTUME / CẢI TRANG SYSTEM ===
+  public buyCostume(socketId: string, costumeId: string): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const def = COSTUME_DEFINITIONS[costumeId];
+    if (!def) return { ok: false, reason: 'Cải trang không tồn tại.' };
+    if (player.unlockedCostumes.includes(costumeId)) {
+      return { ok: false, reason: 'Bạn đã sở hữu cải trang này rồi!' };
+    }
+    if (player.gold < def.priceGold) {
+      return { ok: false, reason: `Không đủ Vàng (cần ${def.priceGold.toLocaleString('vi-VN')} Vàng)!` };
+    }
+    if (player.gems < def.priceGems) {
+      return { ok: false, reason: `Không đủ Ngọc (cần ${def.priceGems} Ngọc)!` };
+    }
+
+    player.gold -= def.priceGold;
+    player.gems -= def.priceGems;
+    player.unlockedCostumes.push(costumeId);
+    player.equippedCostume = costumeId;
+    const prevMax = player.maxHp;
+    player.maxHp = this.computeMaxHp(player);
+    player.hp = Math.min(player.maxHp, player.hp + Math.max(0, player.maxHp - prevMax));
+    this.persistPlayer(player);
+    this.pushSystemMessage(`${player.name} đã sở hữu và khoác lên cải trang [${def.name}]!`);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public equipCostume(socketId: string, costumeId: string | null): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    if (costumeId !== null) {
+      if (!COSTUME_DEFINITIONS[costumeId]) return { ok: false, reason: 'Cải trang không hợp lệ.' };
+      if (!player.unlockedCostumes.includes(costumeId)) {
+        return { ok: false, reason: 'Bạn chưa sở hữu cải trang này!' };
+      }
+    }
+    const prevMax = player.maxHp;
+    player.equippedCostume = costumeId;
+    player.maxHp = this.computeMaxHp(player);
+    if (player.maxHp > prevMax) {
+      player.hp = Math.min(player.maxHp, player.hp + (player.maxHp - prevMax));
+    } else {
+      player.hp = Math.min(player.maxHp, player.hp);
+    }
+    this.persistPlayer(player);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  // === SERVER-AUTHORITATIVE ADMIN TEST PANEL ===
+  public handleAdminAction(
+    socketId: string,
+    action: AdminActionType
+  ): { ok: boolean; player?: PlayerState; reason?: string } {
+    if (!ENABLE_ADMIN_TEST) {
+      return { ok: false, reason: 'Admin Test bị vô hiệu hóa trong môi trường Production.' };
+    }
+    const player = this.players.get(socketId);
+    if (!player || !player.isAdmin) {
+      return { ok: false, reason: 'Không có quyền Admin!' };
+    }
+
+    if (action === 'refill_vitals') {
+      player.alive = true;
+      player.hp = player.maxHp;
+      player.mp = player.maxMp;
+    } else if (action === 'toggle_godmode') {
+      player.godMode = !player.godMode;
+      this.pushSystemMessage(`[ADMIN] ${player.name} đã ${player.godMode ? 'BẬT' : 'TẮT'} chế độ Bất Tử (God Mode).`);
+    } else if (action === 'add_resources') {
+      player.gold += 100000;
+      player.gems += 10000;
+      player.availableExp += 50000;
+      player.exp += 50000;
+    } else if (action === 'max_all') {
+      player.level = 99;
+      player.exp = 999999;
+      player.availableExp = 999999;
+      player.gold = Math.max(player.gold, 999999999);
+      player.gems = Math.max(player.gems, 999999);
+      player.upgrades = { hp: 20, punch: 20, blast: 20, speed: 10 };
+      player.skillLevels = { punch: SKILL_MAX_LEVEL, blast: SKILL_MAX_LEVEL };
+      player.unlockedCostumes = Object.keys(COSTUME_DEFINITIONS);
+      const allEq = Object.keys(EQUIPMENT_DEFINITIONS);
+      for (const id of allEq) {
+        if (
+          !player.inventory.includes(id) &&
+          player.equippedWeapon !== id &&
+          player.equippedArmor !== id &&
+          player.equippedPants !== id &&
+          player.equippedHead !== id &&
+          player.inventory.length < 20
+        ) {
+          player.inventory.push(id);
+        }
+      }
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = player.maxHp;
+      player.maxMp = this.computeMaxMp(player);
+      player.mp = player.maxMp;
+    } else if (action === 'respawn_monsters') {
+      for (const m of this.monsters.values()) {
+        const def = MONSTER_DEFINITIONS[m.type];
+        m.alive = true;
+        m.hp = def.maxHp;
+        m.x = m.spawnX;
+        m.y = WORLD_CONFIG.GROUND_Y;
+        m.state = 'idle';
+        m.respawnAt = undefined;
+      }
+      this.pushSystemMessage(`[ADMIN] Đã hồi sinh toàn bộ 15 quái vật tại Rừng Linh Thú!`);
+    } else if (action === 'teleport_village') {
+      this.changeMap(socketId, 'lang_linh_thu');
+    } else if (action === 'teleport_forest') {
+      this.changeMap(socketId, 'rung_linh_thu');
+    }
+
     this.persistPlayer(player);
     return { ok: true, player: this.serializePlayer(player) };
   }
@@ -1339,7 +1493,7 @@ export class GameWorld {
   }
 
   private damagePlayer(player: ServerPlayer, monster: ServerMonster, damage: number): void {
-    if (!player.alive) return;
+    if (!player.alive || player.godMode) return;
     const now = Date.now();
     if (now < player.invulnUntil) return; // Dash i-frames!
     const def = this.computeDefense(player);

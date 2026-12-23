@@ -113,8 +113,10 @@
             </div>
           </div>
           <div class="hud-quick-bar">
-            <button id="btn-quick-mute" type="button" class="btn-quick-hud">🔊 Nhạc</button>
+            <button id="btn-open-admin" type="button" class="btn-quick-hud btn-admin-hud hidden">🛡️ Admin</button>
+            <button id="btn-open-costume" type="button" class="btn-quick-hud">🎭 Cải Trang (G)</button>
             <button id="btn-open-bag" type="button" class="btn-quick-hud">🎒 Túi Đồ (B)</button>
+            <button id="btn-quick-mute" type="button" class="btn-quick-hud">🔊 Nhạc</button>
           </div>
         </div>
 
@@ -168,6 +170,9 @@
             <span class="gold-coin">🪙</span>
             <span id="hud-gold-text">0</span>
             <span class="gold-label">Vàng</span>
+            <span class="gem-sep">•</span>
+            <span class="gem-coin">💎</span>
+            <span id="hud-gems-text">0</span>
           </div>
         </div>
 
@@ -280,6 +285,61 @@
           </div>
           <div id="master-book-list" class="upgrade-list"></div>
           <div id="master-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 6. Hệ Thống Cải Trang (Costume + Live Preview) -->
+      <div id="costume-modal" class="overlay hidden">
+        <div class="upgrade-card costume-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>🎭 Tủ Cải Trang – Biến Hình Võ Hiệp</h2>
+              <div id="costume-subtitle" class="upgrade-subtitle">Chọn cải trang để xem trước animation & mặc đồng bộ Multiplayer!</div>
+            </div>
+            <button id="btn-close-costume" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div class="costume-layout">
+            <div id="costume-list" class="costume-list"></div>
+            <div class="costume-preview-box">
+              <div id="costume-preview-rarity" class="costume-rarity-tag">Thần Thoại</div>
+              <img id="costume-preview-img" class="costume-preview-img" alt="Preview" />
+              <div class="preview-pose-btns">
+                <button type="button" class="btn-pose active" data-pose="idle">Đứng</button>
+                <button type="button" class="btn-pose" data-pose="run">Chạy</button>
+                <button type="button" class="btn-pose" data-pose="punch">Đấm</button>
+                <button type="button" class="btn-pose" data-pose="blast">Chưởng</button>
+                <button type="button" class="btn-pose" data-pose="fly">Bay</button>
+              </div>
+              <h3 id="costume-preview-name">Võ Đạo Ngộ Không</h3>
+              <div id="costume-preview-stats" class="upgrade-item-bonus"></div>
+              <p id="costume-preview-desc" class="upgrade-item-desc"></p>
+              <div id="costume-preview-actions" class="costume-actions"></div>
+            </div>
+          </div>
+          <div id="costume-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 7. Bảng Điều Khiển Admin Test (Chỉ hiện khi tài khoản có quyền isAdmin) -->
+      <div id="admin-modal" class="overlay hidden">
+        <div class="upgrade-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>🛡️ Bảng Điều Khiển ADMIN TEST</h2>
+              <div class="upgrade-subtitle">Phân quyền phía Server • Chỉ kích hoạt trong môi trường Test</div>
+            </div>
+            <button id="btn-close-admin" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div class="admin-grid">
+            <button type="button" class="btn-admin-act" data-admin="refill_vitals">💖 Hồi Đầy 100% HP & KI</button>
+            <button type="button" class="btn-admin-act" id="btn-admin-godmode" data-admin="toggle_godmode">🛡️ Bất Tử (God Mode): BẬT</button>
+            <button type="button" class="btn-admin-act" data-admin="add_resources">💰 +100k Vàng / +10k Ngọc / +50k EXP</button>
+            <button type="button" class="btn-admin-act" data-admin="max_all">⚡ MAX Lv.99 + Skill Lv.5 + Full Đồ & Cải Trang</button>
+            <button type="button" class="btn-admin-act" data-admin="respawn_monsters">👹 Hồi Sinh Toàn Bộ Quái</button>
+            <button type="button" class="btn-admin-act" data-admin="teleport_village">🏮 Dịch Chuyển → Làng Linh Thú</button>
+            <button type="button" class="btn-admin-act" data-admin="teleport_forest">🌲 Dịch Chuyển → Rừng Linh Thú</button>
+          </div>
+          <div id="admin-feedback" class="upgrade-feedback"></div>
         </div>
       </div>
 

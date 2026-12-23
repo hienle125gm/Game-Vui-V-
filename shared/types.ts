@@ -12,6 +12,105 @@ export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
 
 export type GearSetId = 'tien_phong' | 'hoa_ma' | 'than_long';
 
+export type CostumeRarity = 'common' | 'rare' | 'epic' | 'mythic';
+
+export interface CostumeDefinition {
+  id: string;
+  name: string;
+  rarity: CostumeRarity;
+  rarityLabel: string;
+  rarityColor: string;
+  priceGold: number;
+  priceGems: number;
+  bonusHp: number;
+  bonusAtk: number;
+  bonusSpeed: number;
+  auraColor: number;
+  description: string;
+}
+
+export const COSTUME_DEFINITIONS: Record<string, CostumeDefinition> = {
+  ct_tieu_hiep: {
+    id: 'ct_tieu_hiep',
+    name: 'Tiểu Hiệp Cổ Phong',
+    rarity: 'common',
+    rarityLabel: 'Thường',
+    rarityColor: '#8ce99a',
+    priceGold: 80,
+    priceGems: 0,
+    bonusHp: 45,
+    bonusAtk: 6,
+    bonusSpeed: 8,
+    auraColor: 0x69db7c,
+    description: 'Cải trang võ sĩ cổ phong gọn gàng, linh hoạt.',
+  },
+  ct_ngo_khong: {
+    id: 'ct_ngo_khong',
+    name: 'Võ Đạo Ngộ Không',
+    rarity: 'rare',
+    rarityLabel: 'Hiếm',
+    rarityColor: '#4dabf7',
+    priceGold: 220,
+    priceGems: 0,
+    bonusHp: 120,
+    bonusAtk: 18,
+    bonusSpeed: 12,
+    auraColor: 0x38d9ff,
+    description: 'Võ phục cam – xanh dương kinh điển, tụ chưởng hào quang xanh.',
+  },
+  ct_bach_kiem: {
+    id: 'ct_bach_kiem',
+    name: 'Bạch Kiếm Tiên',
+    rarity: 'epic',
+    rarityLabel: 'Sử Thi',
+    rarityColor: '#cc5de8',
+    priceGold: 450,
+    priceGems: 0,
+    bonusHp: 220,
+    bonusAtk: 34,
+    bonusSpeed: 18,
+    auraColor: 0x63e6be,
+    description: 'Tóc trắng áo choàng tiên kiếm, thân pháp phiêu dật.',
+  },
+  ct_huyet_ma: {
+    id: 'ct_huyet_ma',
+    name: 'Huyết Ma Tôn Giả',
+    rarity: 'epic',
+    rarityLabel: 'Sử Thi',
+    rarityColor: '#ff6b6b',
+    priceGold: 600,
+    priceGems: 0,
+    bonusHp: 300,
+    bonusAtk: 48,
+    bonusSpeed: 15,
+    auraColor: 0xff4d1f,
+    description: 'Sừng lửa & hắc giáp bốc cháy, sát khí áp đảo.',
+  },
+  ct_hoang_kim_than: {
+    id: 'ct_hoang_kim_than',
+    name: 'Siêu Chiến Thần Hoàng Kim',
+    rarity: 'mythic',
+    rarityLabel: 'Thần Thoại',
+    rarityColor: '#ffd43b',
+    priceGold: 1200,
+    priceGems: 20,
+    bonusHp: 500,
+    bonusAtk: 75,
+    bonusSpeed: 26,
+    auraColor: 0xffe066,
+    description: 'Biến hình tóc vàng rực & giáp thần hoàng kim, hào quang sấm sét.',
+  },
+};
+
+export type AdminActionType =
+  | 'refill_vitals'
+  | 'toggle_godmode'
+  | 'add_resources'
+  | 'max_all'
+  | 'respawn_monsters'
+  | 'teleport_village'
+  | 'teleport_forest';
+
 export interface EquipmentItem {
   id: string;
   name: string;
@@ -622,10 +721,15 @@ export interface PlayerState {
   upgrades: PlayerUpgrades;
   skillLevels: PlayerSkillLevels;
   gold: number;
+  gems: number;
+  isAdmin: boolean;
+  godMode: boolean;
   equippedWeapon: string | null;
   equippedArmor: string | null;
   equippedPants: string | null;
   equippedHead: string | null;
+  equippedCostume: string | null;
+  unlockedCostumes: string[];
   inventory: string[];
   chest: string[];
   quests: Record<string, PlayerQuestProgress>;
@@ -710,6 +814,8 @@ export interface JoinPayload {
   savedArmor?: string | null;
   savedPants?: string | null;
   savedHead?: string | null;
+  savedCostume?: string | null;
+  savedUnlockedCostumes?: string[];
   savedSkillLevels?: PlayerSkillLevels;
 }
 

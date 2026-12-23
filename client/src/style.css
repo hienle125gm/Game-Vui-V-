@@ -1327,6 +1327,162 @@ kbd {
   justify-content: center;
 }
 
+.gem-sep {
+  color: #495057;
+  margin: 0 3px;
+}
+
+#hud-gems-text {
+  color: #66f0ff;
+}
+
+.btn-admin-hud {
+  background: linear-gradient(90deg, #b91c1c 0%, #d97706 100%);
+  border-color: #ffe066;
+  color: #fff;
+}
+
+/* Costume Modal */
+.costume-card {
+  width: min(820px, 96vw);
+}
+
+.costume-layout {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 14px;
+}
+
+.costume-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.costume-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1.5px solid #324a64;
+  background: rgba(18, 30, 44, 0.9);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.costume-row:hover {
+  border-color: #adb5bd;
+}
+
+.costume-row.selected {
+  border-color: #ffd43b;
+  background: rgba(46, 38, 22, 0.85);
+}
+
+.costume-row-thumb {
+  width: 48px;
+  height: 54px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 6px;
+}
+
+.costume-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.costume-preview-box {
+  background: rgba(10, 17, 27, 0.9);
+  border: 1.5px solid #d4a34b;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.costume-rarity-tag {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+
+.costume-preview-img {
+  width: 120px;
+  height: 142px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: radial-gradient(circle, rgba(255, 212, 59, 0.15) 0%, rgba(0, 0, 0, 0.35) 100%);
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.preview-pose-btns {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.btn-pose {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #3c5470;
+  background: #162436;
+  color: #ced4da;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-pose.active {
+  border-color: #ffd43b;
+  color: #ffd43b;
+  background: #2b3f54;
+}
+
+.costume-actions {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Admin Panel */
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.btn-admin-act {
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #d4a34b;
+  background: linear-gradient(180deg, #24384e 0%, #162332 100%);
+  color: #fff3bf;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  transition: filter 0.12s ease, transform 0.1s ease;
+}
+
+.btn-admin-act:hover {
+  filter: brightness(1.15);
+  border-color: #ffd43b;
+  transform: translateY(-1px);
+}
+
 .bag-panel {
   display: flex;
   flex-direction: column;

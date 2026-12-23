@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import { GameWorld } from './gameWorld';
 import { accountStore } from './accountStore';
 import {
+  AdminActionType,
   AttackPayload,
   EquipSlot,
   JoinPayload,
@@ -184,6 +185,21 @@ io.on('connection', (socket) => {
   socket.on('chest:move', (payload: { direction: 'to_chest' | 'to_inventory'; index: number }) => {
     const result = world.moveChestItem(socket.id, payload?.direction, Number(payload?.index));
     socket.emit('player:action_result', { action: 'chest_move', ...result });
+  });
+
+  socket.on('costume:buy', (payload: { costumeId: string }) => {
+    const result = world.buyCostume(socket.id, payload?.costumeId);
+    socket.emit('player:action_result', { action: 'costume_buy', ...result });
+  });
+
+  socket.on('costume:equip', (payload: { costumeId: string | null }) => {
+    const result = world.equipCostume(socket.id, payload?.costumeId ?? null);
+    socket.emit('player:action_result', { action: 'costume_equip', ...result });
+  });
+
+  socket.on('admin:action', (payload: { action: AdminActionType }) => {
+    const result = world.handleAdminAction(socket.id, payload?.action);
+    socket.emit('player:action_result', { action: 'admin_action', ...result });
   });
 
   socket.on('chat:send', (payload: { text: string }) => {
