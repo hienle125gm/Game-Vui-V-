@@ -8,20 +8,23 @@ export type StatUpgradeType = 'hp' | 'punch' | 'blast' | 'speed';
 
 export type MapId = 'lang_linh_thu' | 'rung_linh_thu';
 
-export type EquipSlot = 'weapon' | 'armor';
+export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
+
+export type GearSetId = 'thanh_phong' | 'hoa_ma' | 'than_long';
 
 export interface EquipmentItem {
   id: string;
   name: string;
   slot: EquipSlot;
   tier?: 'basic' | 'advanced' | 'epic' | 'legendary';
+  setId?: GearSetId;
   price: number;
   bonusAtk: number;
   bonusHp: number;
+  bonusDef?: number;
   bonusSpeed?: number;
   color: string;
   tintHex: number;
-  visualSet?: 'thanh_y' | 'xich_hoa' | 'huyen_vu' | 'tien_phong' | 'hoa_ma' | 'than_long';
   description: string;
 }
 
@@ -84,6 +87,143 @@ export const VILLAGE_NPCS = {
 } as const;
 
 export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
+  // === BỘ 1: BỘ THANH PHONG (Tân thủ – Xanh lá & Trắng) ===
+  armor_thanh_phong: {
+    id: 'armor_thanh_phong',
+    name: 'Áo Thanh Phong',
+    slot: 'armor',
+    tier: 'basic',
+    setId: 'thanh_phong',
+    price: 30,
+    bonusAtk: 2,
+    bonusHp: 45,
+    bonusDef: 4,
+    color: '#2ecc71',
+    tintHex: 0xa8f5d2,
+    description: 'Võ phục Thanh Phong xanh trắng nhẹ nhàng: +45 HP, +4 Giáp, +2 Công.',
+  },
+  pants_thanh_phong: {
+    id: 'pants_thanh_phong',
+    name: 'Quần Thanh Phong',
+    slot: 'pants',
+    tier: 'basic',
+    setId: 'thanh_phong',
+    price: 25,
+    bonusAtk: 0,
+    bonusHp: 30,
+    bonusDef: 3,
+    bonusSpeed: 10,
+    color: '#2ecc71',
+    tintHex: 0xa8f5d2,
+    description: 'Quần võ Thanh Phong gọn gàng: +30 HP, +3 Giáp, +10 Tốc độ.',
+  },
+  head_thanh_phong: {
+    id: 'head_thanh_phong',
+    name: 'Khăn Thanh Phong',
+    slot: 'head',
+    tier: 'basic',
+    setId: 'thanh_phong',
+    price: 20,
+    bonusAtk: 5,
+    bonusHp: 15,
+    bonusDef: 2,
+    bonusSpeed: 8,
+    color: '#63e6be',
+    tintHex: 0xc3fae8,
+    description: 'Khăn buộc đầu Thanh Phong kèm dải lụa: +5 Công, +15 HP, +8 Tốc độ.',
+  },
+
+  // === BỘ 2: BỘ HỎA MA (Siêu cấp – Đen & Đỏ rực) ===
+  armor_hoa_ma: {
+    id: 'armor_hoa_ma',
+    name: 'Áo Hỏa Ma',
+    slot: 'armor',
+    tier: 'epic',
+    setId: 'hoa_ma',
+    price: 110,
+    bonusAtk: 14,
+    bonusHp: 140,
+    bonusDef: 10,
+    color: '#ff4d4f',
+    tintHex: 0xffb3b3,
+    description: 'Chiến giáp Hỏa Ma đen đỏ có lõi lửa rực cháy: +140 HP, +14 Công, +10 Giáp.',
+  },
+  pants_hoa_ma: {
+    id: 'pants_hoa_ma',
+    name: 'Quần Hỏa Ma',
+    slot: 'pants',
+    tier: 'epic',
+    setId: 'hoa_ma',
+    price: 85,
+    bonusAtk: 8,
+    bonusHp: 90,
+    bonusDef: 7,
+    bonusSpeed: 12,
+    color: '#ff6b35',
+    tintHex: 0xffccb3,
+    description: 'Quần giáp Hỏa Ma đỏ thẫm viền gai thép: +90 HP, +8 Công, +7 Giáp, +12 Tốc độ.',
+  },
+  head_hoa_ma: {
+    id: 'head_hoa_ma',
+    name: 'Sừng Hỏa Ma',
+    slot: 'head',
+    tier: 'epic',
+    setId: 'hoa_ma',
+    price: 75,
+    bonusAtk: 18,
+    bonusHp: 45,
+    bonusDef: 4,
+    color: '#ff595e',
+    tintHex: 0xffb3b3,
+    description: 'Cặp sừng Hỏa Ma bốc cháy rực lửa: +18 Công, +45 HP, +4 Giáp.',
+  },
+
+  // === BỘ 3: BỘ THẦN LONG (Thần thoại – Vàng kim & Xanh dương) ===
+  armor_than_long: {
+    id: 'armor_than_long',
+    name: 'Áo Thần Long',
+    slot: 'armor',
+    tier: 'legendary',
+    setId: 'than_long',
+    price: 220,
+    bonusAtk: 26,
+    bonusHp: 260,
+    bonusDef: 18,
+    color: '#ffd43b',
+    tintHex: 0xfff3bf,
+    description: 'Long Giáp hoàng kim chạm khắc vảy rồng: +260 HP, +26 Công, +18 Giáp.',
+  },
+  pants_than_long: {
+    id: 'pants_than_long',
+    name: 'Quần Thần Long',
+    slot: 'pants',
+    tier: 'legendary',
+    setId: 'than_long',
+    price: 170,
+    bonusAtk: 14,
+    bonusHp: 160,
+    bonusDef: 12,
+    bonusSpeed: 18,
+    color: '#4dabf7',
+    tintHex: 0xd0ebff,
+    description: 'Quần Thần Long xanh lam viền giáp vàng: +160 HP, +14 Công, +12 Giáp, +18 Tốc độ.',
+  },
+  head_than_long: {
+    id: 'head_than_long',
+    name: 'Vương Miện Thần Long',
+    slot: 'head',
+    tier: 'legendary',
+    setId: 'than_long',
+    price: 160,
+    bonusAtk: 32,
+    bonusHp: 90,
+    bonusDef: 8,
+    bonusSpeed: 10,
+    color: '#ffe066',
+    tintHex: 0xfff3bf,
+    description: 'Vương miện rồng vàng gắn ngọc xanh: +32 Công, +90 HP, +8 Giáp, +10 Tốc độ.',
+  },
+
   // === VŨ KHÍ (KIẾM / ĐAO) ===
   sword_thanh_phong: {
     id: 'sword_thanh_phong',
@@ -91,11 +231,11 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     slot: 'weapon',
     tier: 'basic',
     price: 25,
-    bonusAtk: 8,
+    bonusAtk: 10,
     bonusHp: 0,
     color: '#38d9ff',
     tintHex: 0x38d9ff,
-    description: 'Bảo kiếm thanh phong nhẹ bẫng, tăng +8 Sát thương.',
+    description: 'Bảo kiếm thanh phong nhẹ bẫng: +10 Sát thương.',
   },
   sword_huyet_long: {
     id: 'sword_huyet_long',
@@ -103,11 +243,11 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     slot: 'weapon',
     tier: 'advanced',
     price: 65,
-    bonusAtk: 18,
+    bonusAtk: 20,
     bonusHp: 0,
     color: '#ff4d4f',
     tintHex: 0xff4d4f,
-    description: 'Đao khí rực lửa xé gió, tăng +18 Sát thương.',
+    description: 'Đao khí rực lửa xé gió: +20 Sát thương.',
   },
   sword_thien_loi: {
     id: 'sword_thien_loi',
@@ -115,11 +255,11 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     slot: 'weapon',
     tier: 'epic',
     price: 140,
-    bonusAtk: 32,
+    bonusAtk: 34,
     bonusHp: 0,
     color: '#ffd43b',
     tintHex: 0xffd43b,
-    description: 'Thần kiếm sấm sét hoàng kim, tăng +32 Sát thương.',
+    description: 'Thần kiếm sấm sét hoàng kim: +34 Sát thương.',
   },
   sword_than_long: {
     id: 'sword_than_long',
@@ -144,76 +284,6 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     color: '#ff595e',
     tintHex: 0xff595e,
     description: 'Ma đao rực cháy địa ngục: +68 Công, +20 HP.',
-  },
-
-  // === TRANG PHỤC / BỘ GIÁP (ĐỔI NGOẠI HÌNH ĐẦY ĐỦ) ===
-  armor_thanh_y: {
-    id: 'armor_thanh_y',
-    name: 'Thanh Y Võ Phục',
-    slot: 'armor',
-    tier: 'basic',
-    price: 30,
-    bonusAtk: 0,
-    bonusHp: 35,
-    color: '#20c997',
-    tintHex: 0x9ef0d8,
-    visualSet: 'thanh_y',
-    description: 'Võ phục tiên hiệp sắc xanh ngọc, tăng +35 HP tối đa.',
-  },
-  armor_xich_hoa: {
-    id: 'armor_xich_hoa',
-    name: 'Xích Hỏa Chiến Giáp',
-    slot: 'armor',
-    tier: 'basic',
-    price: 75,
-    bonusAtk: 4,
-    bonusHp: 80,
-    color: '#ff6b35',
-    tintHex: 0xffc7a6,
-    visualSet: 'xich_hoa',
-    description: 'Chiến giáp đỏ rực hộ thân: +80 HP, +4 Công.',
-  },
-  armor_tien_phong: {
-    id: 'armor_tien_phong',
-    name: 'Bộ Tiên Phong (Cao Cấp)',
-    slot: 'armor',
-    tier: 'advanced',
-    price: 120,
-    bonusAtk: 12,
-    bonusHp: 140,
-    bonusSpeed: 18,
-    color: '#63e6be',
-    tintHex: 0xd8fff4,
-    visualSet: 'tien_phong',
-    description: 'Áo + Quần + Khăn Tiên Phong tóc bạc & dải lụa bay: +140 HP, +12 Công, +18 Tốc độ.',
-  },
-  armor_hoa_ma: {
-    id: 'armor_hoa_ma',
-    name: 'Bộ Hỏa Ma (Siêu Cấp)',
-    slot: 'armor',
-    tier: 'epic',
-    price: 220,
-    bonusAtk: 26,
-    bonusHp: 240,
-    bonusSpeed: 10,
-    color: '#ff4d4f',
-    tintHex: 0xffb3b3,
-    visualSet: 'hoa_ma',
-    description: 'Áo + Quần + Sừng Hỏa Ma vai bốc lửa & lõi rực cháy: +240 HP, +26 Công, +10 Tốc độ.',
-  },
-  armor_than_long: {
-    id: 'armor_than_long',
-    name: 'Bộ Thần Long (Thần Thoại)',
-    slot: 'armor',
-    tier: 'legendary',
-    price: 380,
-    bonusAtk: 45,
-    bonusHp: 400,
-    bonusSpeed: 22,
-    color: '#ffd43b',
-    tintHex: 0xfff3bf,
-    visualSet: 'than_long',
-    description: 'Áo + Quần + Vương Miện & Đuôi Thần Long hoàng kim: +400 HP, +45 Công, +22 Tốc độ.',
   },
 };
 
@@ -513,6 +583,8 @@ export interface PlayerState {
   gold: number;
   equippedWeapon: string | null;
   equippedArmor: string | null;
+  equippedPants: string | null;
+  equippedHead: string | null;
   inventory: string[];
   chest: string[];
   quests: Record<string, PlayerQuestProgress>;
@@ -591,6 +663,8 @@ export interface JoinPayload {
   savedInventory?: string[];
   savedWeapon?: string | null;
   savedArmor?: string | null;
+  savedPants?: string | null;
+  savedHead?: string | null;
 }
 
 export interface MovePayload {

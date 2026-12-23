@@ -18,6 +18,7 @@ import {
   WorldSnapshot,
 } from '@shared/types';
 import { getPortraitDataUrl, getSkillIconDataUrl } from './graphics/PixelArtGenerator';
+import { getEquipmentIconUrl } from './graphics/EquipmentIcons';
 import { gameSocket } from './network/socket';
 import { GameScene, HudBridge, VillageInteractTarget } from './scenes/GameScene';
 import { soundFX } from './audio/SoundFX';
@@ -126,6 +127,8 @@ function saveStorageState(p: PlayerState): void {
         inventory: p.inventory || [],
         weapon: p.equippedWeapon || null,
         armor: p.equippedArmor || null,
+        pants: p.equippedPants || null,
+        head: p.equippedHead || null,
       })
     );
   } catch {
@@ -138,14 +141,26 @@ function loadStorageState(name: string): {
   inventory: string[];
   weapon: string | null;
   armor: string | null;
+  pants: string | null;
+  head: string | null;
 } {
   try {
     const raw = localStorage.getItem(`vohiep_save_${name}`);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        chest: parsed.chest || [],
+        inventory: parsed.inventory || [],
+        weapon: parsed.weapon || null,
+        armor: parsed.armor || null,
+        pants: parsed.pants || null,
+        head: parsed.head || null,
+      };
+    }
   } catch {
     // ignore
   }
-  return { chest: [], inventory: [], weapon: null, armor: null };
+  return { chest: [], inventory: [], weapon: null, armor: null, pants: null, head: null };
 }
 
 function closeAllModals(): void {
@@ -305,21 +320,25 @@ function canAffordAnyUpgrade(player: PlayerState): boolean {
 function renderUpgradeModal(force = false): void {
   if (!latestSelfPlayer) return;
   const p = latestSelfPlayer;
-  const renderKey = `${p.classId}|${p.level}|${p.exp}|${p.availableExp}|${p.maxHp}|${p.equippedWeapon}|${p.equippedArmor}|${JSON.stringify(p.upgrades)}`;
+  const renderKey = `${p.classId}|${p.level}|${p.exp}|${p.availableExp}|${p.maxHp}|${p.equippedWeapon}|${p.equippedArmor}|${p.equippedPants}|${p.equippedHead}|${JSON.stringify(p.upgrades)}`;
   if (!force && renderKey === lastUpgradeRenderKey) return;
   lastUpgradeRenderKey = renderKey;
 
   const def = CLASS_DEFINITIONS[p.classId];
   const upg = p.upgrades || { hp: 0, punch: 0, blast: 0, speed: 0 };
-  const weaponAtk = p.equippedWeapon && EQUIPMENT_DEFINITIONS[p.equippedWeapon] ? EQUIPMENT_DEFINITIONS[p.equippedWeapon].bonusAtk : 0;
-  const armorAtk = p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor] ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusAtk : 0;
-  const armorSpeed = p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor]?.bonusSpeed ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusSpeed! : 0;
+  const equipped = [p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead]
+    .map((id) => (id ? EQUIPMENT_DEFINITIONS[id] : null))
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const gearAtk = equipped.reduce((s, it) => s + (it.bonusAtk || 0), 0);
+  const gearSpeed = equipped.reduce((s, it) => s + (it.bonusSpeed || 0), 0);
+  const gearDef = equipped.reduce((s, it) => s + (it.bonusDef || 0), 0);
 
   const totalPunch =
-    def.skills.punch.damage + (p.level - 1) * 3 + upg.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel + weaponAtk + armorAtk;
+    def.skills.punch.damage + (p.level - 1) * 3 + upg.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel + gearAtk;
   const totalBlast =
-    def.skills.blast.damage + (p.level - 1) * 5 + upg.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel + weaponAtk + armorAtk;
-  const totalSpeed = def.speed + upg.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel + armorSpeed;
+    def.skills.blast.damage + (p.level - 1) * 5 + upg.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel + gearAtk;
+  const totalSpeed = def.speed + upg.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel + gearSpeed;
 
   upgradeAvatar.src = getPortraitDataUrl(p.classId);
   upgradeSubtitle.textContent = `${p.name} • ${def.name} • Lv.${p.level}`;
@@ -332,6 +351,7 @@ function renderUpgradeModal(force = false): void {
 
   upgradeCurrentSummary.innerHTML = `
     <span class="summary-pill">HP: <b>${p.maxHp}</b></span>
+    <span class="summary-pill">Giáp: <b>${gearDef}</b></span>
     <span class="summary-pill">Đấm (J): <b>${totalPunch}</b></span>
     <span class="summary-pill">Chưởng (K): <b>${totalBlast}</b></span>
     <span class="summary-pill">Tốc độ: <b>${totalSpeed}</b></span>
@@ -452,41 +472,50 @@ function openQuestModal(): void {
   questModal.classList.remove('hidden');
 }
 
-// --- 3. Shop & Inventory Modal ---
+// --- 3. Shop & Inventory Modal (4 Slots + SVG Icons!) ---
 function renderShopModal(force = false): void {
   if (!latestSelfPlayer) return;
   const p = latestSelfPlayer;
-  const key = `${shopActiveTab}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.inventory.join(',')}`;
+  const key = `${shopActiveTab}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.equippedPants}|${p.equippedHead}|${p.inventory.join(',')}`;
   if (!force && key === lastShopRenderKey) return;
   lastShopRenderKey = key;
 
-  shopGoldSubtitle.textContent = `Vàng hiện có: ${p.gold} 🪙 • Mặc Kiếm & Áo sẽ đổi trực tiếp ngoại hình nhân vật!`;
+  shopGoldSubtitle.textContent = `Vàng hiện có: ${p.gold} 🪙 • Trang bị Áo, Quần, Mũ & Kiếm sẽ hiển thị trực tiếp lên nhân vật!`;
   tabShop.classList.toggle('active', shopActiveTab === 'shop');
   tabBag.classList.toggle('active', shopActiveTab === 'bag');
   shopContent.classList.toggle('hidden', shopActiveTab !== 'shop');
   bagContent.classList.toggle('hidden', shopActiveTab !== 'bag');
 
+  const slotNames: Record<string, string> = {
+    armor: 'Áo Giáp',
+    pants: 'Quần',
+    head: 'Mũ / Phụ Kiện',
+    weapon: 'Vũ Khí',
+  };
+
   if (shopActiveTab === 'shop') {
     shopContent.innerHTML = '';
-    const tierBadges: Record<string, string> = {
-      basic: 'Cơ Bản',
-      advanced: 'Cao Cấp',
-      epic: 'Siêu Cấp',
-      legendary: 'Thần Thoại',
-    };
     for (const item of Object.values(EQUIPMENT_DEFINITIONS)) {
       const canBuy = p.gold >= item.price;
       const card = document.createElement('div');
-      card.className = 'upgrade-item';
-      const icon = item.slot === 'weapon' ? '⚔️' : '👘';
-      const badge = item.tier ? tierBadges[item.tier] : item.slot === 'weapon' ? 'Vũ Khí' : 'Trang Phục';
+      card.className = 'upgrade-item shop-item-card';
+      const stats: string[] = [];
+      if (item.bonusHp) stats.push(`+${item.bonusHp} HP`);
+      if (item.bonusDef) stats.push(`+${item.bonusDef} Giáp`);
+      if (item.bonusAtk) stats.push(`+${item.bonusAtk} Công`);
+      if (item.bonusSpeed) stats.push(`+${item.bonusSpeed} Tốc độ`);
+
       card.innerHTML = `
-        <div>
-          <div class="upgrade-item-top">
-            <span class="upgrade-item-name" style="color:${item.color}">${icon} ${item.name}</span>
-            <span class="upgrade-item-lv">${badge}</span>
+        <div class="shop-item-row">
+          <img class="shop-item-icon" src="${getEquipmentIconUrl(item.id)}" alt="${item.name}" />
+          <div class="shop-item-meta">
+            <div class="upgrade-item-top">
+              <span class="upgrade-item-name" style="color:${item.color}">${item.name}</span>
+              <span class="upgrade-item-lv">${slotNames[item.slot]}</span>
+            </div>
+            <div class="upgrade-item-bonus">${stats.join(' • ')}</div>
+            <div class="upgrade-item-desc">${item.description}</div>
           </div>
-          <div class="upgrade-item-desc">${item.description}</div>
         </div>
         <button type="button" class="btn-upgrade-stat" ${canBuy ? '' : 'disabled'}>
           Mua (${item.price} Vàng 🪙)
@@ -497,25 +526,42 @@ function renderShopModal(force = false): void {
       shopContent.appendChild(card);
     }
   } else {
-    const wItem = p.equippedWeapon ? EQUIPMENT_DEFINITIONS[p.equippedWeapon] : null;
-    const aItem = p.equippedArmor ? EQUIPMENT_DEFINITIONS[p.equippedArmor] : null;
+    const slotList: Array<{ key: 'armor' | 'pants' | 'head' | 'weapon'; label: string; itemId: string | null }> = [
+      { key: 'armor', label: 'Áo Giáp', itemId: p.equippedArmor },
+      { key: 'pants', label: 'Quần', itemId: p.equippedPants },
+      { key: 'head', label: 'Mũ / Phụ Kiện', itemId: p.equippedHead },
+      { key: 'weapon', label: 'Vũ Khí', itemId: p.equippedWeapon },
+    ];
+
+    const slotsHtml = slotList
+      .map((s) => {
+        const it = s.itemId ? EQUIPMENT_DEFINITIONS[s.itemId] : null;
+        return `
+          <div class="equipped-slot">
+            <div class="equipped-slot-left">
+              ${it ? `<img class="equip-slot-icon" src="${getEquipmentIconUrl(it.id)}" alt="${it.name}" />` : `<div class="equip-slot-placeholder">${s.label[0]}</div>`}
+              <div>
+                <div class="equip-slot-label">${s.label}</div>
+                <b style="color:${it?.color || '#868e96'}">${it ? it.name : 'Chưa mặc'}</b>
+              </div>
+            </div>
+            ${it ? `<button type="button" class="btn-secondary btn-unequip" data-slot="${s.key}">Tháo</button>` : ''}
+          </div>
+        `;
+      })
+      .join('');
 
     bagContent.innerHTML = `
-      <div class="equipped-bar">
-        <div class="equipped-slot">
-          <div>⚔️ Vũ khí: <b style="color:${wItem?.color || '#adb5bd'}">${wItem ? wItem.name : 'Chưa mặc'}</b></div>
-          ${wItem ? `<button type="button" class="btn-secondary" id="btn-unequip-w">Tháo</button>` : ''}
-        </div>
-        <div class="equipped-slot">
-          <div>👘 Áo giáp: <b style="color:${aItem?.color || '#adb5bd'}">${aItem ? aItem.name : 'Mặc định'}</b></div>
-          ${aItem ? `<button type="button" class="btn-secondary" id="btn-unequip-a">Tháo</button>` : ''}
-        </div>
-      </div>
+      <div class="equipped-bar">${slotsHtml}</div>
       <div class="item-grid" id="bag-items-grid"></div>
     `;
 
-    bagContent.querySelector('#btn-unequip-w')?.addEventListener('click', () => gameSocket.unequipSlot('weapon'));
-    bagContent.querySelector('#btn-unequip-a')?.addEventListener('click', () => gameSocket.unequipSlot('armor'));
+    bagContent.querySelectorAll('.btn-unequip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slot = (btn as HTMLElement).dataset.slot as 'armor' | 'pants' | 'head' | 'weapon';
+        gameSocket.unequipSlot(slot);
+      });
+    });
 
     const grid = bagContent.querySelector('#bag-items-grid')!;
     for (let i = 0; i < 12; i++) {
@@ -524,7 +570,11 @@ function renderShopModal(force = false): void {
       if (id && EQUIPMENT_DEFINITIONS[id]) {
         const eq = EQUIPMENT_DEFINITIONS[id];
         slot.className = 'grid-slot';
-        slot.innerHTML = `<span style="color:${eq.color}">${eq.slot === 'weapon' ? '⚔️' : '👘'} ${eq.name}</span><small style="color:#69db7c">Bấm để Mặc</small>`;
+        slot.innerHTML = `
+          <img class="grid-item-icon" src="${getEquipmentIconUrl(eq.id)}" alt="${eq.name}" />
+          <span style="color:${eq.color}">${eq.name}</span>
+          <small style="color:#69db7c">Trang bị</small>
+        `;
         slot.addEventListener('click', () => gameSocket.equipItem(eq.id));
       } else {
         slot.className = 'grid-slot empty';
@@ -560,7 +610,7 @@ function renderChestModal(force = false): void {
     if (id && EQUIPMENT_DEFINITIONS[id]) {
       const eq = EQUIPMENT_DEFINITIONS[id];
       slot.className = 'grid-slot';
-      slot.innerHTML = `<span style="color:${eq.color}">${eq.slot === 'weapon' ? '⚔️' : '👘'} ${eq.name}</span><small>→ Cất</small>`;
+      slot.innerHTML = `<img class="grid-item-icon" src="${getEquipmentIconUrl(eq.id)}" alt="${eq.name}" /><span style="color:${eq.color}">${eq.name}</span><small>→ Cất</small>`;
       slot.addEventListener('click', () => gameSocket.moveChestItem('to_chest', i));
     } else {
       slot.className = 'grid-slot empty';
@@ -576,7 +626,7 @@ function renderChestModal(force = false): void {
     if (id && EQUIPMENT_DEFINITIONS[id]) {
       const eq = EQUIPMENT_DEFINITIONS[id];
       slot.className = 'grid-slot';
-      slot.innerHTML = `<span style="color:${eq.color}">${eq.slot === 'weapon' ? '⚔️' : '👘'} ${eq.name}</span><small>← Lấy</small>`;
+      slot.innerHTML = `<img class="grid-item-icon" src="${getEquipmentIconUrl(eq.id)}" alt="${eq.name}" /><span style="color:${eq.color}">${eq.name}</span><small>← Lấy</small>`;
       slot.addEventListener('click', () => gameSocket.moveChestItem('to_inventory', i));
     } else {
       slot.className = 'grid-slot empty';
@@ -751,6 +801,8 @@ function startGame(): void {
     savedInventory: saved.inventory,
     savedWeapon: saved.weapon,
     savedArmor: saved.armor,
+    savedPants: saved.pants,
+    savedHead: saved.head,
   });
 }
 

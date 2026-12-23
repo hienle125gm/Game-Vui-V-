@@ -546,7 +546,7 @@ export class GameScene extends Phaser.Scene {
       vis.classId = p.classId;
       vis.equippedWeapon = p.equippedWeapon;
       vis.equippedArmor = p.equippedArmor;
-      vis.rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor);
+      vis.rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead);
 
       vis.mapId = p.mapId;
       vis.alive = p.alive;
@@ -684,7 +684,7 @@ export class GameScene extends Phaser.Scene {
   private createPlayerVisual(p: PlayerState): PlayerVisual {
     const shadow = this.add.image(p.x, p.y - 2, 'shadow_ellipse').setScale(0.75).setDepth(7);
     const rig = new CharacterRig(this, p.x, p.y, p.classId);
-    rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor);
+    rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead);
 
     const isSelf = p.id === this.selfId;
     const nameText = this.add
@@ -1069,14 +1069,16 @@ export class GameScene extends Phaser.Scene {
 
     const blocked = this.hudBridge.isInputBlocked();
     const classDef = CLASS_DEFINITIONS[this.selfPlayer.classId];
-    const armorSpeedBonus =
-      this.selfPlayer.equippedArmor && EQUIPMENT_DEFINITIONS[this.selfPlayer.equippedArmor]?.bonusSpeed
-        ? EQUIPMENT_DEFINITIONS[this.selfPlayer.equippedArmor].bonusSpeed!
-        : 0;
+    const gearSpeedBonus = [
+      this.selfPlayer.equippedWeapon,
+      this.selfPlayer.equippedArmor,
+      this.selfPlayer.equippedPants,
+      this.selfPlayer.equippedHead,
+    ].reduce((sum, id) => sum + (id && EQUIPMENT_DEFINITIONS[id]?.bonusSpeed ? EQUIPMENT_DEFINITIONS[id].bonusSpeed! : 0), 0);
     const effectiveSpeed =
       classDef.speed +
       (this.selfPlayer.upgrades?.speed || 0) * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel +
-      armorSpeedBonus;
+      gearSpeedBonus;
 
     if (this.selfPlayer.alive && !blocked) {
       const left = this.keys.A.isDown || this.keys.LEFT.isDown;

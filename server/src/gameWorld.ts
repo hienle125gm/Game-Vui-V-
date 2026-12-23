@@ -187,6 +187,8 @@ export class GameWorld {
       gold: p.gold,
       equippedWeapon: p.equippedWeapon,
       equippedArmor: p.equippedArmor,
+      equippedPants: p.equippedPants,
+      equippedHead: p.equippedHead,
       inventory: [...p.inventory],
       chest: [...p.chest],
       quests: JSON.parse(JSON.stringify(p.quests)),
@@ -235,23 +237,33 @@ export class GameWorld {
     };
   }
 
+  private getEquippedItems(p: ServerPlayer) {
+    return [p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead]
+      .map((id) => (id ? EQUIPMENT_DEFINITIONS[id] : null))
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }
+
   private computeMaxHp(p: ServerPlayer): number {
     const baseHp = CLASS_DEFINITIONS[p.classId].maxHp;
     const lvHp = (p.level - 1) * 25;
     const upgHp = p.upgrades.hp * STAT_UPGRADE_CONFIGS.hp.bonusPerLevel;
-    const armorHp = p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor] ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusHp : 0;
-    const weaponHp = p.equippedWeapon && EQUIPMENT_DEFINITIONS[p.equippedWeapon] ? EQUIPMENT_DEFINITIONS[p.equippedWeapon].bonusHp : 0;
-    return baseHp + lvHp + upgHp + armorHp + weaponHp;
+    const gearHp = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusHp || 0), 0);
+    return baseHp + lvHp + upgHp + gearHp;
   }
 
   private computeSpeed(p: ServerPlayer): number {
     const baseSpd = CLASS_DEFINITIONS[p.classId].speed;
     const upgSpd = p.upgrades.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
-    const armorSpd =
-      p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor]?.bonusSpeed
-        ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusSpeed!
-        : 0;
-    return baseSpd + upgSpd + armorSpd;
+    const gearSpd = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusSpeed || 0), 0);
+    return baseSpd + upgSpd + gearSpd;
+  }
+
+  private computeDefense(p: ServerPlayer): number {
+    return this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusDef || 0), 0);
+  }
+
+  private computeGearAtk(p: ServerPlayer): number {
+    return this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusAtk || 0), 0);
   }
 
   public addPlayer(socketId: string, payload: JoinPayload): PlayerState {
@@ -266,6 +278,8 @@ export class GameWorld {
     const savedChest = Array.isArray(payload.savedChest) ? payload.savedChest.filter(validItem).slice(0, 24) : [];
     const savedWeapon = validItem(payload.savedWeapon) ? payload.savedWeapon : null;
     const savedArmor = validItem(payload.savedArmor) ? payload.savedArmor : null;
+    const savedPants = validItem(payload.savedPants) ? payload.savedPants : null;
+    const savedHead = validItem(payload.savedHead) ? payload.savedHead : null;
 
     const initialQuests: Record<string, PlayerQuestProgress> = {};
     for (const q of QUEST_DEFINITIONS) {
@@ -292,6 +306,8 @@ export class GameWorld {
       gold: 0,
       equippedWeapon: savedWeapon,
       equippedArmor: savedArmor,
+      equippedPants: savedPants,
+      equippedHead: savedHead,
       inventory: savedInventory,
       chest: savedChest,
       quests: initialQuests,
@@ -485,17 +501,32 @@ export class GameWorld {
     if (item.slot === 'weapon') {
       if (player.equippedWeapon) player.inventory.push(player.equippedWeapon);
       player.equippedWeapon = itemId;
-    } else {
+    } else if (item.slot === 'armor') {
       if (player.equippedArmor) player.inventory.push(player.equippedArmor);
       player.equippedArmor = itemId;
-      player.maxHp = this.computeMaxHp(player);
-      player.hp = Math.min(player.maxHp, player.hp + item.bonusHp);
+    } else if (item.slot === 'pants') {
+      if (player.equippedPants) player.inventory.push(player.equippedPants);
+      player.equippedPants = itemId;
+    } else if (item.slot === 'head') {
+      if (player.equippedHead) player.inventory.push(player.equippedHead);
+      player.equippedHead = itemId;
+    }
+
+    const prevMax = player.maxHp;
+    player.maxHp = this.computeMaxHp(player);
+    if (player.maxHp > prevMax) {
+      player.hp = Math.min(player.maxHp, player.hp + (player.maxHp - prevMax));
+    } else {
+      player.hp = Math.min(player.maxHp, player.hp);
     }
 
     return { ok: true, player: this.serializePlayer(player) };
   }
 
-  public unequipSlot(socketId: string, slot: 'weapon' | 'armor'): { ok: boolean; player?: PlayerState; reason?: string } {
+  public unequipSlot(
+    socketId: string,
+    slot: 'weapon' | 'armor' | 'pants' | 'head'
+  ): { ok: boolean; player?: PlayerState; reason?: string } {
     const player = this.players.get(socketId);
     if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
     if (player.inventory.length >= 20) return { ok: false, reason: 'Túi đồ đã đầy!' };
@@ -506,9 +537,15 @@ export class GameWorld {
     } else if (slot === 'armor' && player.equippedArmor) {
       player.inventory.push(player.equippedArmor);
       player.equippedArmor = null;
-      player.maxHp = this.computeMaxHp(player);
-      player.hp = Math.min(player.maxHp, player.hp);
+    } else if (slot === 'pants' && player.equippedPants) {
+      player.inventory.push(player.equippedPants);
+      player.equippedPants = null;
+    } else if (slot === 'head' && player.equippedHead) {
+      player.inventory.push(player.equippedHead);
+      player.equippedHead = null;
     }
+    player.maxHp = this.computeMaxHp(player);
+    player.hp = Math.min(player.maxHp, player.hp);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -601,15 +638,8 @@ export class GameWorld {
       skillType === 'punch'
         ? player.upgrades.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel
         : player.upgrades.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel;
-    const weaponBonus =
-      player.equippedWeapon && EQUIPMENT_DEFINITIONS[player.equippedWeapon]
-        ? EQUIPMENT_DEFINITIONS[player.equippedWeapon].bonusAtk
-        : 0;
-    const armorAtkBonus =
-      player.equippedArmor && EQUIPMENT_DEFINITIONS[player.equippedArmor]
-        ? EQUIPMENT_DEFINITIONS[player.equippedArmor].bonusAtk
-        : 0;
-    const finalDamage = skill.damage + levelBonus + upgradeBonus + weaponBonus + armorAtkBonus;
+    const gearAtkBonus = this.computeGearAtk(player);
+    const finalDamage = skill.damage + levelBonus + upgradeBonus + gearAtkBonus;
 
     if (skillType === 'punch') {
       this.resolveMeleeAttack(player, finalDamage, skill.range);
@@ -1017,7 +1047,9 @@ export class GameWorld {
   private damagePlayer(player: ServerPlayer, monster: ServerMonster, damage: number): void {
     if (!player.alive) return;
     const now = Date.now();
-    player.hp = Math.max(0, player.hp - damage);
+    const def = this.computeDefense(player);
+    const mitigated = Math.max(1, damage - Math.floor(def * 0.4));
+    player.hp = Math.max(0, player.hp - mitigated);
     player.lastCombatAt = now;
 
     this.callbacks.onDamage({
@@ -1025,7 +1057,7 @@ export class GameWorld {
       targetType: 'player',
       targetId: player.id,
       attackerId: monster.id,
-      amount: damage,
+      amount: mitigated,
       x: Math.round(player.x),
       y: Math.round(player.y - 52),
     });
