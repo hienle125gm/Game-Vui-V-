@@ -3,6 +3,7 @@ import {
   AttackPayload,
   ChatMessage,
   CLASS_DEFINITIONS,
+  COMBAT_CONFIG,
   DamageEvent,
   DummyState,
   EQUIPMENT_DEFINITIONS,
@@ -39,6 +40,9 @@ interface ServerPlayer extends PlayerState {
   lastMoveAt: number;
   respawnAt?: number;
   attackAnimUntil: number;
+  comboStep: 1 | 2 | 3;
+  comboExpiresAt: number;
+  invulnUntil: number;
 }
 
 interface ServerMonster extends MonsterState {
@@ -185,6 +189,9 @@ export class GameWorld {
       facing: p.facing,
       hp: p.hp,
       maxHp: p.maxHp,
+      mp: Math.round(p.mp),
+      maxMp: p.maxMp,
+      charging: p.charging,
       level: p.level,
       exp: p.exp,
       expToNext: p.expToNext,
@@ -274,6 +281,10 @@ export class GameWorld {
     return this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusAtk || 0), 0);
   }
 
+  private computeMaxMp(p: ServerPlayer): number {
+    return COMBAT_CONFIG.BASE_MAX_MP + (p.level - 1) * 12;
+  }
+
   public addPlayer(socketId: string, payload: JoinPayload): PlayerState {
     const classId: MartialClassId =
       payload.classId && CLASS_DEFINITIONS[payload.classId] ? payload.classId : 'thiet_quyen';
@@ -314,6 +325,9 @@ export class GameWorld {
       facing: 1,
       hp: def.maxHp,
       maxHp: def.maxHp,
+      mp: COMBAT_CONFIG.BASE_MAX_MP,
+      maxMp: COMBAT_CONFIG.BASE_MAX_MP,
+      charging: false,
       level: 1,
       exp: 0,
       expToNext: getLevelBreakthroughCost(1),
@@ -335,6 +349,9 @@ export class GameWorld {
       lastCombatAt: now,
       lastMoveAt: now,
       attackAnimUntil: 0,
+      comboStep: 1,
+      comboExpiresAt: 0,
+      invulnUntil: 0,
     };
 
     player.maxHp = this.computeMaxHp(player);
@@ -413,6 +430,8 @@ export class GameWorld {
     player.expToNext = getLevelBreakthroughCost(player.level);
     player.maxHp = this.computeMaxHp(player);
     player.hp = player.maxHp;
+    player.maxMp = this.computeMaxMp(player);
+    player.mp = player.maxMp;
 
     this.callbacks.onPlayerLevelUp({
       playerId: player.id,
@@ -623,6 +642,28 @@ export class GameWorld {
     return { ok: true, player: this.serializePlayer(player) };
   }
 
+  public setCharging(socketId: string, charging: boolean): void {
+    const player = this.players.get(socketId);
+    if (!player || !player.alive) return;
+    player.charging = Boolean(charging);
+    if (player.charging) {
+      player.anim = 'charge';
+      player.vx = 0;
+    } else if (player.anim === 'charge') {
+      player.anim = 'idle';
+    }
+  }
+
+  public triggerDash(socketId: string): void {
+    const player = this.players.get(socketId);
+    if (!player || !player.alive) return;
+    const now = Date.now();
+    player.charging = false;
+    player.invulnUntil = now + 240;
+    player.anim = 'dash';
+    player.attackAnimUntil = now + 180;
+  }
+
   public handleMove(socketId: string, payload: MovePayload): void {
     const player = this.players.get(socketId);
     if (!player || !player.alive) return;
@@ -633,7 +674,7 @@ export class GameWorld {
 
     const mapWidth = MAP_CONFIGS[player.mapId].width;
     const effectiveSpeed = this.computeSpeed(player);
-    const maxDx = effectiveSpeed * dt * 2.4 + 55;
+    const maxDx = effectiveSpeed * dt * 2.6 + (now < player.invulnUntil ? 220 : 65);
     const clampedX = Math.max(36, Math.min(mapWidth - 36, Number(payload.x) || player.x));
     const dx = clampedX - player.x;
     if (Math.abs(dx) <= maxDx) {
@@ -648,7 +689,9 @@ export class GameWorld {
     player.vy = Math.max(-700, Math.min(900, Number(payload.vy) || 0));
     player.facing = payload.facing === -1 ? -1 : 1;
 
-    if (now > player.attackAnimUntil) {
+    if (Math.abs(dx) > 4) player.charging = false;
+
+    if (now > player.attackAnimUntil && !player.charging) {
       player.anim = payload.anim === 'run' || payload.anim === 'jump' ? payload.anim : 'idle';
     }
   }
@@ -669,13 +712,28 @@ export class GameWorld {
       player.lastPunchAt = now;
     } else {
       if (now - player.lastBlastAt < effectiveCooldown - 30) return;
+      if (player.mp < COMBAT_CONFIG.BLAST_MP_COST) return;
+      player.mp = Math.max(0, player.mp - COMBAT_CONFIG.BLAST_MP_COST);
       player.lastBlastAt = now;
     }
 
+    player.charging = false;
     player.facing = payload.facing === -1 ? -1 : 1;
     player.anim = skillType;
     player.attackAnimUntil = now + (skillType === 'punch' ? 250 : 340);
     player.lastCombatAt = now;
+
+    // 3-Hit Punch Combo tracker
+    let comboStep: 1 | 2 | 3 = 1;
+    if (skillType === 'punch') {
+      if (now <= player.comboExpiresAt) {
+        comboStep = player.comboStep === 1 ? 2 : player.comboStep === 2 ? 3 : 1;
+      } else {
+        comboStep = 1;
+      }
+      player.comboStep = comboStep;
+      player.comboExpiresAt = now + COMBAT_CONFIG.COMBO_WINDOW_MS;
+    }
 
     this.callbacks.onAttack({
       playerId: player.id,
@@ -683,6 +741,7 @@ export class GameWorld {
       classId: player.classId,
       skill: skillType,
       skillLevel: skillLv,
+      comboStep: skillType === 'punch' ? comboStep : undefined,
       x: Math.round(player.x),
       y: Math.round(player.y),
       facing: player.facing,
@@ -694,14 +753,17 @@ export class GameWorld {
         ? player.upgrades.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel
         : player.upgrades.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel;
     const gearAtkBonus = this.computeGearAtk(player);
+    const comboMult = skillType === 'punch' ? (comboStep === 3 ? 1.4 : comboStep === 2 ? 1.15 : 1.0) : 1.0;
     const finalDamage = Math.round(
-      (skill.damage + levelBonus + upgradeBonus + gearAtkBonus) * getSkillDamageMultiplier(skillLv)
+      (skill.damage + levelBonus + upgradeBonus + gearAtkBonus) * getSkillDamageMultiplier(skillLv) * comboMult
     );
 
     if (skillType === 'punch') {
-      // Lv.5 expands punch hitbox dramatically to cleave multiple enemies/dummies!
-      const rangeMult = skillLv >= 5 ? 3.2 : 1 + (skillLv - 1) * 0.15;
-      this.resolveMeleeAttack(player, finalDamage, Math.round(skill.range * rangeMult), skillLv);
+      const rangeMult = skillLv >= 5 ? 3.2 : 1 + (skillLv - 1) * 0.15 + (comboStep === 3 ? 0.25 : 0);
+      const hitAny = this.resolveMeleeAttack(player, finalDamage, Math.round(skill.range * rangeMult), skillLv, comboStep);
+      if (hitAny) {
+        player.mp = Math.min(player.maxMp, player.mp + COMBAT_CONFIG.PUNCH_MP_GAIN);
+      }
     } else {
       const rangeMult = skillLv >= 5 ? 1.55 : 1 + (skillLv - 1) * 0.08;
       this.spawnProjectile(
@@ -715,8 +777,15 @@ export class GameWorld {
     }
   }
 
-  private resolveMeleeAttack(player: ServerPlayer, damage: number, range: number, skillLv: number): void {
-    const knockMult = skillLv >= 5 ? 2.8 : 1;
+  private resolveMeleeAttack(
+    player: ServerPlayer,
+    damage: number,
+    range: number,
+    skillLv: number,
+    comboStep: 1 | 2 | 3
+  ): boolean {
+    let hitAny = false;
+    const knockMult = (skillLv >= 5 ? 2.8 : 1) * (comboStep === 3 ? 1.7 : 1);
     const yTolerance = skillLv >= 5 ? 140 : 76;
     if (player.mapId === 'rung_linh_thu') {
       for (const monster of this.monsters.values()) {
@@ -727,7 +796,8 @@ export class GameWorld {
         const effectiveRange = range + def.width * 0.5;
         const inFront = player.facing === 1 ? dx >= -24 && dx <= effectiveRange : dx <= 24 && dx >= -effectiveRange;
         if (inFront && dy <= yTolerance) {
-          this.damageMonster(monster, player, damage, 'punch', skillLv);
+          hitAny = true;
+          this.damageMonster(monster, player, damage, 'punch', skillLv, comboStep === 3);
           monster.x = Math.max(
             80,
             Math.min(
@@ -744,10 +814,12 @@ export class GameWorld {
         const effectiveRange = range + 38;
         const inFront = player.facing === 1 ? dx >= -24 && dx <= effectiveRange : dx <= 24 && dx >= -effectiveRange;
         if (inFront && dy <= yTolerance) {
-          this.damageDummy(dummy, player, damage, 'punch', skillLv);
+          hitAny = true;
+          this.damageDummy(dummy, player, damage, 'punch', skillLv, comboStep === 3);
         }
       }
     }
+    return hitAny;
   }
 
   private damageDummy(
@@ -755,7 +827,8 @@ export class GameWorld {
     attacker: ServerPlayer,
     damage: number,
     skill: 'punch' | 'blast',
-    skillLevel: number
+    skillLevel: number,
+    isCrit = false
   ): void {
     const now = Date.now();
     dummy.lastHitAt = now;
@@ -768,6 +841,7 @@ export class GameWorld {
       amount: damage,
       x: dummy.x,
       y: dummy.y - 78,
+      isCrit,
       skill,
       skillLevel,
     });
@@ -806,7 +880,8 @@ export class GameWorld {
     attacker: ServerPlayer,
     damage: number,
     skill: 'punch' | 'blast',
-    skillLevel: number
+    skillLevel: number,
+    isCrit = false
   ): void {
     if (!monster.alive) return;
     const now = Date.now();
@@ -822,6 +897,7 @@ export class GameWorld {
       amount: damage,
       x: Math.round(monster.x),
       y: Math.round(monster.y - MONSTER_DEFINITIONS[monster.type].height),
+      isCrit,
       skill,
       skillLevel,
     });
@@ -962,18 +1038,33 @@ export class GameWorld {
   }
 
   private updatePlayers(now: number): void {
+    const tickSec = WORLD_CONFIG.SERVER_TICK_MS / 1000;
     for (const player of this.players.values()) {
       if (!player.alive && player.respawnAt && now >= player.respawnAt) {
         player.alive = true;
         player.hp = player.maxHp;
+        player.mp = player.maxMp;
+        player.charging = false;
         player.mapId = 'rung_linh_thu';
         player.x = WORLD_CONFIG.SPAWN_X;
         player.y = WORLD_CONFIG.GROUND_Y;
         player.anim = 'idle';
         player.respawnAt = undefined;
-      } else if (player.alive && player.hp < player.maxHp && (player.mapId === 'lang_linh_thu' || now - player.lastCombatAt > 4000)) {
-        if (now % 1000 < WORLD_CONFIG.SERVER_TICK_MS) {
-          player.hp = Math.min(player.maxHp, player.hp + Math.max(6, Math.floor(player.maxHp * 0.08)));
+      } else if (player.alive) {
+        if (player.charging) {
+          // Ki Charging: rapid MP & HP recovery!
+          player.mp = Math.min(player.maxMp, player.mp + COMBAT_CONFIG.CHARGE_MP_PER_SEC * tickSec);
+          player.hp = Math.min(player.maxHp, player.hp + COMBAT_CONFIG.CHARGE_HP_PER_SEC * tickSec);
+        } else {
+          // Passive gentle MP regen
+          if (player.mp < player.maxMp) {
+            player.mp = Math.min(player.maxMp, player.mp + 4 * tickSec);
+          }
+          if (player.hp < player.maxHp && (player.mapId === 'lang_linh_thu' || now - player.lastCombatAt > 4000)) {
+            if (now % 1000 < WORLD_CONFIG.SERVER_TICK_MS) {
+              player.hp = Math.min(player.maxHp, player.hp + Math.max(6, Math.floor(player.maxHp * 0.08)));
+            }
+          }
         }
       }
     }
@@ -1132,6 +1223,7 @@ export class GameWorld {
   private damagePlayer(player: ServerPlayer, monster: ServerMonster, damage: number): void {
     if (!player.alive) return;
     const now = Date.now();
+    if (now < player.invulnUntil) return; // Dash i-frames!
     const def = this.computeDefense(player);
     const mitigated = Math.max(1, damage - Math.floor(def * 0.4));
     player.hp = Math.max(0, player.hp - mitigated);

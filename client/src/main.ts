@@ -60,6 +60,8 @@ const hudName = document.getElementById('hud-player-name')!;
 const hudLevel = document.getElementById('hud-player-level')!;
 const hudHpFill = document.getElementById('hud-hp-fill')!;
 const hudHpText = document.getElementById('hud-hp-text')!;
+const hudMpFill = document.getElementById('hud-mp-fill')!;
+const hudMpText = document.getElementById('hud-mp-text')!;
 const hudClassBadge = document.getElementById('hud-class-badge')!;
 const hudExpText = document.getElementById('hud-exp-text')!;
 const hudExpFill = document.getElementById('hud-exp-fill')!;
@@ -67,6 +69,15 @@ const hudGoldText = document.getElementById('hud-gold-text')!;
 const respawnBanner = document.getElementById('respawn-banner')!;
 const questTracker = document.getElementById('quest-tracker')!;
 const btnOpenBag = document.getElementById('btn-open-bag')!;
+const btnQuickMute = document.getElementById('btn-quick-mute')!;
+
+const bossHpPanel = document.getElementById('boss-hp-panel')!;
+const bossHpName = document.getElementById('boss-hp-name')!;
+const bossHpNumbers = document.getElementById('boss-hp-numbers')!;
+const bossHpFill = document.getElementById('boss-hp-fill')!;
+
+const comboCounter = document.getElementById('combo-counter')!;
+const comboCountNum = document.getElementById('combo-count-num')!;
 
 const minimapTitle = document.getElementById('minimap-title')!;
 const minimapLegend = document.getElementById('minimap-legend')!;
@@ -79,8 +90,10 @@ const skillNamePunch = document.getElementById('skill-name-punch')!;
 const skillNameBlast = document.getElementById('skill-name-blast')!;
 const skillCdPunch = document.getElementById('skill-cd-punch')!;
 const skillCdBlast = document.getElementById('skill-cd-blast')!;
+const skillCdDash = document.getElementById('skill-cd-dash')!;
 const skillSlotPunch = document.getElementById('skill-slot-punch')!;
 const skillSlotBlast = document.getElementById('skill-slot-blast')!;
+const skillSlotDash = document.getElementById('skill-slot-dash')!;
 const skillLvPunch = document.getElementById('skill-lv-punch')!;
 const skillLvBlast = document.getElementById('skill-lv-blast')!;
 
@@ -243,13 +256,13 @@ function updateClassIcons(classId: MartialClassId): void {
   skillNameBlast.textContent = def.skills.blast.name;
 }
 
-const cooldownEnds: Record<SkillType, number> = { punch: 0, blast: 0 };
+const cooldownEnds: Record<SkillType | 'dash', number> = { punch: 0, blast: 0, dash: 0 };
 
 function startCooldownTicker(): void {
   const tick = () => {
     const now = performance.now();
-    (['punch', 'blast'] as SkillType[]).forEach((sk) => {
-      const el = sk === 'punch' ? skillCdPunch : skillCdBlast;
+    (['punch', 'blast', 'dash'] as Array<SkillType | 'dash'>).forEach((sk) => {
+      const el = sk === 'punch' ? skillCdPunch : sk === 'blast' ? skillCdBlast : skillCdDash;
       const remain = cooldownEnds[sk] - now;
       if (remain > 0) {
         el.classList.remove('hidden');
@@ -261,6 +274,25 @@ function startCooldownTicker(): void {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+}
+
+let comboCount = 0;
+let comboHideTimer: number | null = null;
+function triggerComboHit(): void {
+  comboCount += 1;
+  comboCountNum.textContent = String(comboCount);
+  comboCounter.classList.remove('hidden', 'combo-hot', 'combo-insane');
+  if (comboCount >= 10) comboCounter.classList.add('combo-insane');
+  else if (comboCount >= 5) comboCounter.classList.add('combo-hot');
+
+  comboCounter.style.transform = 'scale(1.24)';
+  setTimeout(() => (comboCounter.style.transform = 'scale(1)'), 90);
+
+  if (comboHideTimer !== null) clearTimeout(comboHideTimer);
+  comboHideTimer = window.setTimeout(() => {
+    comboCount = 0;
+    comboCounter.classList.add('hidden');
+  }, 3400);
 }
 
 function escapeHtml(str: string): string {
@@ -739,6 +771,12 @@ const hudBridge: HudBridge = {
     hudHpFill.style.width = `${hpPct}%`;
     hudHpText.textContent = `${player.hp}/${player.maxHp}`;
 
+    const mp = player.mp ?? 100;
+    const maxMp = player.maxMp ?? 100;
+    const mpPct = Math.max(0, Math.min(100, (mp / Math.max(1, maxMp)) * 100));
+    hudMpFill.style.width = `${mpPct}%`;
+    hudMpText.textContent = `KI ${mp}/${maxMp}`;
+
     const expPct = Math.min(100, Math.floor((player.exp / Math.max(1, player.expToNext)) * 100));
     hudExpText.textContent = `EXP: ${expPct}% (${player.exp}/${player.expToNext})`;
     hudExpFill.style.width = `${expPct}%`;
@@ -772,11 +810,22 @@ const hudBridge: HudBridge = {
 
     respawnBanner.classList.toggle('hidden', player.alive);
   },
-  onCooldownTrigger: (skill: SkillType, cooldownMs: number) => {
+  onCooldownTrigger: (skill: SkillType | 'dash', cooldownMs: number) => {
     cooldownEnds[skill] = performance.now() + cooldownMs;
   },
   onMinimapUpdate: (snapshot, selfId, currentMap) => {
     drawMinimap(snapshot, selfId, currentMap);
+  },
+  onComboHit: () => triggerComboHit(),
+  onBossUpdate: (boss) => {
+    if (!boss) {
+      bossHpPanel.classList.add('hidden');
+      return;
+    }
+    bossHpPanel.classList.remove('hidden');
+    bossHpName.textContent = `😈 ${boss.name}`;
+    bossHpNumbers.textContent = `${boss.hp}/${boss.maxHp}`;
+    bossHpFill.style.width = `${Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100))}%`;
   },
   onMapChanged: (mapId: MapId) => {
     minimapTitle.textContent = MAP_CONFIGS[mapId].name;
@@ -922,6 +971,17 @@ document.getElementById('phaser-container')?.addEventListener('mousedown', () =>
 
 skillSlotPunch.addEventListener('click', () => activeScene?.tryTriggerSkill('punch'));
 skillSlotBlast.addEventListener('click', () => activeScene?.tryTriggerSkill('blast'));
+skillSlotDash.addEventListener('click', () => activeScene?.tryTriggerDash());
+
+function syncSoundButtons(): void {
+  btnToggleSound.textContent = `Âm thanh: ${soundFX.enabled ? 'BẬT' : 'TẮT'}`;
+  btnQuickMute.textContent = soundFX.enabled ? '🔊 Nhạc' : '🔇 Tắt';
+}
+
+btnQuickMute.addEventListener('click', () => {
+  soundFX.setEnabled(!soundFX.enabled);
+  syncSoundButtons();
+});
 
 // Reliable Upgrade Button & Player Card click handlers
 hudUpgradePill.addEventListener('click', (e) => {
@@ -1004,8 +1064,8 @@ window.addEventListener('keydown', (e) => {
 btnResume.addEventListener('click', closeAllModals);
 
 btnToggleSound.addEventListener('click', () => {
-  soundFX.enabled = !soundFX.enabled;
-  btnToggleSound.textContent = `Âm thanh: ${soundFX.enabled ? 'BẬT' : 'TẮT'}`;
+  soundFX.setEnabled(!soundFX.enabled);
+  syncSoundButtons();
 });
 
 document.querySelectorAll('.btn-class-switch').forEach((btn) => {

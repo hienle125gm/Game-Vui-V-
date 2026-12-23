@@ -55,6 +55,14 @@ export class GameSocket {
     this.socket?.emit('player:attack', payload);
   }
 
+  public setCharging(charging: boolean): void {
+    this.socket?.emit('player:charge', { charging });
+  }
+
+  public sendDash(): void {
+    this.socket?.emit('player:dash');
+  }
+
   public changeMap(mapId: MapId): void {
     this.socket?.emit('player:change_map', { mapId });
   }

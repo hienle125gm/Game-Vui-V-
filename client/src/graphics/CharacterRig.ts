@@ -24,6 +24,7 @@ const SET_AURA: Record<GearSetId, number> = {
 export class CharacterRig {
   public readonly root: Phaser.GameObjects.Container;
   private readonly auraGlow: Phaser.GameObjects.Image;
+  private readonly kiChargeSprite: Phaser.GameObjects.Image;
   private readonly charSprite: Phaser.GameObjects.Sprite;
   private readonly weaponPivot: Phaser.GameObjects.Container;
   private readonly weaponSprite: Phaser.GameObjects.Image;
@@ -56,6 +57,13 @@ export class CharacterRig {
       .setAlpha(0.3)
       .setVisible(false);
 
+    this.kiChargeSprite = scene.add
+      .image(0, -56, 'ki_charge_aura')
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(1.05)
+      .setAlpha(0.85)
+      .setVisible(false);
+
     this.charSprite = scene.add.sprite(0, 0, `char_${classId}`).setOrigin(0.5, 0.97);
 
     this.weaponPivot = scene.add.container(22, -44);
@@ -66,7 +74,7 @@ export class CharacterRig {
       .setVisible(false);
     this.weaponPivot.add(this.weaponSprite);
 
-    this.root.add([this.auraGlow, this.charSprite, this.weaponPivot]);
+    this.root.add([this.auraGlow, this.kiChargeSprite, this.charSprite, this.weaponPivot]);
     this.applyTexture();
   }
 
@@ -141,7 +149,7 @@ export class CharacterRig {
     x: number,
     y: number,
     facing: 1 | -1,
-    state: 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'dead',
+    state: 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead',
     now: number,
     dt: number
   ): void {
@@ -169,6 +177,17 @@ export class CharacterRig {
       tTilt = -88;
       tOffY = 14;
       tWA = 60;
+    } else if (state === 'charge') {
+      // Intense Ki Charging tremor + aura surge!
+      tOffX = Math.sin(t * 16) * 2.2;
+      tScaleX = 1.05;
+      tScaleY = 0.95 + Math.sin(t * 10) * 0.025;
+      tWA = -36;
+    } else if (state === 'dash') {
+      tTilt = 16;
+      tScaleX = 1.16;
+      tScaleY = 0.88;
+      tWA = 44;
     } else if (inPunch) {
       if (now - this.attackStartAt < 65) {
         tOffX = -5; tTilt = -6; tScaleX = 0.95; tScaleY = 1.05;
@@ -215,6 +234,12 @@ export class CharacterRig {
 
     this.weaponPivot.setPosition(this.curOffsetX + this.curWeaponX, this.curOffsetY + this.curWeaponY);
     this.weaponPivot.setAngle(this.curWeaponAngle);
+
+    this.kiChargeSprite.setVisible(state === 'charge');
+    if (state === 'charge') {
+      this.kiChargeSprite.setScale(1.0 + Math.sin(t * 6) * 0.14, 1.05 + Math.cos(t * 7) * 0.14);
+      this.kiChargeSprite.setAlpha(0.7 + Math.abs(Math.sin(t * 5)) * 0.28);
+    }
 
     if (this.auraGlow.visible) {
       this.auraGlow.setPosition(this.curOffsetX, this.curOffsetY - 48);

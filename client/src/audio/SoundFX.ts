@@ -1,6 +1,9 @@
 class SoundFXManager {
   private ctx: AudioContext | null = null;
   public enabled = true;
+  private bgmTimer: number | null = null;
+  private bgmMode: 'village' | 'forest' = 'forest';
+  private bgmStep = 0;
 
   private ensureContext(): AudioContext | null {
     if (!this.enabled) return null;
@@ -14,6 +17,103 @@ class SoundFXManager {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  public setEnabled(val: boolean): void {
+    this.enabled = val;
+    if (!val) this.stopBgm();
+    else this.startBgm(this.bgmMode);
+  }
+
+  public startBgm(mode: 'village' | 'forest'): void {
+    this.bgmMode = mode;
+    if (!this.enabled) return;
+    if (this.bgmTimer !== null) return;
+    // East Asian Pentatonic scale (D major pentatonic: D, E, F#, A, B)
+    const villageNotes = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 440.0, 369.99];
+    const forestNotes = [293.66, 440.0, 369.99, 493.88, 587.33, 493.88, 440.0, 329.63];
+
+    this.bgmTimer = window.setInterval(() => {
+      if (!this.enabled) return;
+      const ctx = this.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+      const seq = this.bgmMode === 'village' ? villageNotes : forestNotes;
+      const freq = seq[this.bgmStep % seq.length];
+      this.bgmStep++;
+
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = this.bgmMode === 'village' ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      const vol = this.bgmMode === 'village' ? 0.032 : 0.038;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.52);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.54);
+    }, 520);
+  }
+
+  public stopBgm(): void {
+    if (this.bgmTimer !== null) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
+  public playCoin(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [987.77, 1318.51].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.055);
+      gain.gain.setValueAtTime(0.11, now + i * 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.055);
+      osc.stop(now + i * 0.055 + 0.15);
+    });
+  }
+
+  public playDash(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + 0.14);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  public playChargePulse(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(175, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.22);
+    gain.gain.setValueAtTime(0.055, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
   }
 
   public playPunch(): void {

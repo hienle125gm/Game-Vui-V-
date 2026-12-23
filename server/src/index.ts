@@ -96,6 +96,14 @@ io.on('connection', (socket) => {
     world.handleAttack(socket.id, payload);
   });
 
+  socket.on('player:charge', (payload: { charging: boolean }) => {
+    world.setCharging(socket.id, Boolean(payload?.charging));
+  });
+
+  socket.on('player:dash', () => {
+    world.triggerDash(socket.id);
+  });
+
   socket.on('player:change_map', (payload: { mapId: MapId }) => {
     const updated = world.changeMap(socket.id, payload?.mapId);
     if (updated) {

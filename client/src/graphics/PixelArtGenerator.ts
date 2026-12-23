@@ -566,4 +566,85 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
 
     scene.textures.addCanvas('vfx_explosion_lv5', c);
   }
+
+  // 12. Shiny Gold Coin (Loot Drop)
+  if (!scene.textures.exists('loot_coin')) {
+    const [c, ctx] = createSmoothCanvas(28, 28);
+    const g = ctx.createRadialGradient(11, 10, 2, 14, 14, 12);
+    g.addColorStop(0, '#fff9db');
+    g.addColorStop(0.5, '#ffd43b');
+    g.addColorStop(1, '#d97706');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(14, 14, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = '#fff3bf';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(10.5, 10.5, 7, 7);
+    scene.textures.addCanvas('loot_coin', c);
+  }
+
+  // 13. Scorched Ground Crater / Crack Decal (for Lv.5 impacts!)
+  if (!scene.textures.exists('ground_crater')) {
+    const [c, ctx] = createSmoothCanvas(180, 56);
+    const g = ctx.createRadialGradient(90, 28, 8, 90, 28, 82);
+    g.addColorStop(0, 'rgba(20, 10, 5, 0.82)');
+    g.addColorStop(0.45, 'rgba(65, 25, 8, 0.55)');
+    g.addColorStop(0.8, 'rgba(255, 95, 15, 0.25)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(90, 28, 84, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 160, 40, 0.72)';
+    ctx.lineWidth = 2.2;
+    const rays = [
+      [90, 28, 22, 18],
+      [90, 28, 42, 46],
+      [90, 28, 158, 16],
+      [90, 28, 146, 44],
+      [90, 28, 86, 8],
+      [90, 28, 96, 50],
+    ];
+    for (const [x1, y1, x2, y2] of rays) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo((x1 + x2) / 2 + 5, (y1 + y2) / 2 - 3);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    scene.textures.addCanvas('ground_crater', c);
+  }
+
+  // 14. Ki Charging Aura Cylinder (Dragon Ball style!)
+  if (!scene.textures.exists('ki_charge_aura')) {
+    const [c, ctx] = createSmoothCanvas(128, 160);
+    const g = ctx.createRadialGradient(64, 110, 10, 64, 90, 62);
+    g.addColorStop(0, 'rgba(255, 255, 240, 0.95)');
+    g.addColorStop(0.4, 'rgba(90, 225, 255, 0.65)');
+    g.addColorStop(0.75, 'rgba(255, 212, 59, 0.4)');
+    g.addColorStop(1, 'rgba(255, 212, 59, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(16, 154);
+    ctx.quadraticCurveTo(10, 72, 64, 8);
+    ctx.quadraticCurveTo(118, 72, 112, 154);
+    ctx.closePath();
+    ctx.fill();
+    scene.textures.addCanvas('ki_charge_aura', c);
+  }
+
+  // 15. Falling Leaf / Cherry Blossom Petal
+  if (!scene.textures.exists('leaf_petal')) {
+    const [c, ctx] = createSmoothCanvas(16, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(8, 6, 7, 4, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('leaf_petal', c);
+  }
 }

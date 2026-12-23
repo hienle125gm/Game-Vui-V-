@@ -89,6 +89,16 @@ export const VILLAGE_NPCS = {
 
 export const SKILL_MAX_LEVEL = 5;
 
+export const COMBAT_CONFIG = {
+  BASE_MAX_MP: 100,
+  BLAST_MP_COST: 22,
+  PUNCH_MP_GAIN: 6,
+  CHARGE_MP_PER_SEC: 28,
+  CHARGE_HP_PER_SEC: 14,
+  DASH_COOLDOWN_MS: 1800,
+  COMBO_WINDOW_MS: 1200,
+} as const;
+
 export const SKILL_BOOK_COSTS: Record<number, number> = {
   2: 100,
   3: 300,
@@ -602,6 +612,9 @@ export interface PlayerState {
   facing: 1 | -1;
   hp: number;
   maxHp: number;
+  mp: number;
+  maxMp: number;
+  charging: boolean;
   level: number;
   exp: number;
   expToNext: number;
@@ -617,7 +630,7 @@ export interface PlayerState {
   chest: string[];
   quests: Record<string, PlayerQuestProgress>;
   alive: boolean;
-  anim: 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'dead';
+  anim: 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
 }
 
 export interface MonsterState {
@@ -718,6 +731,7 @@ export interface AttackBroadcast {
   classId: MartialClassId;
   skill: SkillType;
   skillLevel: number;
+  comboStep?: 1 | 2 | 3;
   x: number;
   y: number;
   facing: 1 | -1;
