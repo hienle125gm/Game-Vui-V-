@@ -323,42 +323,67 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
     scene.textures.addCanvas('portal_vortex', c);
   }
 
-  // 7. Equippable Swords (rendered directly in character's hand!)
+  // 7. Equippable Swords (rendered directly inside CharacterRig's articulated hand!)
   const swordDefs = [
-    { key: 'weapon_sword_thanh_phong', blade: '#66f0ff', edge: '#e6ffff', hilt: '#20c997' },
-    { key: 'weapon_sword_huyet_long', blade: '#ff4d4f', edge: '#ffd43b', hilt: '#8c1d18' },
-    { key: 'weapon_sword_thien_loi', blade: '#ffd43b', edge: '#ffffff', hilt: '#f08c00' },
+    { key: 'weapon_sword_thanh_phong', blade: '#66f0ff', edge: '#e6ffff', hilt: '#20c997', width: 5 },
+    { key: 'weapon_sword_huyet_long', blade: '#ff4d4f', edge: '#ffd43b', hilt: '#8c1d18', width: 6 },
+    { key: 'weapon_sword_thien_loi', blade: '#ffd43b', edge: '#ffffff', hilt: '#f08c00', width: 6 },
+    { key: 'weapon_sword_than_long', blade: '#ffe066', edge: '#ffffff', hilt: '#1e4794', width: 7 },
+    { key: 'weapon_sword_hoa_ma', blade: '#ff3b1f', edge: '#ffd43b', hilt: '#2f181c', width: 8 },
   ];
   for (const sw of swordDefs) {
     if (scene.textures.exists(sw.key)) continue;
-    const [c, ctx] = createSmoothCanvas(72, 72);
+    const [c, ctx] = createSmoothCanvas(84, 84);
     ctx.save();
-    ctx.translate(16, 56);
+    ctx.translate(18, 64);
     ctx.rotate(-Math.PI * 0.28);
-    // Outer glow
     ctx.shadowColor = sw.blade;
-    ctx.shadowBlur = 10;
-    // Blade
+    ctx.shadowBlur = 12;
+    // Blade silhouette
     ctx.fillStyle = sw.blade;
     ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.lineTo(48, -5);
-    ctx.lineTo(58, 0);
-    ctx.lineTo(48, 5);
-    ctx.lineTo(0, 4);
+    ctx.moveTo(0, -sw.width);
+    ctx.lineTo(54, -sw.width - 1);
+    ctx.lineTo(68, 0);
+    ctx.lineTo(54, sw.width + 1);
+    ctx.lineTo(0, sw.width);
     ctx.closePath();
     ctx.fill();
-    // Bright center ridge
+    // Sharp inner glowing ridge
     ctx.fillStyle = sw.edge;
-    ctx.fillRect(4, -1.5, 46, 3);
-    // Guard & hilt
+    ctx.fillRect(4, -2, 54, 4);
+    // Ornate crossguard & pommel
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#ffd43b';
-    ctx.fillRect(-3, -10, 6, 20);
+    ctx.fillRect(-4, -12, 7, 24);
     ctx.fillStyle = sw.hilt;
-    ctx.fillRect(-14, -3, 12, 6);
+    ctx.fillRect(-16, -3.5, 13, 7);
+    ctx.fillStyle = '#ffd43b';
+    ctx.beginPath();
+    ctx.arc(-16, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
     scene.textures.addCanvas(sw.key, c);
+  }
+
+  // 7b. Curved Sword Slash Arc VFX (when attacking while holding a weapon!)
+  if (!scene.textures.exists('vfx_sword_slash')) {
+    const [c, ctx] = createSmoothCanvas(140, 140);
+    ctx.save();
+    ctx.translate(46, 70);
+    const grad = ctx.createLinearGradient(0, -60, 70, 60);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.85, 'rgba(255,255,255,1)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 18;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, -Math.PI * 0.48, Math.PI * 0.45);
+    ctx.stroke();
+    ctx.restore();
+    scene.textures.addCanvas('vfx_sword_slash', c);
   }
 
   // 8. Training yard wooden stage

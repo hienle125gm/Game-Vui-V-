@@ -240,7 +240,18 @@ export class GameWorld {
     const lvHp = (p.level - 1) * 25;
     const upgHp = p.upgrades.hp * STAT_UPGRADE_CONFIGS.hp.bonusPerLevel;
     const armorHp = p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor] ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusHp : 0;
-    return baseHp + lvHp + upgHp + armorHp;
+    const weaponHp = p.equippedWeapon && EQUIPMENT_DEFINITIONS[p.equippedWeapon] ? EQUIPMENT_DEFINITIONS[p.equippedWeapon].bonusHp : 0;
+    return baseHp + lvHp + upgHp + armorHp + weaponHp;
+  }
+
+  private computeSpeed(p: ServerPlayer): number {
+    const baseSpd = CLASS_DEFINITIONS[p.classId].speed;
+    const upgSpd = p.upgrades.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
+    const armorSpd =
+      p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor]?.bonusSpeed
+        ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusSpeed!
+        : 0;
+    return baseSpd + upgSpd + armorSpd;
   }
 
   public addPlayer(socketId: string, payload: JoinPayload): PlayerState {
@@ -532,8 +543,7 @@ export class GameWorld {
     player.lastMoveAt = now;
 
     const mapWidth = MAP_CONFIGS[player.mapId].width;
-    const def = CLASS_DEFINITIONS[player.classId];
-    const effectiveSpeed = def.speed + player.upgrades.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
+    const effectiveSpeed = this.computeSpeed(player);
     const maxDx = effectiveSpeed * dt * 2.4 + 55;
     const clampedX = Math.max(36, Math.min(mapWidth - 36, Number(payload.x) || player.x));
     const dx = clampedX - player.x;
@@ -595,7 +605,11 @@ export class GameWorld {
       player.equippedWeapon && EQUIPMENT_DEFINITIONS[player.equippedWeapon]
         ? EQUIPMENT_DEFINITIONS[player.equippedWeapon].bonusAtk
         : 0;
-    const finalDamage = skill.damage + levelBonus + upgradeBonus + weaponBonus;
+    const armorAtkBonus =
+      player.equippedArmor && EQUIPMENT_DEFINITIONS[player.equippedArmor]
+        ? EQUIPMENT_DEFINITIONS[player.equippedArmor].bonusAtk
+        : 0;
+    const finalDamage = skill.damage + levelBonus + upgradeBonus + weaponBonus + armorAtkBonus;
 
     if (skillType === 'punch') {
       this.resolveMeleeAttack(player, finalDamage, skill.range);

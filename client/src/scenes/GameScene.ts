@@ -18,17 +18,18 @@ import {
   WorldSnapshot,
 } from '@shared/types';
 import { generateAllGameTextures, preloadGameAssets } from '../graphics/PixelArtGenerator';
+import { CharacterRig } from '../graphics/CharacterRig';
 import { gameSocket, JoinedData } from '../network/socket';
 import { soundFX } from '../audio/SoundFX';
 
 interface PlayerVisual {
-  sprite: Phaser.GameObjects.Sprite;
-  weaponSprite: Phaser.GameObjects.Image;
-  armorAura: Phaser.GameObjects.Image;
+  rig: CharacterRig;
   shadow: Phaser.GameObjects.Image;
   nameText: Phaser.GameObjects.Text;
   hpBg: Phaser.GameObjects.Rectangle;
   hpBar: Phaser.GameObjects.Rectangle;
+  curX: number;
+  curY: number;
   targetX: number;
   targetY: number;
   mapId: MapId;
@@ -39,7 +40,6 @@ interface PlayerVisual {
   anim: PlayerState['anim'];
   attackUntil: number;
   alive: boolean;
-  baseScale: number;
 }
 
 interface MonsterVisual {
@@ -543,24 +543,10 @@ export class GameScene extends Phaser.Scene {
         this.playerVisuals.set(p.id, vis);
       }
 
-      if (vis.classId !== p.classId) {
-        vis.classId = p.classId;
-        vis.sprite.setTexture(`char_${p.classId}`);
-      }
-
-      // Sync visual equipment (weapon + armor outfit)
+      vis.classId = p.classId;
       vis.equippedWeapon = p.equippedWeapon;
       vis.equippedArmor = p.equippedArmor;
-      if (p.equippedWeapon && this.textures.exists(`weapon_${p.equippedWeapon}`)) {
-        vis.weaponSprite.setTexture(`weapon_${p.equippedWeapon}`);
-      }
-      if (p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor]) {
-        const eq = EQUIPMENT_DEFINITIONS[p.equippedArmor];
-        vis.sprite.setTint(eq.tintHex);
-        vis.armorAura.setTint(parseInt(eq.color.replace('#', ''), 16));
-      } else {
-        vis.sprite.clearTint();
-      }
+      vis.rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor);
 
       vis.mapId = p.mapId;
       vis.alive = p.alive;
@@ -572,25 +558,21 @@ export class GameScene extends Phaser.Scene {
       }
 
       const sameMap = p.mapId === this.currentMap;
-      vis.sprite.setVisible(sameMap);
+      vis.rig.setVisible(sameMap);
       vis.shadow.setVisible(sameMap);
       vis.nameText.setVisible(sameMap);
       vis.hpBg.setVisible(sameMap);
       vis.hpBar.setVisible(sameMap);
-      vis.weaponSprite.setVisible(sameMap && Boolean(p.equippedWeapon) && p.alive);
-      vis.armorAura.setVisible(sameMap && Boolean(p.equippedArmor) && p.alive);
 
       vis.nameText.setText(`${p.name} (Lv.${p.level})`);
       const hpRatio = Math.max(0, Math.min(1, p.hp / Math.max(1, p.maxHp)));
       vis.hpBar.width = 56 * hpRatio;
-      vis.sprite.setAlpha(p.alive ? 1 : 0.35);
+      vis.rig.root.setAlpha(p.alive ? 1 : 0.4);
     }
 
     for (const [id, vis] of this.playerVisuals.entries()) {
       if (!activePlayerIds.has(id)) {
-        vis.sprite.destroy();
-        vis.weaponSprite.destroy();
-        vis.armorAura.destroy();
+        vis.rig.destroy();
         vis.shadow.destroy();
         vis.nameText.destroy();
         vis.hpBg.destroy();
@@ -701,28 +683,12 @@ export class GameScene extends Phaser.Scene {
 
   private createPlayerVisual(p: PlayerState): PlayerVisual {
     const shadow = this.add.image(p.x, p.y - 2, 'shadow_ellipse').setScale(0.75).setDepth(7);
-    const armorAura = this.add
-      .image(p.x, p.y - 44, 'spark_px')
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setScale(2.6)
-      .setAlpha(0.32)
-      .setDepth(9)
-      .setVisible(false);
-
-    const sprite = this.add.sprite(p.x, p.y, `char_${p.classId}`).setOrigin(0.5, 0.96).setDepth(10);
-    const baseScale = 98 / Math.max(1, sprite.height);
-    sprite.setScale(baseScale);
-
-    const weaponSprite = this.add
-      .image(p.x, p.y - 46, 'weapon_sword_thanh_phong')
-      .setOrigin(0.25, 0.75)
-      .setScale(0.85)
-      .setDepth(11)
-      .setVisible(false);
+    const rig = new CharacterRig(this, p.x, p.y, p.classId);
+    rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor);
 
     const isSelf = p.id === this.selfId;
     const nameText = this.add
-      .text(p.x, p.y - 114, `${p.name} (Lv.${p.level})`, {
+      .text(p.x, p.y - 110, `${p.name} (Lv.${p.level})`, {
         fontFamily: '"Segoe UI", sans-serif',
         fontSize: '12.5px',
         fontStyle: 'bold',
@@ -733,20 +699,20 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(12);
 
-    const hpBg = this.add.rectangle(p.x, p.y - 98, 58, 7, 0x111111, 0.85).setDepth(12);
+    const hpBg = this.add.rectangle(p.x, p.y - 94, 58, 7, 0x111111, 0.85).setDepth(12);
     const hpBar = this.add
-      .rectangle(p.x - 28, p.y - 98, 56, 5, isSelf ? 0x40c057 : 0x339af0, 1)
+      .rectangle(p.x - 28, p.y - 94, 56, 5, isSelf ? 0x40c057 : 0x339af0, 1)
       .setOrigin(0, 0.5)
       .setDepth(13);
 
     return {
-      sprite,
-      weaponSprite,
-      armorAura,
+      rig,
       shadow,
       nameText,
       hpBg,
       hpBar,
+      curX: p.x,
+      curY: p.y,
       targetX: p.x,
       targetY: p.y,
       mapId: p.mapId,
@@ -757,7 +723,6 @@ export class GameScene extends Phaser.Scene {
       anim: p.anim,
       attackUntil: 0,
       alive: p.alive,
-      baseScale,
     };
   }
 
@@ -845,48 +810,37 @@ export class GameScene extends Phaser.Scene {
     if (vis) {
       vis.facing = event.facing;
       vis.anim = event.skill;
-      vis.attackUntil = this.time.now + (event.skill === 'punch' ? 240 : 320);
-
-      if (event.classId === 'phong_anh') {
-        const ghost = this.add
-          .sprite(vis.sprite.x, vis.sprite.y, vis.sprite.texture.key)
-          .setOrigin(0.5, 0.96)
-          .setScale(vis.baseScale)
-          .setFlipX(event.facing === -1)
-          .setTint(0x38d9ff)
-          .setAlpha(0.55)
-          .setDepth(9);
-        this.tweens.add({
-          targets: ghost,
-          x: ghost.x - event.facing * 24,
-          alpha: 0,
-          duration: 240,
-          onComplete: () => ghost.destroy(),
-        });
-      }
+      vis.attackUntil = this.time.now + (event.skill === 'punch' ? 250 : 320);
+      vis.rig.triggerAttack(event.skill, this.time.now);
     }
 
     const skillDef = CLASS_DEFINITIONS[event.classId].skills[event.skill];
-    const colorNum = parseInt(skillDef.color.replace('#', ''), 16);
+    const equippedWeapon = vis?.equippedWeapon ? EQUIPMENT_DEFINITIONS[vis.equippedWeapon] : null;
+    const colorNum = equippedWeapon
+      ? parseInt(equippedWeapon.color.replace('#', ''), 16)
+      : parseInt(skillDef.color.replace('#', ''), 16);
 
     if (event.skill === 'punch') {
+      // Sweeping sword slash arc if holding a sword, else martial fist VFX!
+      const texKey = equippedWeapon ? 'vfx_sword_slash' : `vfx_punch_${event.classId}`;
       const vfx = this.add
-        .image(event.x + event.facing * 42, event.y - 46, `vfx_punch_${event.classId}`)
+        .image(event.x + event.facing * 44, event.y - 44, texKey)
         .setFlipX(event.facing === -1)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setScale(0.45)
         .setDepth(16);
+      if (equippedWeapon) vfx.setTint(colorNum);
 
       this.tweens.add({
         targets: vfx,
         x: vfx.x + event.facing * 18,
-        scale: 1.05,
+        scale: equippedWeapon ? 1.15 : 1.05,
         alpha: 0,
         duration: 210,
         ease: 'Cubic.easeOut',
         onComplete: () => vfx.destroy(),
       });
-      this.spawnBurstParticles(event.x + event.facing * 44, event.y - 46, colorNum, 8);
+      this.spawnBurstParticles(event.x + event.facing * 46, event.y - 44, colorNum, 8);
     } else {
       const ring = this.add
         .image(event.x + event.facing * 32, event.y - 44, 'spark_px')
@@ -940,14 +894,7 @@ export class GameScene extends Phaser.Scene {
     } else if (event.targetType === 'player') {
       const pVis = this.playerVisuals.get(event.targetId);
       if (pVis) {
-        pVis.sprite.setTint(0xff6b6b);
-        this.time.delayedCall(120, () => {
-          if (pVis.equippedArmor && EQUIPMENT_DEFINITIONS[pVis.equippedArmor]) {
-            pVis.sprite.setTint(EQUIPMENT_DEFINITIONS[pVis.equippedArmor].tintHex);
-          } else {
-            pVis.sprite.clearTint();
-          }
-        });
+        pVis.rig.flashHurt();
       }
     }
 
@@ -1122,8 +1069,14 @@ export class GameScene extends Phaser.Scene {
 
     const blocked = this.hudBridge.isInputBlocked();
     const classDef = CLASS_DEFINITIONS[this.selfPlayer.classId];
+    const armorSpeedBonus =
+      this.selfPlayer.equippedArmor && EQUIPMENT_DEFINITIONS[this.selfPlayer.equippedArmor]?.bonusSpeed
+        ? EQUIPMENT_DEFINITIONS[this.selfPlayer.equippedArmor].bonusSpeed!
+        : 0;
     const effectiveSpeed =
-      classDef.speed + (this.selfPlayer.upgrades?.speed || 0) * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
+      classDef.speed +
+      (this.selfPlayer.upgrades?.speed || 0) * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel +
+      armorSpeedBonus;
 
     if (this.selfPlayer.alive && !blocked) {
       const left = this.keys.A.isDown || this.keys.LEFT.isDown;
@@ -1298,10 +1251,10 @@ export class GameScene extends Phaser.Scene {
           state = 'idle';
         }
       } else {
-        const nx = Phaser.Math.Linear(vis.sprite.x, vis.targetX, Math.min(1, dt * 15));
-        const ny = Phaser.Math.Linear(vis.shadow.y + 2, vis.targetY, Math.min(1, dt * 15));
-        x = nx;
-        y = ny;
+        vis.curX = Phaser.Math.Linear(vis.curX, vis.targetX, Math.min(1, dt * 15));
+        vis.curY = Phaser.Math.Linear(vis.curY, vis.targetY, Math.min(1, dt * 15));
+        x = vis.curX;
+        y = vis.curY;
         facing = vis.facing;
         if (!vis.alive) {
           state = 'dead';
@@ -1312,69 +1265,16 @@ export class GameScene extends Phaser.Scene {
         }
       }
 
-      let offsetX = 0;
-      let offsetY = 0;
-      let scaleX = vis.baseScale;
-      let scaleY = vis.baseScale;
-      let angle = 0;
-      let weaponSwing = 0;
-
-      if (state === 'dead') {
-        angle = -90 * facing;
-        offsetY = -12;
-      } else if (state === 'punch') {
-        offsetX = facing * 14;
-        scaleX = vis.baseScale * 1.1;
-        scaleY = vis.baseScale * 0.94;
-        angle = facing * 7;
-        weaponSwing = facing * 52;
-      } else if (state === 'blast') {
-        offsetX = -facing * 6;
-        scaleX = vis.baseScale * 1.08;
-        scaleY = vis.baseScale * 0.96;
-        angle = -facing * 4;
-        weaponSwing = facing * 28;
-      } else if (state === 'jump') {
-        scaleX = vis.baseScale * 0.94;
-        scaleY = vis.baseScale * 1.07;
-      } else if (state === 'run') {
-        // Faster synchronized run cadence matching +35% speed!
-        const stride = Math.sin(t * 3.25);
-        offsetY = -Math.abs(stride) * 8;
-        angle = facing * (6 + stride * 3.5);
-        scaleY = vis.baseScale * (1 + Math.abs(stride) * 0.045);
-        weaponSwing = stride * 10;
-      } else {
-        const breath = Math.sin(t * 0.7);
-        scaleY = vis.baseScale * (1 + breath * 0.025);
-        scaleX = vis.baseScale * (1 - breath * 0.015);
-      }
-
-      vis.sprite.setPosition(x + offsetX, y + offsetY);
-      vis.sprite.setFlipX(facing === -1);
-      vis.sprite.setScale(scaleX, scaleY);
-      vis.sprite.setAngle(angle);
-
-      // Update equipped weapon & armor aura positions
-      if (vis.weaponSprite.visible) {
-        vis.weaponSprite.setPosition(x + offsetX + facing * 18, y + offsetY - 40);
-        vis.weaponSprite.setFlipX(facing === -1);
-        vis.weaponSprite.setOrigin(facing === 1 ? 0.2 : 0.8, 0.78);
-        vis.weaponSprite.setAngle(weaponSwing);
-      }
-      if (vis.armorAura.visible) {
-        vis.armorAura.setPosition(x + offsetX, y + offsetY - 46);
-        vis.armorAura.setScale(2.5 + Math.sin(t * 1.5) * 0.25);
-      }
+      vis.rig.update(x, y, facing, state, this.time.now, dt);
 
       const shadowY = Math.min(WORLD_CONFIG.GROUND_Y, y);
       const heightAboveGround = Math.max(0, shadowY - y);
       vis.shadow.setPosition(x, shadowY - 2);
       vis.shadow.setScale(Math.max(0.35, 0.75 - heightAboveGround * 0.003));
 
-      vis.nameText.setPosition(x, y - 114);
-      vis.hpBg.setPosition(x, y - 98);
-      vis.hpBar.setPosition(x - 28, y - 98);
+      vis.nameText.setPosition(x, y - 110);
+      vis.hpBg.setPosition(x, y - 94);
+      vis.hpBar.setPosition(x - 28, y - 94);
     }
 
     if (this.currentMap === 'rung_linh_thu') {

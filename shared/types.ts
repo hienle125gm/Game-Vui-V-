@@ -14,11 +14,14 @@ export interface EquipmentItem {
   id: string;
   name: string;
   slot: EquipSlot;
+  tier?: 'basic' | 'advanced' | 'epic' | 'legendary';
   price: number;
   bonusAtk: number;
   bonusHp: number;
+  bonusSpeed?: number;
   color: string;
   tintHex: number;
+  visualSet?: 'thanh_y' | 'xich_hoa' | 'huyen_vu' | 'tien_phong' | 'hoa_ma' | 'than_long';
   description: string;
 }
 
@@ -81,10 +84,12 @@ export const VILLAGE_NPCS = {
 } as const;
 
 export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
+  // === VŨ KHÍ (KIẾM / ĐAO) ===
   sword_thanh_phong: {
     id: 'sword_thanh_phong',
     name: 'Thanh Phong Kiếm',
     slot: 'weapon',
+    tier: 'basic',
     price: 25,
     bonusAtk: 8,
     bonusHp: 0,
@@ -96,6 +101,7 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     id: 'sword_huyet_long',
     name: 'Huyết Long Đao',
     slot: 'weapon',
+    tier: 'advanced',
     price: 65,
     bonusAtk: 18,
     bonusHp: 0,
@@ -107,6 +113,7 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     id: 'sword_thien_loi',
     name: 'Thiên Lôi Thần Kiếm',
     slot: 'weapon',
+    tier: 'epic',
     price: 140,
     bonusAtk: 32,
     bonusHp: 0,
@@ -114,38 +121,99 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
     tintHex: 0xffd43b,
     description: 'Thần kiếm sấm sét hoàng kim, tăng +32 Sát thương.',
   },
+  sword_than_long: {
+    id: 'sword_than_long',
+    name: 'Thần Long Bảo Kiếm',
+    slot: 'weapon',
+    tier: 'legendary',
+    price: 260,
+    bonusAtk: 52,
+    bonusHp: 40,
+    color: '#ffe066',
+    tintHex: 0xffe066,
+    description: 'Thần kiếm khắc long văn hoàng kim: +52 Công, +40 HP.',
+  },
+  sword_hoa_ma: {
+    id: 'sword_hoa_ma',
+    name: 'Hỏa Ma Đại Đao',
+    slot: 'weapon',
+    tier: 'legendary',
+    price: 340,
+    bonusAtk: 68,
+    bonusHp: 20,
+    color: '#ff595e',
+    tintHex: 0xff595e,
+    description: 'Ma đao rực cháy địa ngục: +68 Công, +20 HP.',
+  },
+
+  // === TRANG PHỤC / BỘ GIÁP (ĐỔI NGOẠI HÌNH ĐẦY ĐỦ) ===
   armor_thanh_y: {
     id: 'armor_thanh_y',
     name: 'Thanh Y Võ Phục',
     slot: 'armor',
+    tier: 'basic',
     price: 30,
     bonusAtk: 0,
     bonusHp: 35,
     color: '#20c997',
     tintHex: 0x9ef0d8,
+    visualSet: 'thanh_y',
     description: 'Võ phục tiên hiệp sắc xanh ngọc, tăng +35 HP tối đa.',
   },
   armor_xich_hoa: {
     id: 'armor_xich_hoa',
     name: 'Xích Hỏa Chiến Giáp',
     slot: 'armor',
+    tier: 'basic',
     price: 75,
-    bonusAtk: 0,
+    bonusAtk: 4,
     bonusHp: 80,
     color: '#ff6b35',
     tintHex: 0xffc7a6,
-    description: 'Chiến giáp đỏ rực hộ thân, tăng +80 HP tối đa.',
+    visualSet: 'xich_hoa',
+    description: 'Chiến giáp đỏ rực hộ thân: +80 HP, +4 Công.',
   },
-  armor_huyen_vu: {
-    id: 'armor_huyen_vu',
-    name: 'Huyền Vũ Thần Bào',
+  armor_tien_phong: {
+    id: 'armor_tien_phong',
+    name: 'Bộ Tiên Phong (Cao Cấp)',
     slot: 'armor',
-    price: 150,
-    bonusAtk: 0,
-    bonusHp: 150,
-    color: '#ae3ec9',
-    tintHex: 0xe1c2ff,
-    description: 'Thần bào tím huyền ảo, tăng +150 HP tối đa.',
+    tier: 'advanced',
+    price: 120,
+    bonusAtk: 12,
+    bonusHp: 140,
+    bonusSpeed: 18,
+    color: '#63e6be',
+    tintHex: 0xd8fff4,
+    visualSet: 'tien_phong',
+    description: 'Áo + Quần + Khăn Tiên Phong tóc bạc & dải lụa bay: +140 HP, +12 Công, +18 Tốc độ.',
+  },
+  armor_hoa_ma: {
+    id: 'armor_hoa_ma',
+    name: 'Bộ Hỏa Ma (Siêu Cấp)',
+    slot: 'armor',
+    tier: 'epic',
+    price: 220,
+    bonusAtk: 26,
+    bonusHp: 240,
+    bonusSpeed: 10,
+    color: '#ff4d4f',
+    tintHex: 0xffb3b3,
+    visualSet: 'hoa_ma',
+    description: 'Áo + Quần + Sừng Hỏa Ma vai bốc lửa & lõi rực cháy: +240 HP, +26 Công, +10 Tốc độ.',
+  },
+  armor_than_long: {
+    id: 'armor_than_long',
+    name: 'Bộ Thần Long (Thần Thoại)',
+    slot: 'armor',
+    tier: 'legendary',
+    price: 380,
+    bonusAtk: 45,
+    bonusHp: 400,
+    bonusSpeed: 22,
+    color: '#ffd43b',
+    tintHex: 0xfff3bf,
+    visualSet: 'than_long',
+    description: 'Áo + Quần + Vương Miện & Đuôi Thần Long hoàng kim: +400 HP, +45 Công, +22 Tốc độ.',
   },
 };
 

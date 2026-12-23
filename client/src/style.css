@@ -1019,7 +1019,13 @@ kbd {
 }
 
 .shop-card, .chest-card {
-  width: min(720px, 96vw);
+  width: min(760px, 96vw);
+}
+
+#shop-content {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .bag-panel {

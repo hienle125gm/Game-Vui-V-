@@ -312,12 +312,14 @@ function renderUpgradeModal(force = false): void {
   const def = CLASS_DEFINITIONS[p.classId];
   const upg = p.upgrades || { hp: 0, punch: 0, blast: 0, speed: 0 };
   const weaponAtk = p.equippedWeapon && EQUIPMENT_DEFINITIONS[p.equippedWeapon] ? EQUIPMENT_DEFINITIONS[p.equippedWeapon].bonusAtk : 0;
+  const armorAtk = p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor] ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusAtk : 0;
+  const armorSpeed = p.equippedArmor && EQUIPMENT_DEFINITIONS[p.equippedArmor]?.bonusSpeed ? EQUIPMENT_DEFINITIONS[p.equippedArmor].bonusSpeed! : 0;
 
   const totalPunch =
-    def.skills.punch.damage + (p.level - 1) * 3 + upg.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel + weaponAtk;
+    def.skills.punch.damage + (p.level - 1) * 3 + upg.punch * STAT_UPGRADE_CONFIGS.punch.bonusPerLevel + weaponAtk + armorAtk;
   const totalBlast =
-    def.skills.blast.damage + (p.level - 1) * 5 + upg.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel + weaponAtk;
-  const totalSpeed = def.speed + upg.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
+    def.skills.blast.damage + (p.level - 1) * 5 + upg.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel + weaponAtk + armorAtk;
+  const totalSpeed = def.speed + upg.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel + armorSpeed;
 
   upgradeAvatar.src = getPortraitDataUrl(p.classId);
   upgradeSubtitle.textContent = `${p.name} • ${def.name} • Lv.${p.level}`;
@@ -466,16 +468,23 @@ function renderShopModal(force = false): void {
 
   if (shopActiveTab === 'shop') {
     shopContent.innerHTML = '';
+    const tierBadges: Record<string, string> = {
+      basic: 'Cơ Bản',
+      advanced: 'Cao Cấp',
+      epic: 'Siêu Cấp',
+      legendary: 'Thần Thoại',
+    };
     for (const item of Object.values(EQUIPMENT_DEFINITIONS)) {
       const canBuy = p.gold >= item.price;
       const card = document.createElement('div');
       card.className = 'upgrade-item';
       const icon = item.slot === 'weapon' ? '⚔️' : '👘';
+      const badge = item.tier ? tierBadges[item.tier] : item.slot === 'weapon' ? 'Vũ Khí' : 'Trang Phục';
       card.innerHTML = `
         <div>
           <div class="upgrade-item-top">
             <span class="upgrade-item-name" style="color:${item.color}">${icon} ${item.name}</span>
-            <span class="upgrade-item-lv">${item.slot === 'weapon' ? 'Vũ Khí' : 'Áo Giáp'}</span>
+            <span class="upgrade-item-lv">${badge}</span>
           </div>
           <div class="upgrade-item-desc">${item.description}</div>
         </div>
