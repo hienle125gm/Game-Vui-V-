@@ -1451,6 +1451,15 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(0.48)
       .setDepth(20);
 
+    const exactSheetMap: Partial<Record<MonsterState['type'], string>> = {
+      lang_ma_u_anh: 'sheet_lang_ma_u_anh',
+      cu_ma_nham_giap: 'sheet_cu_ma_nham_giap',
+      huyet_anh_yeu: 'sheet_huyet_anh_yeu',
+      ma_ton_van_cot: 'sheet_ma_ton_van_cot',
+    };
+    const exactKey = exactSheetMap[m.type];
+    const useExact = Boolean(exactKey && this.textures.exists(exactKey));
+
     const rawKey = isDaiMaVuong
       ? 'boss_dai_ma_vuong_sheet'
       : isMaTon
@@ -1463,19 +1472,27 @@ export class GameScene extends Phaser.Scene {
       : m.type === 'huyet_anh_yeu'
         ? 'anim_mob_huyet_anh_yeu'
         : `anim_${rawKey}`;
-    const useAnim = !isDaiMaVuong && this.textures.exists(animKey);
-    const initKey = useAnim ? animKey : rawKey;
+    const useAnim = !isDaiMaVuong && !useExact && this.textures.exists(animKey);
+    const initKey = useExact ? exactKey! : useAnim ? animKey : rawKey;
 
     const sprite = this.add
       .sprite(m.x, m.y, initKey, 0)
-      .setOrigin(0.5, isDaiMaVuong ? 0.978 : m.type === 'huyet_anh_yeu' ? 0.55 : useAnim ? 0.92 : 0.95)
+      .setOrigin(0.5, isDaiMaVuong ? 0.978 : m.type === 'huyet_anh_yeu' ? 0.55 : useExact ? 0.965 : useAnim ? 0.92 : 0.95)
       .setDepth(isBigBoss ? 30 : 28)
       .setInteractive({ useHandCursor: true });
     sprite.on('pointerdown', () => {
       this.lockedTargetId = m.id;
     });
-    const padComp = useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0;
-    const baseScale = (targetHeight * padComp) / Math.max(1, isDaiMaVuong ? 360 : sprite.height);
+    const baseScale = useExact
+      ? m.type === 'ma_ton_van_cot'
+        ? 1.05
+        : m.type === 'cu_ma_nham_giap'
+          ? 0.95
+          : m.type === 'lang_ma_u_anh'
+            ? 0.85
+            : 0.78
+      : ((targetHeight * (useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0)) /
+          Math.max(1, isDaiMaVuong ? 360 : sprite.height));
     sprite.setScale(baseScale);
 
     const labelY = isBigBoss ? 324 : m.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
@@ -1538,7 +1555,7 @@ export class GameScene extends Phaser.Scene {
       baseShadowScale,
       phaseOffset: Math.random() * Math.PI * 2,
       bossRig: isDaiMaVuong ? new BossAnimationRig(baseScale) : undefined,
-      animCtrl: !isDaiMaVuong ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale) : undefined,
+      animCtrl: !isDaiMaVuong ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, useExact) : undefined,
       bossActionKind: 'none',
       bossActionStartedAt: 0,
       bossStrikeShakeDone: false,
@@ -1803,8 +1820,9 @@ export class GameScene extends Phaser.Scene {
     const mVis = this.monsterVisuals.get(data.monsterId);
     if (mVis) {
       const flyDir = data.x >= this.localX ? 1 : -1;
+      const ghostFrame = mVis.animCtrl && !mVis.animCtrl.exactSheet && mVis.type !== 'huyet_anh_yeu' ? 6 : 0;
       const ghost = this.add
-        .sprite(data.x, data.y, mVis.sprite.texture.key, mVis.animCtrl && mVis.type !== 'huyet_anh_yeu' ? 6 : 0)
+        .sprite(data.x, data.y, mVis.sprite.texture.key, ghostFrame)
         .setOrigin(0.5, 0.85)
         .setFlipX(mVis.sprite.flipX)
         .setScale(mVis.baseScale)

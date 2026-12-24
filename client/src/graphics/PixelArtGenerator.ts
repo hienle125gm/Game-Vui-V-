@@ -29,6 +29,24 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('mob_cu_ma_nham_giap', '/assets/vanyeu/mob_cu_ma_nham_giap.png');
   scene.load.image('boss_ma_ton_van_cot', '/assets/vanyeu/boss_ma_ton_van_cot.png');
 
+  // Exact multi-pose spritesheets extracted from user's Cấm Địa Vạn Yêu reference sheet!
+  scene.load.spritesheet('sheet_lang_ma_u_anh', '/assets/vanyeu/sheet_lang_ma_u_anh.png', {
+    frameWidth: 280,
+    frameHeight: 200,
+  });
+  scene.load.spritesheet('sheet_cu_ma_nham_giap', '/assets/vanyeu/sheet_cu_ma_nham_giap.png', {
+    frameWidth: 460,
+    frameHeight: 240,
+  });
+  scene.load.spritesheet('sheet_huyet_anh_yeu', '/assets/vanyeu/sheet_huyet_anh_yeu.png', {
+    frameWidth: 220,
+    frameHeight: 200,
+  });
+  scene.load.spritesheet('sheet_ma_ton_van_cot', '/assets/vanyeu/sheet_ma_ton_van_cot.png', {
+    frameWidth: 520,
+    frameHeight: 320,
+  });
+
   scene.load.spritesheet('boss_dai_ma_vuong_sheet', '/assets/boss/boss_dai_ma_vuong_sheet.png', {
     frameWidth: 640,
     frameHeight: 360,

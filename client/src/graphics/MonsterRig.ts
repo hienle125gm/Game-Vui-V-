@@ -328,6 +328,8 @@ export class MonsterAnimController {
   public curX: number;
   public curY: number;
   public archetype: MonsterArchetype;
+  public monsterType: MonsterTypeId;
+  public exactSheet: boolean;
 
   private baseScale: number;
   private baseShadowScale: number;
@@ -346,8 +348,17 @@ export class MonsterAnimController {
   private hitElapsed = 999;
   private recoilX = 0;
 
-  constructor(type: MonsterTypeId, startX: number, startY: number, baseScale: number, baseShadowScale: number) {
+  constructor(
+    type: MonsterTypeId,
+    startX: number,
+    startY: number,
+    baseScale: number,
+    baseShadowScale: number,
+    exactSheet = false
+  ) {
+    this.monsterType = type;
     this.archetype = getMonsterArchetype(type);
+    this.exactSheet = exactSheet;
     this.curX = startX;
     this.curY = startY;
     this.baseScale = baseScale;
@@ -406,40 +417,44 @@ export class MonsterAnimController {
     let triggerStrikeVfx = false;
     let triggerWindupGlint = false;
 
-    // 1. Flying Demon Bat (4-frame aerodynamic wingbeat)
+    // 1. Flying Demon Bat (exact reference sheet: 0=fly_wide, 1=fly_flap, 2=swoop, 3=crimson_slash)
     if (this.archetype === 'flyer') {
-      const flapRate = isChasing || this.attackActive ? 11.5 : 7.5;
+      const flapRate = isChasing || this.attackActive ? 9.5 : 6.2;
       this.strideClock += dt * flapRate;
-      const fIdx = Math.floor(this.strideClock) % 4;
-      frameIndex = fIdx;
+      frameIndex = this.exactSheet
+        ? isChasing ? 2 : Math.floor(this.strideClock) % 2
+        : Math.floor(this.strideClock) % 4;
       const hover = Math.sin(this.strideClock * (Math.PI * 0.5) + this.phase) * 9;
       offY = hover;
-      angleDeg = isChasing ? facing * 13 : Math.sin(this.strideClock * 0.4) * 4;
+      angleDeg = isChasing ? facing * 10 : Math.sin(this.strideClock * 0.4) * 3;
 
       if (this.attackActive) {
         this.attackElapsed += dt;
-        if (this.attackElapsed < 0.18) {
+        if (this.attackElapsed < 0.2) {
+          if (this.exactSheet) frameIndex = 2; // Swoop down windup!
           if (!this.attackWindupFired) {
             this.attackWindupFired = true;
             triggerWindupGlint = true;
           }
-          offX -= this.attackFacing * 16 * (this.attackElapsed / 0.18);
-          offY -= 14 * (this.attackElapsed / 0.18);
-          angleDeg = -this.attackFacing * 14;
-        } else if (this.attackElapsed < 0.34) {
+          offX -= this.attackFacing * 16 * (this.attackElapsed / 0.2);
+          offY -= 14 * (this.attackElapsed / 0.2);
+          angleDeg = -this.attackFacing * 10;
+        } else if (this.attackElapsed < 0.44) {
+          if (this.exactSheet) frameIndex = 3; // Exact crimson crescent slash pose!
           if (!this.attackStrikeFired) {
             this.attackStrikeFired = true;
-            triggerStrikeVfx = true;
+            triggerStrikeVfx = !this.exactSheet; // Slash already painted in Frame 3!
           }
-          const p = (this.attackElapsed - 0.18) / 0.16;
-          offX += this.attackFacing * Phaser.Math.Linear(-16, 46, p);
-          offY += Phaser.Math.Linear(-14, 24, p);
-          angleDeg = this.attackFacing * 24;
-        } else if (this.attackElapsed < 0.52) {
-          const p = (this.attackElapsed - 0.34) / 0.18;
-          offX += this.attackFacing * Phaser.Math.Linear(46, 0, p);
+          const p = (this.attackElapsed - 0.2) / 0.24;
+          offX += this.attackFacing * Phaser.Math.Linear(-16, 42, Math.min(1, p * 1.4));
+          offY += Phaser.Math.Linear(-14, 24, Math.min(1, p * 1.4));
+          angleDeg = this.attackFacing * 14;
+        } else if (this.attackElapsed < 0.62) {
+          if (this.exactSheet) frameIndex = 0;
+          const p = (this.attackElapsed - 0.44) / 0.18;
+          offX += this.attackFacing * Phaser.Math.Linear(42, 0, p);
           offY += Phaser.Math.Linear(24, 0, p);
-          angleDeg = this.attackFacing * Phaser.Math.Linear(24, 0, p);
+          angleDeg = this.attackFacing * Phaser.Math.Linear(14, 0, p);
         } else {
           this.attackActive = false;
         }
@@ -465,6 +480,93 @@ export class MonsterAnimController {
         shadowAlpha: Math.max(0.18, 0.46 - alt / 550),
         triggerStepDust: false,
         triggerStrikeVfx,
+        triggerWindupGlint,
+      };
+    }
+
+    // 1B. Exact Reference Spritesheets for Cấm Địa Vạn Yêu Ground Monsters (Lang Ma U Ảnh, Cự Ma Nham Giáp, Ma Tôn Vạn Cốt)
+    if (this.exactSheet) {
+      const isWolf = this.monsterType === 'lang_ma_u_anh';
+      const isGolem = this.monsterType === 'cu_ma_nham_giap';
+      const isMaTon = this.monsterType === 'ma_ton_van_cot';
+
+      if (isMaTon && (serverState === 'spin' || serverState === 'ma_vuc')) {
+        // Exact Frame 2: Vạn Cốt Ma Trảm massive purple demon vortex!
+        frameIndex = 2;
+        this.strideClock += dt * 8;
+        sx = this.baseScale * (1 + Math.sin(this.strideClock) * 0.03);
+        sy = this.baseScale * (1 + Math.cos(this.strideClock) * 0.025);
+      } else if (this.attackActive) {
+        this.attackElapsed += dt;
+        if (this.attackElapsed < 0.22) {
+          // Windup phase: Wolf leaps (Frame 2), Golem braces (Frame 1), Ma Tôn pulls scythe (Frame 0)
+          frameIndex = isWolf ? 2 : isGolem ? 1 : 0;
+          if (!this.attackWindupFired) {
+            this.attackWindupFired = true;
+            triggerWindupGlint = true;
+          }
+          const p = this.attackElapsed / 0.22;
+          offX -= this.attackFacing * 14 * p;
+          if (isWolf) offY = -Math.sin(p * Math.PI * 0.65) * 20;
+        } else if (this.attackElapsed < 0.5) {
+          // Strike phase: Wolf claw crescent (Frame 3), Golem ground shockwave (Frame 2), Ma Tôn phantom scythe (Frame 1)
+          frameIndex = isWolf ? 3 : isGolem ? 2 : 1;
+          if (!this.attackStrikeFired) {
+            this.attackStrikeFired = true;
+            triggerStepDust = true;
+          }
+          const p = (this.attackElapsed - 0.22) / 0.28;
+          const ease = 1 - Math.pow(1 - Math.min(1, p * 1.6), 3);
+          offX += this.attackFacing * Phaser.Math.Linear(-14, isGolem ? 20 : 38, ease);
+          if (isWolf) offY = -Math.sin(Math.min(1, p * 1.4) * Math.PI) * 14;
+        } else if (this.attackElapsed < 0.68) {
+          frameIndex = 0;
+          const p = (this.attackElapsed - 0.5) / 0.18;
+          offX += this.attackFacing * Phaser.Math.Linear(isGolem ? 20 : 38, 0, p);
+        } else {
+          this.attackActive = false;
+        }
+      } else if (isMoving) {
+        const rate = isWolf ? (isChasing ? 8.5 : 5.8) : isGolem ? (isChasing ? 5.2 : 3.8) : 4.6;
+        this.strideClock += dt * rate;
+        const stepIdx = Math.floor(this.strideClock);
+        // Wolf & Golem alternate exact Walk Frame 0 <-> Frame 1; Ma Tôn strides cleanly in Frame 0
+        frameIndex = isMaTon ? 0 : stepIdx % 2;
+        const arc = Math.sin((this.strideClock - stepIdx) * Math.PI);
+        if (stepIdx !== this.lastStepIndex) {
+          this.lastStepIndex = stepIdx;
+          triggerStepDust = true;
+        }
+        offY = -arc * (isWolf ? 10 : 7);
+        angleDeg = facing * (isWolf ? arc * 4 : stepIdx % 2 === 0 ? 2.2 : -1.5);
+      } else {
+        frameIndex = 0;
+        this.strideClock += dt * 2.1;
+        const breath = Math.sin(this.strideClock + this.phase);
+        sx = this.baseScale * (1 - breath * 0.012);
+        sy = this.baseScale * (1 + breath * 0.022);
+      }
+
+      if (this.hitElapsed < 0.18 || serverState === 'hit') {
+        const hp = Math.max(0.25, 1 - this.hitElapsed / 0.18);
+        sx = this.baseScale * (1 - 0.08 * hp);
+        sy = this.baseScale * (1 + 0.09 * hp);
+        angleDeg = -facing * 7 * hp;
+      }
+
+      const lift = Math.max(0, -offY);
+      return {
+        frameIndex,
+        x: this.curX + offX,
+        y: this.curY + offY,
+        scaleX: sx,
+        scaleY: sy,
+        angleDeg,
+        shadowX: this.curX + offX * 0.35,
+        shadowScaleX: Math.max(0.45, this.baseShadowScale * (1 - lift * 0.01)),
+        shadowAlpha: Math.max(0.24, 0.48 - lift * 0.006),
+        triggerStepDust,
+        triggerStrikeVfx: false,
         triggerWindupGlint,
       };
     }
