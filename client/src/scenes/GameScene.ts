@@ -26,6 +26,7 @@ import { generateAllGameTextures, preloadGameAssets } from '../graphics/PixelArt
 import { generateAllCostumeTextures, preloadCostumeAssets } from '../graphics/CostumePixelArt';
 import { generateAllMountTextures, MountRig } from '../graphics/MountRenderer';
 import { BossAnimationRig } from '../graphics/BossController';
+import { bakeAnimatedMonsterSheets, MonsterAnimController } from '../graphics/MonsterRig';
 import { CharacterRig } from '../graphics/CharacterRig';
 import { gameSocket, JoinedData } from '../network/socket';
 import { soundFX } from '../audio/SoundFX';
@@ -73,6 +74,7 @@ interface MonsterVisual {
   baseShadowScale: number;
   phaseOffset: number;
   bossRig?: BossAnimationRig;
+  animCtrl?: MonsterAnimController;
   bossActionKind?: 'none' | 'punch' | 'blast';
   bossActionStartedAt?: number;
   bossStrikeShakeDone?: boolean;
@@ -229,6 +231,7 @@ export class GameScene extends Phaser.Scene {
 
   public create(): void {
     generateAllGameTextures(this);
+    bakeAnimatedMonsterSheets(this);
     generateAllCostumeTextures(this);
     generateAllMountTextures(this);
     this.buildForestMap();
@@ -1127,57 +1130,10 @@ export class GameScene extends Phaser.Scene {
             }
           });
         } else if (m.state === 'attack' && prevState !== 'attack') {
-          vis.lungeUntil = this.time.now + 320;
-          vis.lungeDir = m.facing;
-          const slash = this.add
-            .image(m.x + m.facing * 96, m.y - 115, 'vfx_vanyeu_claw')
-            .setFlipX(m.facing === -1)
-            .setBlendMode(Phaser.BlendModes.SCREEN)
-            .setScale(1.45)
-            .setDepth(50);
-          this.tweens.add({
-            targets: slash,
-            x: slash.x + m.facing * 42,
-            scale: 1.9,
-            alpha: 0,
-            duration: 280,
-            ease: 'Cubic.easeOut',
-            onComplete: () => slash.destroy(),
-          });
+          vis.animCtrl?.triggerAttack(m.facing);
         }
       } else if ((m.state === 'attack' || m.state === 'skill') && prevState !== m.state && m.mapId === this.currentMap && m.alive) {
-        vis.lungeUntil = this.time.now + 240;
-        vis.lungeDir = m.facing;
-        const slashY =
-          m.type === 'cu_ma_nham_giap'
-            ? m.y - 72
-            : m.type === 'lang_ma_u_anh'
-              ? m.y - 52
-              : m.type === 'huyet_anh_yeu'
-                ? m.y - 18
-                : m.y - (m.type === 'ma_thu' ? 54 : 30);
-        const slashKey =
-          m.type === 'huyet_anh_yeu'
-            ? 'vfx_huyet_slash'
-            : m.type === 'lang_ma_u_anh' || m.type === 'cu_ma_nham_giap'
-              ? 'vfx_vanyeu_claw'
-              : 'vfx_claw_slash';
-        const slash = this.add
-          .image(m.x + m.facing * 42, slashY, slashKey)
-          .setFlipX(m.facing === -1)
-          .setTint(m.type === 'ma_thu' ? 0xe599f7 : 0xffffff)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(m.type === 'cu_ma_nham_giap' ? 1.25 : m.type === 'ma_thu' ? 1.1 : 0.78)
-          .setDepth(50);
-        this.tweens.add({
-          targets: slash,
-          x: slash.x + m.facing * 24,
-          scale: m.type === 'cu_ma_nham_giap' ? 1.65 : m.type === 'ma_thu' ? 1.45 : 1.05,
-          alpha: 0,
-          duration: 220,
-          ease: 'Cubic.easeOut',
-          onComplete: () => slash.destroy(),
-        });
+        vis.animCtrl?.triggerAttack(m.facing);
       }
 
       const show = m.mapId === this.currentMap && m.alive;
@@ -1495,22 +1451,31 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(0.48)
       .setDepth(20);
 
-    const initKey = isDaiMaVuong
+    const rawKey = isDaiMaVuong
       ? 'boss_dai_ma_vuong_sheet'
       : isMaTon
         ? 'boss_ma_ton_van_cot'
         : m.type === 'huyet_anh_yeu'
           ? 'mob_huyet_anh_yeu_0'
           : `mob_${m.type}`;
+    const animKey = isDaiMaVuong
+      ? rawKey
+      : m.type === 'huyet_anh_yeu'
+        ? 'anim_mob_huyet_anh_yeu'
+        : `anim_${rawKey}`;
+    const useAnim = !isDaiMaVuong && this.textures.exists(animKey);
+    const initKey = useAnim ? animKey : rawKey;
+
     const sprite = this.add
       .sprite(m.x, m.y, initKey, 0)
-      .setOrigin(0.5, isDaiMaVuong ? 0.978 : m.type === 'huyet_anh_yeu' ? 0.55 : 0.95)
+      .setOrigin(0.5, isDaiMaVuong ? 0.978 : m.type === 'huyet_anh_yeu' ? 0.55 : useAnim ? 0.92 : 0.95)
       .setDepth(isBigBoss ? 30 : 28)
       .setInteractive({ useHandCursor: true });
     sprite.on('pointerdown', () => {
       this.lockedTargetId = m.id;
     });
-    const baseScale = targetHeight / Math.max(1, isDaiMaVuong ? 360 : sprite.height);
+    const padComp = useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0;
+    const baseScale = (targetHeight * padComp) / Math.max(1, isDaiMaVuong ? 360 : sprite.height);
     sprite.setScale(baseScale);
 
     const labelY = isBigBoss ? 324 : m.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
@@ -1573,6 +1538,7 @@ export class GameScene extends Phaser.Scene {
       baseShadowScale,
       phaseOffset: Math.random() * Math.PI * 2,
       bossRig: isDaiMaVuong ? new BossAnimationRig(baseScale) : undefined,
+      animCtrl: !isDaiMaVuong ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale) : undefined,
       bossActionKind: 'none',
       bossActionStartedAt: 0,
       bossStrikeShakeDone: false,
@@ -1750,16 +1716,10 @@ export class GameScene extends Phaser.Scene {
       if (mVis && mVis.alive) {
         mVis.sprite.setTintFill(0xffffff);
         this.time.delayedCall(90, () => mVis.sprite.clearTint());
-        // Smooth spring hit recoil (natural knockback feel on every mob & Boss!)
-        const hitDir = mVis.sprite.x >= this.localX ? 1 : -1;
+        // Smooth spring hit recoil + NRO hit-flinch frame!
+        const hitDir: 1 | -1 = mVis.sprite.x >= this.localX ? 1 : -1;
         mVis.recoilX = hitDir * (mVis.type === 'dai_ma_vuong' ? 8 : 16);
-        this.tweens.add({
-          targets: mVis.sprite,
-          angle: { from: -8, to: 8 },
-          duration: 55,
-          yoyo: true,
-          onComplete: () => mVis.sprite.setAngle(0),
-        });
+        mVis.animCtrl?.triggerHit(hitDir, mVis.type === 'ma_ton_van_cot');
         this.spawnBurstParticles(event.x, event.y + 10, event.skill === 'blast' ? 0xff922b : 0xff4d4f, 10);
       }
       if (event.attackerId === this.selfId) {
@@ -1842,21 +1802,30 @@ export class GameScene extends Phaser.Scene {
     this.spawnBurstParticles(data.x, data.y - 34, this.currentMap === 'cam_dia_van_yeu' ? 0xcc5de8 : 0xffd43b, 20);
     const mVis = this.monsterVisuals.get(data.monsterId);
     if (mVis) {
+      const flyDir = data.x >= this.localX ? 1 : -1;
       const ghost = this.add
-        .sprite(data.x, data.y, mVis.sprite.texture.key)
-        .setOrigin(0.5, 0.95)
+        .sprite(data.x, data.y, mVis.sprite.texture.key, mVis.animCtrl && mVis.type !== 'huyet_anh_yeu' ? 6 : 0)
+        .setOrigin(0.5, 0.85)
+        .setFlipX(mVis.sprite.flipX)
         .setScale(mVis.baseScale)
         .setTint(0xffcccc)
-        .setDepth(9);
+        .setDepth(28);
+      // NRO-style parabolic knockback tumble + smoke poof!
       this.tweens.add({
         targets: ghost,
-        x: data.x + (data.x >= this.localX ? 46 : -46),
-        y: data.y - 24,
-        angle: data.x >= this.localX ? 38 : -38,
+        x: data.x + flyDir * 95,
+        angle: flyDir * 115,
         alpha: 0,
-        duration: 380,
+        duration: 480,
         ease: 'Cubic.easeOut',
         onComplete: () => ghost.destroy(),
+      });
+      this.tweens.add({
+        targets: ghost,
+        y: data.y - 54,
+        duration: 210,
+        ease: 'Quad.easeOut',
+        yoyo: true,
       });
     }
 
@@ -1914,6 +1883,7 @@ export class GameScene extends Phaser.Scene {
 
     const vis = this.monsterVisuals.get(monster.id);
     if (vis) {
+      vis.animCtrl?.snapTo(monster.x, monster.y);
       vis.sprite.setAlpha(0);
       this.tweens.add({
         targets: vis.sprite,
@@ -3067,33 +3037,88 @@ export class GameScene extends Phaser.Scene {
           vis.hpTrail.setPosition(nx + tf.offsetX * 0.5 - 60, ny - 306);
           vis.hpBar.setPosition(nx + tf.offsetX * 0.5 - 60, ny - 306);
           continue;
-        } else if (vis.type === 'ma_ton_van_cot') {
-          // === MA TÔN VẠN CỐT (3× Boss: Menacing Purple Aura, Heavy Stride, Scythe Slash, Vạn Cốt Ma Trảm Spin, Ma Vực Cast!) ===
-          vis.recoilX = Phaser.Math.Linear(vis.recoilX || 0, 0, 1 - Math.exp(-14 * dt));
-          const moving = vis.state === 'walk' || vis.state === 'chase';
-          const breathe = Math.sin(t * 1.45 + vis.phaseOffset);
-          const stride = Math.abs(Math.sin(t * 2.1 + vis.phaseOffset));
-          const lungeX = nowMs < (vis.lungeUntil || 0) ? (vis.lungeDir || 1) * 34 : 0;
-          const isSpin = vis.state === 'spin';
-          const isMaVuc = vis.state === 'ma_vuc';
+        } else if (vis.animCtrl) {
+          // === UNIFIED 60 FPS NGỌC RỒNG ONLINE MONSTER RIG (7-Frame Articulated / 4-Frame Wingbeat + 3-Phase Attack!) ===
+          const tf = vis.animCtrl.update(dt, vis.targetX, vis.targetY, vis.facing, vis.state, WORLD_CONFIG.GROUND_Y);
+          vis.sprite.setFrame(tf.frameIndex);
+          vis.sprite.setFlipX(vis.facing === -1);
+          vis.sprite.setPosition(tf.x, tf.y);
+          vis.sprite.setScale(tf.scaleX, tf.scaleY);
+          vis.sprite.setAngle(tf.angleDeg);
 
-          vis.sprite.setScale(
-            vis.baseScale * (1 - breathe * 0.015),
-            vis.baseScale * (1 + breathe * 0.025 + (moving ? stride * 0.03 : 0))
-          );
-          vis.sprite.setAngle(
-            isSpin ? Math.sin(t * 18) * 16 : isMaVuc ? Math.sin(t * 9) * 5 : moving ? vis.facing * (stride * 4) : 0
-          );
-          const liftY = isMaVuc ? 18 + Math.sin(t * 6) * 6 : moving ? stride * 10 : breathe * 3;
-          vis.sprite.setPosition(nx + lungeX + (vis.recoilX || 0), ny - liftY);
-          vis.shadow.setPosition(nx, WORLD_CONFIG.GROUND_Y - 4);
-          vis.shadow.setScale(vis.baseShadowScale * (1 - liftY * 0.006), 1.5);
+          vis.shadow.setPosition(tf.shadowX, WORLD_CONFIG.GROUND_Y - 3);
+          vis.shadow.setScale(tf.shadowScaleX, isMaTon ? 1.5 : tf.shadowScaleX);
+          vis.shadow.setAlpha(tf.shadowAlpha);
 
-          // Continuous rising purple bone-demon aura particles
-          if (nowMs - (vis.lastAuraAt || 0) > 160) {
+          if (tf.triggerStepDust && nowMs - (vis.lastStepDustAt || 0) > 220) {
+            vis.lastStepDustAt = nowMs;
+            this.spawnDustCloud(tf.x - vis.facing * 16, WORLD_CONFIG.GROUND_Y, -vis.facing);
+          }
+
+          if (tf.triggerWindupGlint) {
+            const glintY = isMaTon ? tf.y - 255 : vis.type === 'huyet_anh_yeu' ? tf.y - 44 : tf.y - targetHeight - 10;
+            const glint = this.add
+              .text(tf.x, glintY, '!', {
+                fontFamily: '"Segoe UI", sans-serif',
+                fontSize: isMaTon ? '26px' : '18px',
+                fontStyle: 'bold',
+                color: '#ff4d6d',
+                stroke: '#ffe066',
+                strokeThickness: 4,
+              })
+              .setOrigin(0.5)
+              .setDepth(62);
+            this.tweens.add({
+              targets: glint,
+              y: glint.y - 18,
+              scale: 1.35,
+              alpha: 0,
+              duration: 240,
+              ease: 'Cubic.easeOut',
+              onComplete: () => glint.destroy(),
+            });
+          }
+
+          if (tf.triggerStrikeVfx) {
+            const slashX = tf.x + vis.facing * (isMaTon ? 96 : 44);
+            const slashY = isMaTon
+              ? tf.y - 115
+              : vis.type === 'cu_ma_nham_giap'
+                ? tf.y - 72
+                : vis.type === 'lang_ma_u_anh'
+                  ? tf.y - 50
+                  : vis.type === 'huyet_anh_yeu'
+                    ? tf.y - 10
+                    : tf.y - (vis.type === 'ma_thu' ? 54 : 32);
+            const slashKey =
+              vis.type === 'huyet_anh_yeu'
+                ? 'vfx_huyet_slash'
+                : isMaTon || vis.type === 'lang_ma_u_anh' || vis.type === 'cu_ma_nham_giap'
+                  ? 'vfx_vanyeu_claw'
+                  : 'vfx_claw_slash';
+            const slash = this.add
+              .image(slashX, slashY, slashKey)
+              .setFlipX(vis.facing === -1)
+              .setTint(vis.type === 'ma_thu' ? 0xe599f7 : 0xffffff)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(isMaTon ? 1.55 : vis.type === 'cu_ma_nham_giap' ? 1.25 : vis.type === 'ma_thu' ? 1.1 : 0.8)
+              .setDepth(50);
+            this.tweens.add({
+              targets: slash,
+              x: slash.x + vis.facing * (isMaTon ? 44 : 26),
+              scale: isMaTon ? 2.0 : 1.15,
+              alpha: 0,
+              duration: 230,
+              ease: 'Cubic.easeOut',
+              onComplete: () => slash.destroy(),
+            });
+          }
+
+          // Continuous rising purple bone-demon aura particles for Ma Tôn Vạn Cốt
+          if (isMaTon && nowMs - (vis.lastAuraAt || 0) > 160) {
             vis.lastAuraAt = nowMs;
             const aura = this.add
-              .image(nx + Phaser.Math.Between(-72, 72), ny - Phaser.Math.Between(26, 220), 'spark_px')
+              .image(tf.x + Phaser.Math.Between(-72, 72), tf.y - Phaser.Math.Between(26, 220), 'spark_px')
               .setTint(Math.random() < 0.5 ? 0x9775fa : 0xcc5de8)
               .setBlendMode(Phaser.BlendModes.ADD)
               .setScale(Phaser.Math.FloatBetween(0.35, 0.78))
@@ -3108,95 +3133,15 @@ export class GameScene extends Phaser.Scene {
               onComplete: () => aura.destroy(),
             });
           }
-          if (moving && nowMs - (vis.lastStepDustAt || 0) > 380) {
-            vis.lastStepDustAt = nowMs;
-            this.spawnDustCloud(nx - vis.facing * 24, WORLD_CONFIG.GROUND_Y, -vis.facing);
-          }
 
-          vis.nameText.setPosition(nx, ny - 324);
-          vis.hpBg.setPosition(nx, ny - 306);
-          vis.hpTrail.setPosition(nx - 60, ny - 306);
-          vis.hpBar.setPosition(nx - 60, ny - 306);
+          const barHalf = isMaTon ? 60 : 28;
+          const labelOff = isMaTon ? 324 : vis.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
+          const barOff = isMaTon ? 306 : vis.type === 'huyet_anh_yeu' ? 46 : targetHeight + 8;
+          vis.nameText.setPosition(tf.x, tf.y - labelOff);
+          vis.hpBg.setPosition(tf.x, tf.y - barOff);
+          vis.hpTrail.setPosition(tf.x - barHalf, tf.y - barOff);
+          vis.hpBar.setPosition(tf.x - barHalf, tf.y - barOff);
           continue;
-        } else if (vis.type === 'huyet_anh_yeu') {
-          // === HUYẾT ẢNH YÊU — TRUE MID-AIR FLYING DEMON BAT (2-Frame Real Wing Flapping + Swoop!) ===
-          vis.recoilX = Phaser.Math.Linear(vis.recoilX || 0, 0, 1 - Math.exp(-14 * dt));
-          const wingFrame = Math.floor(nowMs / 130) % 2;
-          const texKey = `mob_huyet_anh_yeu_${wingFrame}`;
-          if (vis.sprite.texture.key !== texKey && this.textures.exists(texKey)) {
-            vis.sprite.setTexture(texKey);
-          }
-          const hoverY = Math.sin(t * 3.8 + vis.phaseOffset) * 10;
-          const lungeX = nowMs < (vis.lungeUntil || 0) ? (vis.lungeDir || 1) * 28 : 0;
-          vis.sprite.setScale(vis.baseScale, vis.baseScale);
-          vis.sprite.setAngle(vis.state === 'chase' || vis.state === 'attack' ? vis.facing * 12 : Math.sin(t * 2.4) * 4);
-          vis.sprite.setPosition(nx + lungeX + (vis.recoilX || 0), ny + hoverY);
-
-          const altitude = Math.max(0, WORLD_CONFIG.GROUND_Y - (ny + hoverY));
-          vis.shadow.setPosition(nx, WORLD_CONFIG.GROUND_Y - 2);
-          vis.shadow.setScale(Math.max(0.32, vis.baseShadowScale * (1 - altitude / 340)));
-          vis.nameText.setPosition(nx, ny + hoverY - 62);
-          vis.hpBg.setPosition(nx, ny + hoverY - 46);
-          vis.hpTrail.setPosition(nx - 28, ny + hoverY - 46);
-          vis.hpBar.setPosition(nx - 28, ny + hoverY - 46);
-          continue;
-        } else if (vis.type === 'lang_ma_u_anh') {
-          // === LANG MA U ẢNH — Demon Shadow Wolf (Predatory Gallop + Dust + Pounce!) ===
-          vis.recoilX = Phaser.Math.Linear(vis.recoilX || 0, 0, 1 - Math.exp(-14 * dt));
-          const moving = vis.state === 'walk' || vis.state === 'chase';
-          const gallop = Math.abs(Math.sin(t * (vis.state === 'chase' ? 3.8 : moving ? 2.6 : 1.2) + vis.phaseOffset));
-          const lungeX = nowMs < (vis.lungeUntil || 0) ? (vis.lungeDir || 1) * 32 : 0;
-          vis.sprite.setScale(vis.baseScale * (1 + (moving ? 0.04 : 0)), vis.baseScale * (1 + gallop * 0.055));
-          vis.sprite.setAngle(moving ? vis.facing * (gallop * 7 - 2) : 0);
-          vis.sprite.setPosition(nx + lungeX + (vis.recoilX || 0), ny - (moving ? gallop * 14 : gallop * 2));
-          if (vis.state === 'chase' && nowMs - (vis.lastStepDustAt || 0) > 260) {
-            vis.lastStepDustAt = nowMs;
-            this.spawnDustCloud(nx - vis.facing * 22, WORLD_CONFIG.GROUND_Y, -vis.facing);
-          }
-        } else if (vis.type === 'cu_ma_nham_giap') {
-          // === CỰ MA NHAM GIÁP — Stone Armor Golem (Heavy Stomp + Dust + Crystal Slam!) ===
-          vis.recoilX = Phaser.Math.Linear(vis.recoilX || 0, 0, 1 - Math.exp(-14 * dt));
-          const moving = vis.state === 'walk' || vis.state === 'chase';
-          const stomp = Math.abs(Math.sin(t * (moving ? 1.8 : 0.9) + vis.phaseOffset));
-          const lungeX = nowMs < (vis.lungeUntil || 0) ? (vis.lungeDir || 1) * 26 : 0;
-          vis.sprite.setScale(vis.baseScale * (1 - stomp * 0.03), vis.baseScale * (1 + stomp * 0.045));
-          vis.sprite.setAngle(moving ? vis.facing * (stomp * 4) : 0);
-          vis.sprite.setPosition(nx + lungeX + (vis.recoilX || 0), ny - (moving ? stomp * 9 : 0));
-          if (moving && nowMs - (vis.lastStepDustAt || 0) > 420) {
-            vis.lastStepDustAt = nowMs;
-            this.spawnDustCloud(nx - vis.facing * 20, WORLD_CONFIG.GROUND_Y, -vis.facing);
-          }
-        } else if (vis.type === 'slime') {
-          // Natural Slime: real hopping arcs when moving + juicy jelly squash + bite lunge!
-          vis.recoilX = Phaser.Math.Linear(vis.recoilX || 0, 0, 1 - Math.exp(-14 * dt));
-          const moving = vis.state === 'walk' || vis.state === 'chase';
-          const hop = Math.abs(Math.sin(t * (moving ? 2.4 : 1.1) + vis.phaseOffset));
-          const lungeX = this.time.now < (vis.lungeUntil || 0) ? (vis.lungeDir || 1) * 20 : 0;
-          const hopY = moving ? hop * 22 : hop * 5;
-          vis.sprite.setScale(
-            vis.baseScale * (1 + (0.5 - hop) * (moving ? 0.18 : 0.08)),
-            vis.baseScale * (1 - (0.5 - hop) * (moving ? 0.18 : 0.08))
-          );
-          vis.sprite.setPosition(nx + lungeX + (vis.recoilX || 0), ny - hopY);
-          vis.shadow.setScale(Math.max(0.38, vis.baseShadowScale * (1 - hopY * 0.012)));
-        } else if (vis.type === 'soi_rung') {
-          // Natural Wolf: bounding gallop stride + forward tilt + snappy pounce lunge!
-          vis.recoilX = Phaser.Math.Linear(vis.recoilX || 0, 0, 1 - Math.exp(-14 * dt));
-          const moving = vis.state === 'walk' || vis.state === 'chase';
-          const gallop = Math.abs(Math.sin(t * (moving ? 3.1 : 1.1) + vis.phaseOffset));
-          const lungeX = this.time.now < (vis.lungeUntil || 0) ? (vis.lungeDir || 1) * 26 : 0;
-          vis.sprite.setScale(vis.baseScale * (1 + (moving ? 0.04 : 0)), vis.baseScale * (1 + gallop * 0.05));
-          vis.sprite.setAngle(moving ? vis.facing * (gallop * 6 - 2) : 0);
-          vis.sprite.setPosition(nx + lungeX + (vis.recoilX || 0), ny - (moving ? gallop * 11 : gallop * 2));
-        } else {
-          // Natural Ma Thú: heavy stomping stride + overhead slam lunge!
-          vis.recoilX = Phaser.Math.Linear(vis.recoilX || 0, 0, 1 - Math.exp(-14 * dt));
-          const moving = vis.state === 'walk' || vis.state === 'chase';
-          const stomp = Math.abs(Math.sin(t * (moving ? 2.0 : 1.0) + vis.phaseOffset));
-          const lungeX = this.time.now < (vis.lungeUntil || 0) ? (vis.lungeDir || 1) * 24 : 0;
-          vis.sprite.setScale(vis.baseScale * (1 - stomp * 0.03), vis.baseScale * (1 + stomp * 0.045));
-          vis.sprite.setAngle(moving ? vis.facing * (stomp * 4) : 0);
-          vis.sprite.setPosition(nx + lungeX + (vis.recoilX || 0), ny - (moving ? stomp * 8 : 0));
         }
 
         const barHalf = isRaidBoss ? 60 : 28;

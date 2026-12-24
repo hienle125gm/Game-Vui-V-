@@ -1,0 +1,579 @@
+import Phaser from 'phaser';
+import { MonsterTypeId } from '@shared/types';
+
+export type MonsterArchetype = 'hopper' | 'quadruped' | 'heavy' | 'flyer';
+
+export interface MonsterRigOutput {
+  frameIndex: number;
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  angleDeg: number;
+  shadowX: number;
+  shadowScaleX: number;
+  shadowAlpha: number;
+  triggerStepDust: boolean;
+  triggerStrikeVfx: boolean;
+  triggerWindupGlint: boolean;
+}
+
+const SINGLE_IMAGE_MONSTERS: Array<{ srcKey: string; animKey: string; splitRatio: number; tintGlow: string }> = [
+  { srcKey: 'mob_slime', animKey: 'anim_mob_slime', splitRatio: 0.62, tintGlow: 'rgba(105, 219, 124, 0.45)' },
+  { srcKey: 'mob_soi_rung', animKey: 'anim_mob_soi_rung', splitRatio: 0.64, tintGlow: 'rgba(255, 146, 43, 0.45)' },
+  { srcKey: 'mob_ma_thu', animKey: 'anim_mob_ma_thu', splitRatio: 0.66, tintGlow: 'rgba(204, 93, 232, 0.48)' },
+  { srcKey: 'mob_lang_ma_u_anh', animKey: 'anim_mob_lang_ma_u_anh', splitRatio: 0.64, tintGlow: 'rgba(204, 93, 232, 0.55)' },
+  { srcKey: 'mob_cu_ma_nham_giap', animKey: 'anim_mob_cu_ma_nham_giap', splitRatio: 0.66, tintGlow: 'rgba(174, 62, 201, 0.55)' },
+  { srcKey: 'boss_ma_ton_van_cot', animKey: 'anim_boss_ma_ton_van_cot', splitRatio: 0.65, tintGlow: 'rgba(218, 119, 242, 0.62)' },
+];
+
+/**
+ * Bakes real 7-frame articulated horizontal spritesheets (idle0, idle1, walk0, walk1, windup, attack, hit)
+ * directly from each loaded monster PNG using upper-torso + alternating left/right leg articulation,
+ * plus a smooth 4-frame aerodynamic wingbeat sheet for Huyết Ảnh Yêu.
+ */
+export function bakeAnimatedMonsterSheets(scene: Phaser.Scene): void {
+  for (const cfg of SINGLE_IMAGE_MONSTERS) {
+    if (scene.textures.exists(cfg.animKey) || !scene.textures.exists(cfg.srcKey)) continue;
+    const src = scene.textures.get(cfg.srcKey).getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+    if (!src || !src.width || !src.height) continue;
+
+    const sw = src.width;
+    const sh = src.height;
+    const padX = Math.ceil(sw * 0.24);
+    const padTop = Math.ceil(sh * 0.16);
+    const padBot = Math.ceil(sh * 0.08);
+    const fw = sw + padX * 2;
+    const fh = sh + padTop + padBot;
+    const frames = 7;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = fw * frames;
+    canvas.height = fh;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const splitY = Math.round(sh * cfg.splitRatio);
+    const lowerH = sh - splitY;
+    const halfW = Math.round(sw * 0.5);
+
+    const drawFrame = (
+      idx: number,
+      opts: {
+        torsoDx: number;
+        torsoDy: number;
+        torsoRot: number;
+        torsoSx?: number;
+        torsoSy?: number;
+        leftLegDx: number;
+        leftLegDy: number;
+        leftLegRot: number;
+        rightLegDx: number;
+        rightLegDy: number;
+        rightLegRot: number;
+        glow?: boolean;
+        slashStreak?: boolean;
+      }
+    ) => {
+      const ox = idx * fw;
+      const baseX = ox + padX;
+      const baseY = padTop;
+
+      ctx.save();
+      if (opts.glow) {
+        ctx.shadowColor = cfg.tintGlow;
+        ctx.shadowBlur = 14;
+      }
+
+      // 1. Back / Left Leg segment (bottom-left half)
+      ctx.save();
+      ctx.translate(baseX + halfW * 0.55 + opts.leftLegDx, baseY + splitY + opts.leftLegDy);
+      ctx.rotate(opts.leftLegRot);
+      ctx.drawImage(src, 0, splitY, halfW, lowerH, -halfW * 0.55, 0, halfW, lowerH);
+      ctx.restore();
+
+      // 2. Front / Right Leg segment (bottom-right half)
+      ctx.save();
+      ctx.translate(baseX + halfW + (sw - halfW) * 0.45 + opts.rightLegDx, baseY + splitY + opts.rightLegDy);
+      ctx.rotate(opts.rightLegRot);
+      ctx.drawImage(src, halfW, splitY, sw - halfW, lowerH, -(sw - halfW) * 0.45, 0, sw - halfW, lowerH);
+      ctx.restore();
+
+      // 3. Upper Body (Torso / Head / Arms / Weapon) overlapping slightly (+4px) to prevent seam gaps
+      const overlap = Math.min(8, Math.round(sh * 0.04));
+      ctx.save();
+      ctx.translate(baseX + sw * 0.5 + opts.torsoDx, baseY + splitY + opts.torsoDy);
+      ctx.rotate(opts.torsoRot);
+      ctx.scale(opts.torsoSx ?? 1, opts.torsoSy ?? 1);
+      ctx.drawImage(src, 0, 0, sw, splitY + overlap, -sw * 0.5, -splitY, sw, splitY + overlap);
+      ctx.restore();
+
+      // Optional bright strike motion arc on Attack frame
+      if (opts.slashStreak) {
+        ctx.save();
+        ctx.strokeStyle = cfg.tintGlow;
+        ctx.lineWidth = Math.max(4, Math.round(sw * 0.028));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(baseX + sw * 0.85, baseY + sh * 0.48, sh * 0.34, -0.95, 0.85);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+
+    // Frame 0: Idle Neutral
+    drawFrame(0, {
+      torsoDx: 0, torsoDy: 0, torsoRot: 0,
+      leftLegDx: 0, leftLegDy: 0, leftLegRot: 0,
+      rightLegDx: 0, rightLegDy: 0, rightLegRot: 0,
+    });
+
+    // Frame 1: Idle Breath-In (chest rises subtly)
+    drawFrame(1, {
+      torsoDx: 0, torsoDy: -sh * 0.026, torsoRot: -0.015, torsoSx: 1.015, torsoSy: 1.025,
+      leftLegDx: 0, leftLegDy: 0, leftLegRot: 0,
+      rightLegDx: 0, rightLegDy: 0, rightLegRot: 0,
+    });
+
+    // Frame 2: Walk Stride A (left leg forward/up, right leg back, forward lean)
+    drawFrame(2, {
+      torsoDx: sw * 0.02, torsoDy: -sh * 0.032, torsoRot: 0.065,
+      leftLegDx: sw * 0.075, leftLegDy: -sh * 0.042, leftLegRot: -0.18,
+      rightLegDx: -sw * 0.055, rightLegDy: sh * 0.01, rightLegRot: 0.16,
+    });
+
+    // Frame 3: Walk Stride B (right leg forward/up, left leg back, slight rise)
+    drawFrame(3, {
+      torsoDx: sw * 0.015, torsoDy: -sh * 0.012, torsoRot: 0.04,
+      leftLegDx: -sw * 0.06, leftLegDy: sh * 0.01, leftLegRot: 0.16,
+      rightLegDx: sw * 0.075, rightLegDy: -sh * 0.045, rightLegRot: -0.18,
+    });
+
+    // Frame 4: Windup Telegraph (coiled back, crouched, glowing!)
+    drawFrame(4, {
+      torsoDx: -sw * 0.075, torsoDy: sh * 0.042, torsoRot: -0.17, torsoSx: 1.05, torsoSy: 0.93,
+      leftLegDx: -sw * 0.03, leftLegDy: 0, leftLegRot: 0.08,
+      rightLegDx: sw * 0.03, rightLegDy: 0, rightLegRot: -0.08,
+      glow: true,
+    });
+
+    // Frame 5: Attack Strike Lunge (snaps forward with power!)
+    drawFrame(5, {
+      torsoDx: sw * 0.13, torsoDy: -sh * 0.015, torsoRot: 0.19, torsoSx: 1.06, torsoSy: 0.96,
+      leftLegDx: -sw * 0.06, leftLegDy: 0, leftLegRot: 0.18,
+      rightLegDx: sw * 0.09, rightLegDy: -sh * 0.02, rightLegRot: -0.14,
+      glow: true,
+      slashStreak: true,
+    });
+
+    // Frame 6: Hit Flinch (snapped backward on impact)
+    drawFrame(6, {
+      torsoDx: -sw * 0.09, torsoDy: -sh * 0.025, torsoRot: -0.22, torsoSx: 0.9, torsoSy: 1.08,
+      leftLegDx: -sw * 0.03, leftLegDy: 0, leftLegRot: 0.12,
+      rightLegDx: -sw * 0.02, rightLegDy: -sh * 0.02, rightLegRot: 0.14,
+    });
+
+    // Register as Phaser spritesheet texture
+    const tex = scene.textures.addCanvas(cfg.animKey, canvas);
+    if (tex) {
+      for (let i = 0; i < frames; i++) {
+        tex.add(i, 0, i * fw, 0, fw, fh);
+      }
+    }
+  }
+
+  // Bake 4-frame smooth aerodynamic wingbeat spritesheet for Huyết Ảnh Yêu
+  if (!scene.textures.exists('anim_mob_huyet_anh_yeu')) {
+    const fw = 168;
+    const fh = 128;
+    const frames = 4;
+    const canvas = document.createElement('canvas');
+    canvas.width = fw * frames;
+    canvas.height = fh;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // 4 wingbeat phases: high up -> mid-down -> full down -> mid-up
+    const wingAngles = [
+      { tipY: -46, midY: -28, lobeY: 2, bodyDy: 3 },
+      { tipY: -12, midY: -10, lobeY: 16, bodyDy: -1 },
+      { tipY: 28, midY: 14, lobeY: 40, bodyDy: -5 },
+      { tipY: -16, midY: -12, lobeY: 14, bodyDy: 0 },
+    ];
+
+    wingAngles.forEach((p, idx) => {
+      const ox = idx * fw;
+      const cx = ox + 84;
+      const cy = 66 + p.bodyDy;
+
+      // Crimson-purple demon aura
+      const aura = ctx.createRadialGradient(cx, cy, 8, cx, cy, 54);
+      aura.addColorStop(0, 'rgba(214, 51, 108, 0.36)');
+      aura.addColorStop(0.65, 'rgba(134, 46, 156, 0.18)');
+      aura.addColorStop(1, 'rgba(134, 46, 156, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(ox, 0, fw, fh);
+
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(side, 1);
+
+        const wGrad = ctx.createLinearGradient(8, 0, 74, p.tipY);
+        wGrad.addColorStop(0, '#5f1049');
+        wGrad.addColorStop(0.55, '#a61e4d');
+        wGrad.addColorStop(1, '#e64980');
+        ctx.fillStyle = wGrad;
+        ctx.beginPath();
+        ctx.moveTo(10, -4);
+        ctx.quadraticCurveTo(38, p.midY - 10, 74, p.tipY);
+        ctx.quadraticCurveTo(64, p.lobeY - 6, 48, p.lobeY);
+        ctx.quadraticCurveTo(36, p.lobeY - 10, 26, p.lobeY + 4);
+        ctx.quadraticCurveTo(16, 12, 8, 12);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#1b0b26';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#3b154c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(10, -2);
+        ctx.lineTo(48, p.lobeY - 2);
+        ctx.moveTo(10, 2);
+        ctx.lineTo(26, p.lobeY + 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Torso
+      const bodyGrad = ctx.createLinearGradient(cx, cy - 22, cx, cy + 32);
+      bodyGrad.addColorStop(0, '#491c5c');
+      bodyGrad.addColorStop(1, '#1d0a29');
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 6, 16, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#14061d';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Ears
+      ctx.fillStyle = '#3b134d';
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy - 12);
+      ctx.lineTo(cx - 18, cy - 32);
+      ctx.lineTo(cx - 4, cy - 18);
+      ctx.moveTo(cx + 12, cy - 12);
+      ctx.lineTo(cx + 18, cy - 32);
+      ctx.lineTo(cx + 4, cy - 18);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head
+      ctx.fillStyle = '#5c2373';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 8, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing red eyes
+      ctx.fillStyle = '#ff2a55';
+      ctx.beginPath();
+      ctx.ellipse(cx - 6, cy - 10, 3.6, 2.4, 0.25, 0, Math.PI * 2);
+      ctx.ellipse(cx + 6, cy - 10, 3.6, 2.4, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pupils & fangs
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - 7, cy - 11, 2, 2);
+      ctx.fillRect(cx + 5, cy - 11, 2, 2);
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, cy - 1);
+      ctx.lineTo(cx - 4, cy + 5);
+      ctx.lineTo(cx - 2, cy - 1);
+      ctx.moveTo(cx + 2, cy - 1);
+      ctx.lineTo(cx + 4, cy + 5);
+      ctx.lineTo(cx + 6, cy - 1);
+      ctx.fill();
+    });
+
+    const tex = scene.textures.addCanvas('anim_mob_huyet_anh_yeu', canvas);
+    if (tex) {
+      for (let i = 0; i < frames; i++) {
+        tex.add(i, 0, i * fw, 0, fw, fh);
+      }
+    }
+  }
+}
+
+export function getMonsterArchetype(type: MonsterTypeId): MonsterArchetype {
+  if (type === 'slime') return 'hopper';
+  if (type === 'huyet_anh_yeu') return 'flyer';
+  if (type === 'soi_rung' || type === 'lang_ma_u_anh') return 'quadruped';
+  return 'heavy';
+}
+
+/**
+ * Smooth 60 FPS Ngọc Rồng Online-style Monster Animation & Choreography Controller.
+ * Drives velocity-matched stride/hop/wingbeat cycles, 3-phase attack choreography (windup -> lunge -> recovery),
+ * and juicy hit-stun flinch without cardboard sliding or 20Hz snapping.
+ */
+export class MonsterAnimController {
+  public curX: number;
+  public curY: number;
+  public archetype: MonsterArchetype;
+
+  private baseScale: number;
+  private baseShadowScale: number;
+  private phase: number;
+  private strideClock = 0;
+  private lastStepIndex = -1;
+
+  // 3-phase attack choreography timer
+  private attackActive = false;
+  private attackElapsed = 0;
+  private attackFacing: 1 | -1 = 1;
+  private attackWindupFired = false;
+  private attackStrikeFired = false;
+
+  // Hit-stun recoil spring
+  private hitElapsed = 999;
+  private recoilX = 0;
+
+  constructor(type: MonsterTypeId, startX: number, startY: number, baseScale: number, baseShadowScale: number) {
+    this.archetype = getMonsterArchetype(type);
+    this.curX = startX;
+    this.curY = startY;
+    this.baseScale = baseScale;
+    this.baseShadowScale = baseShadowScale;
+    this.phase = Math.random() * Math.PI * 2;
+  }
+
+  public triggerAttack(facing: 1 | -1): void {
+    this.attackActive = true;
+    this.attackElapsed = 0;
+    this.attackFacing = facing;
+    this.attackWindupFired = false;
+    this.attackStrikeFired = false;
+  }
+
+  public triggerHit(pushDir: 1 | -1, isBoss = false): void {
+    this.hitElapsed = 0;
+    this.recoilX = pushDir * (isBoss ? 10 : 20);
+  }
+
+  public snapTo(x: number, y: number): void {
+    this.curX = x;
+    this.curY = y;
+    this.recoilX = 0;
+    this.attackActive = false;
+  }
+
+  public update(
+    dt: number,
+    targetX: number,
+    targetY: number,
+    facing: 1 | -1,
+    serverState: string,
+    groundY: number
+  ): MonsterRigOutput {
+    const prevX = this.curX;
+    const smoothAlpha = 1 - Math.exp(-13.5 * dt);
+    this.curX = Phaser.Math.Linear(this.curX, targetX, smoothAlpha);
+    this.curY = Phaser.Math.Linear(this.curY, targetY, 1 - Math.exp(-10 * dt));
+
+    const vx = (this.curX - prevX) / Math.max(0.001, dt);
+    const speed = Math.abs(vx);
+    const isMoving = speed > 14 || serverState === 'walk' || serverState === 'chase';
+    const isChasing = serverState === 'chase' || speed > 85;
+
+    this.recoilX = Phaser.Math.Linear(this.recoilX, 0, 1 - Math.exp(-15 * dt));
+    this.hitElapsed += dt;
+
+    let frameIndex = 0;
+    let offX = this.recoilX;
+    let offY = 0;
+    let sx = this.baseScale;
+    let sy = this.baseScale;
+    let angleDeg = 0;
+    let triggerStepDust = false;
+    let triggerStrikeVfx = false;
+    let triggerWindupGlint = false;
+
+    // 1. Flying Demon Bat (4-frame aerodynamic wingbeat)
+    if (this.archetype === 'flyer') {
+      const flapRate = isChasing || this.attackActive ? 11.5 : 7.5;
+      this.strideClock += dt * flapRate;
+      const fIdx = Math.floor(this.strideClock) % 4;
+      frameIndex = fIdx;
+      const hover = Math.sin(this.strideClock * (Math.PI * 0.5) + this.phase) * 9;
+      offY = hover;
+      angleDeg = isChasing ? facing * 13 : Math.sin(this.strideClock * 0.4) * 4;
+
+      if (this.attackActive) {
+        this.attackElapsed += dt;
+        if (this.attackElapsed < 0.18) {
+          if (!this.attackWindupFired) {
+            this.attackWindupFired = true;
+            triggerWindupGlint = true;
+          }
+          offX -= this.attackFacing * 16 * (this.attackElapsed / 0.18);
+          offY -= 14 * (this.attackElapsed / 0.18);
+          angleDeg = -this.attackFacing * 14;
+        } else if (this.attackElapsed < 0.34) {
+          if (!this.attackStrikeFired) {
+            this.attackStrikeFired = true;
+            triggerStrikeVfx = true;
+          }
+          const p = (this.attackElapsed - 0.18) / 0.16;
+          offX += this.attackFacing * Phaser.Math.Linear(-16, 46, p);
+          offY += Phaser.Math.Linear(-14, 24, p);
+          angleDeg = this.attackFacing * 24;
+        } else if (this.attackElapsed < 0.52) {
+          const p = (this.attackElapsed - 0.34) / 0.18;
+          offX += this.attackFacing * Phaser.Math.Linear(46, 0, p);
+          offY += Phaser.Math.Linear(24, 0, p);
+          angleDeg = this.attackFacing * Phaser.Math.Linear(24, 0, p);
+        } else {
+          this.attackActive = false;
+        }
+      }
+
+      if (this.hitElapsed < 0.18) {
+        const hp = 1 - this.hitElapsed / 0.18;
+        sx = this.baseScale * (1 - 0.12 * hp);
+        sy = this.baseScale * (1 + 0.14 * hp);
+        angleDeg = -facing * 18 * hp;
+      }
+
+      const alt = Math.max(0, groundY - (this.curY + offY));
+      return {
+        frameIndex,
+        x: this.curX + offX,
+        y: this.curY + offY,
+        scaleX: sx,
+        scaleY: sy,
+        angleDeg,
+        shadowX: this.curX + offX * 0.4,
+        shadowScaleX: Math.max(0.32, this.baseShadowScale * (1 - alt / 340)),
+        shadowAlpha: Math.max(0.18, 0.46 - alt / 550),
+        triggerStepDust: false,
+        triggerStrikeVfx,
+        triggerWindupGlint,
+      };
+    }
+
+    // 2. Ground Archetypes (7-frame articulated sheet: 0=idle0, 1=idle1, 2=walk0, 3=walk1, 4=windup, 5=attack, 6=hit)
+    if (this.hitElapsed < 0.18 || serverState === 'hit') {
+      frameIndex = 6;
+      const hp = Math.max(0.25, 1 - this.hitElapsed / 0.18);
+      sx = this.baseScale * (1 - 0.1 * hp);
+      sy = this.baseScale * (1 + 0.12 * hp);
+      angleDeg = -facing * 8 * hp;
+    } else if (this.attackActive) {
+      this.attackElapsed += dt;
+      if (this.attackElapsed < 0.2) {
+        // Phase 1: NRO Windup Telegraph (pull back + crouch + glint)
+        frameIndex = 4;
+        if (!this.attackWindupFired) {
+          this.attackWindupFired = true;
+          triggerWindupGlint = true;
+        }
+        const p = this.attackElapsed / 0.2;
+        offX -= this.attackFacing * 16 * p;
+        sx = this.baseScale * (1 + 0.05 * p);
+        sy = this.baseScale * (1 - 0.06 * p);
+      } else if (this.attackElapsed < 0.35) {
+        // Phase 2: Snappy Forward Lunge Strike!
+        frameIndex = 5;
+        if (!this.attackStrikeFired) {
+          this.attackStrikeFired = true;
+          triggerStrikeVfx = true;
+          triggerStepDust = true;
+        }
+        const p = (this.attackElapsed - 0.2) / 0.15;
+        const ease = 1 - Math.pow(1 - p, 3);
+        offX += this.attackFacing * Phaser.Math.Linear(-16, 42, ease);
+        offY = -Math.sin(p * Math.PI) * (this.archetype === 'quadruped' ? 14 : 6);
+        sx = this.baseScale * 1.04;
+        sy = this.baseScale * 0.97;
+      } else if (this.attackElapsed < 0.54) {
+        // Phase 3: Smooth Recovery Settle
+        frameIndex = 0;
+        const p = (this.attackElapsed - 0.35) / 0.19;
+        offX += this.attackFacing * Phaser.Math.Linear(42, 0, p);
+      } else {
+        this.attackActive = false;
+      }
+    } else if (serverState === 'spin') {
+      frameIndex = 5;
+      this.strideClock += dt * 16;
+      angleDeg = Math.sin(this.strideClock) * 14;
+      offY = -10;
+    } else if (serverState === 'ma_vuc') {
+      frameIndex = 4;
+      this.strideClock += dt * 6;
+      offY = -18 + Math.sin(this.strideClock) * 5;
+    } else if (isMoving) {
+      const rate =
+        this.archetype === 'hopper'
+          ? isChasing ? 7.2 : 5.2
+          : this.archetype === 'quadruped'
+            ? isChasing ? 9.5 : 6.4
+            : isChasing ? 5.8 : 4.2;
+      this.strideClock += dt * rate;
+      const stepIdx = Math.floor(this.strideClock);
+      frameIndex = stepIdx % 2 === 0 ? 2 : 3;
+
+      const frac = this.strideClock - stepIdx;
+      const arc = Math.sin(frac * Math.PI);
+
+      if (stepIdx !== this.lastStepIndex) {
+        this.lastStepIndex = stepIdx;
+        triggerStepDust = true;
+      }
+
+      if (this.archetype === 'hopper') {
+        offY = -arc * (isChasing ? 24 : 16);
+        sx = this.baseScale * (1 + (0.45 - arc) * 0.16);
+        sy = this.baseScale * (1 - (0.45 - arc) * 0.16);
+      } else if (this.archetype === 'quadruped') {
+        offY = -arc * (isChasing ? 13 : 8);
+        angleDeg = facing * (arc * 5 - 1.5);
+      } else {
+        // Heavy deliberate stomp with weight shift
+        offY = -arc * 7;
+        angleDeg = facing * (stepIdx % 2 === 0 ? 2.8 : -1.8);
+      }
+    } else {
+      // Natural NRO Idle breathing alternation (Frame 0 <-> Frame 1)
+      this.strideClock += dt * 2.1;
+      const breathWave = Math.sin(this.strideClock + this.phase);
+      frameIndex = breathWave > 0.15 ? 1 : 0;
+      sx = this.baseScale * (1 - breathWave * 0.012);
+      sy = this.baseScale * (1 + breathWave * 0.02);
+    }
+
+    const lift = Math.max(0, -offY);
+    return {
+      frameIndex,
+      x: this.curX + offX,
+      y: this.curY + offY,
+      scaleX: sx,
+      scaleY: sy,
+      angleDeg,
+      shadowX: this.curX + offX * 0.35,
+      shadowScaleX: Math.max(0.45, this.baseShadowScale * (1 - lift * 0.01)),
+      shadowAlpha: Math.max(0.24, 0.48 - lift * 0.006),
+      triggerStepDust,
+      triggerStrikeVfx,
+      triggerWindupGlint,
+    };
+  }
+}
