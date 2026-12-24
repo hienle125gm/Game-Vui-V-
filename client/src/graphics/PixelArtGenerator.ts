@@ -37,6 +37,7 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
 
   scene.load.image('npc_quest', '/assets/npc-quest.png');
   scene.load.image('npc_shop', '/assets/npc-shop.png');
+  scene.load.image('npc_master', '/assets/npc-master.png');
   scene.load.image('prop_dummy', '/assets/dummy.png');
   scene.load.image('prop_chest', '/assets/chest.png');
 

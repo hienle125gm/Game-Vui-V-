@@ -444,11 +444,10 @@ export class GameScene extends Phaser.Scene {
       .setScale(2.8)
       .setAlpha(0.28);
     const mNpc = this.add
-      .sprite(VILLAGE_NPCS.MASTER_X, WORLD_CONFIG.GROUND_Y, 'npc_quest')
+      .sprite(VILLAGE_NPCS.MASTER_X, WORLD_CONFIG.GROUND_Y, 'npc_master')
       .setOrigin(0.5, 0.96)
-      .setTint(0xffd28a)
       .setInteractive({ useHandCursor: true });
-    mNpc.setScale(122 / Math.max(1, mNpc.height));
+    mNpc.setScale(128 / Math.max(1, mNpc.height));
     mNpc.on('pointerdown', () => this.hudBridge.onInteractNpc('master'));
 
     const mLabel = this.add
@@ -825,6 +824,8 @@ export class GameScene extends Phaser.Scene {
         const sprite = this.add
           .sprite(pr.x, pr.y - 14, texKey)
           .setOrigin(0.55, 0.5)
+          .setBlendMode(Phaser.BlendModes.SCREEN)
+          .setAlpha(isMax ? 0.84 : 0.78)
           .setScale(targetScale * 0.45)
           .setDepth(17);
         this.tweens.add({
@@ -907,6 +908,8 @@ export class GameScene extends Phaser.Scene {
             const boom = this.add
               .image(entry.sprite.x, boomY, impactKey)
               .setOrigin(0.5, entry.classId === 'thiet_quyen' ? 0.92 : 0.5)
+              .setBlendMode(Phaser.BlendModes.SCREEN)
+              .setAlpha(isMax ? 0.84 : 0.76)
               .setScale(isMax ? 0.6 : 0.42)
               .setDepth(21);
             this.tweens.add({
@@ -1119,8 +1122,9 @@ export class GameScene extends Phaser.Scene {
         .image(spawnX, spawnY, texKey)
         .setOrigin(0.5, isGround ? 0.92 : 0.5)
         .setFlipX(event.facing === -1)
+        .setBlendMode(Phaser.BlendModes.SCREEN)
         .setScale(targetScale * 0.38)
-        .setAlpha(0.98)
+        .setAlpha(isMax ? 0.84 : 0.78)
         .setDepth(isMax ? 19 : 16);
 
       this.tweens.add({
