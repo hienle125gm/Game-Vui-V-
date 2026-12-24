@@ -25,6 +25,7 @@ import {
 import { generateAllGameTextures, preloadGameAssets } from '../graphics/PixelArtGenerator';
 import { generateAllCostumeTextures, preloadCostumeAssets } from '../graphics/CostumePixelArt';
 import { generateAllMountTextures, MountRig } from '../graphics/MountRenderer';
+import { BossAnimationRig } from '../graphics/BossController';
 import { CharacterRig } from '../graphics/CharacterRig';
 import { gameSocket, JoinedData } from '../network/socket';
 import { soundFX } from '../audio/SoundFX';
@@ -64,9 +65,17 @@ interface MonsterVisual {
   mapId: MapId;
   type: MonsterState['type'];
   state: MonsterState['state'];
+  facing: 1 | -1;
   alive: boolean;
   baseScale: number;
+  baseShadowScale: number;
   phaseOffset: number;
+  bossRig?: BossAnimationRig;
+  bossActionKind?: 'none' | 'punch' | 'blast';
+  bossActionStartedAt?: number;
+  bossStrikeShakeDone?: boolean;
+  lastAuraAt?: number;
+  lastStepDustAt?: number;
 }
 
 interface DummyVisual {
@@ -558,43 +567,64 @@ export class GameScene extends Phaser.Scene {
     const W = MAP_CONFIGS.cam_dia_ma_thu.width;
     const H = WORLD_CONFIG.HEIGHT;
 
-    const bg = this.add.image(W / 2, H / 2, 'bg_boss');
+    const bg = this.add.image(W / 2, H / 2, 'bg_cam_dia_ma_thu').setDepth(0);
     bg.setDisplaySize(W, H);
     this.bossContainer.add(bg);
 
-    const floorShadow = this.add.graphics();
-    floorShadow.fillGradientStyle(0x16091f, 0x16091f, 0x09040f, 0x09040f, 0, 0, 0.36, 0.36);
-    floorShadow.fillRect(0, WORLD_CONFIG.GROUND_Y - 10, W, H - WORLD_CONFIG.GROUND_Y + 20);
-    this.bossContainer.add(floorShadow);
+    // Portal 1 (Left wooden glowing portal painted in BG at xRatio = 0.11 -> 198px): NO default portal sprite!
+    const leftX = Math.round(W * 0.11);
+    const rightX = Math.round(W * 0.89);
+    const portalY = Math.round(H * 0.68);
 
-    // Blue Return Portal on LEFT edge back to Rừng Linh Thú
-    const returnPortal = this.add
-      .image(VILLAGE_NPCS.BOSS_PORTAL_TO_FOREST_X, WORLD_CONFIG.GROUND_Y - 62, 'portal_vortex')
-      .setTint(0x4dabf7)
-      .setScale(0.95);
-    this.portalSprites.push(returnPortal);
-    const returnLabel = this.add
-      .text(VILLAGE_NPCS.BOSS_PORTAL_TO_FOREST_X + 35, WORLD_CONFIG.GROUND_Y - 148, '⛩ Về Rừng Linh Thú (← Đi trái)', {
+    const leftLabel = this.add
+      .text(leftX, portalY - 96, '⛩ Về Rừng Linh Thú (← Đi trái)', {
         fontFamily: '"Segoe UI", sans-serif',
         fontSize: '12.5px',
         fontStyle: 'bold',
         color: '#a5d8ff',
-        backgroundColor: 'rgba(12, 22, 38, 0.86)',
+        backgroundColor: 'rgba(12, 22, 38, 0.84)',
         padding: { x: 8, y: 4 },
         stroke: '#000',
         strokeThickness: 2,
       })
-      .setOrigin(0.5);
-    this.bossContainer.add([returnPortal, returnLabel]);
+      .setOrigin(0.5)
+      .setDepth(10);
 
-    for (let i = 0; i < 24; i++) {
-      const ember = this.add
-        .image(Phaser.Math.Between(120, W - 120), Phaser.Math.Between(90, WORLD_CONFIG.GROUND_Y - 24), 'spark_px')
-        .setTint(i % 2 === 0 ? 0xcc5de8 : 0xff6b2b)
+    const rightLabel = this.add
+      .text(rightX, portalY - 96, '👹 Cổng Ma Giới (Tầng tiếp theo)', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#e599f7',
+        backgroundColor: 'rgba(30, 10, 38, 0.84)',
+        padding: { x: 8, y: 4 },
+        stroke: '#000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setDepth(10);
+
+    this.bossContainer.add([leftLabel, rightLabel]);
+
+    // Subtle glowing portal particles only (depth 10) over the 2 painted portals
+    for (let i = 0; i < 8; i++) {
+      const pL = this.add
+        .image(leftX + Phaser.Math.Between(-32, 32), portalY + Phaser.Math.Between(-45, 45), 'spark_px')
+        .setTint(0x66f0ff)
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setScale(Phaser.Math.FloatBetween(0.3, 0.65))
-        .setAlpha(0.55);
-      this.bossContainer.add(ember);
+        .setScale(Phaser.Math.FloatBetween(0.28, 0.55))
+        .setAlpha(0.5)
+        .setDepth(10);
+      this.bossContainer.add(pL);
+
+      const pR = this.add
+        .image(rightX + Phaser.Math.Between(-32, 32), portalY + Phaser.Math.Between(-45, 45), 'spark_px')
+        .setTint(i % 2 === 0 ? 0xcc5de8 : 0xff4d6d)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setScale(Phaser.Math.FloatBetween(0.28, 0.55))
+        .setAlpha(0.5)
+        .setDepth(10);
+      this.bossContainer.add(pR);
     }
   }
 
@@ -889,9 +919,24 @@ export class GameScene extends Phaser.Scene {
 
       vis.mapId = m.mapId;
       vis.alive = m.alive;
+      const prevState = vis.state;
       vis.state = m.state;
+      vis.facing = m.facing;
       vis.targetX = m.x;
       vis.targetY = m.y;
+
+      // Trigger synchronized 3-phase Punch / Blast sequences for Đại Ma Vương!
+      if (m.type === 'dai_ma_vuong' && vis.bossRig) {
+        if (m.state === 'attack' && prevState !== 'attack') {
+          vis.bossActionKind = 'punch';
+          vis.bossActionStartedAt = this.time.now;
+          vis.bossStrikeShakeDone = false;
+        } else if (m.state === 'blast' && prevState !== 'blast') {
+          vis.bossActionKind = 'blast';
+          vis.bossActionStartedAt = this.time.now;
+          vis.bossStrikeShakeDone = false;
+        }
+      }
 
       const show = m.mapId === this.currentMap && m.alive;
       vis.sprite.setVisible(show);
@@ -953,7 +998,7 @@ export class GameScene extends Phaser.Scene {
             .sprite(pr.x, pr.y, 'vfx_boss_blast_orb')
             .setBlendMode(Phaser.BlendModes.SCREEN)
             .setScale(1.15)
-            .setDepth(18);
+            .setDepth(50);
           entry = { sprite, classId: pr.classId, mapId: pr.mapId, skillLevel: 5 };
           this.projectileSprites.set(pr.id, entry);
         } else {
@@ -968,7 +1013,7 @@ export class GameScene extends Phaser.Scene {
           .setBlendMode(Phaser.BlendModes.SCREEN)
           .setAlpha(isMax ? 0.84 : 0.78)
           .setScale(targetScale * 0.45)
-          .setDepth(17);
+          .setDepth(50);
         this.tweens.add({
           targets: sprite,
           scale: targetScale,
@@ -1085,7 +1130,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createPlayerVisual(p: PlayerState): PlayerVisual {
-    const shadow = this.add.image(p.x, p.y - 2, 'shadow_ellipse').setScale(0.75).setDepth(7);
+    const shadow = this.add.image(p.x, p.y - 2, 'shadow_ellipse').setScale(0.78).setAlpha(0.48).setDepth(20);
     const rig = new CharacterRig(this, p.x, p.y, p.classId);
     const mountRig = new MountRig(this, p.x, p.y, p.equippedMount || 'mount_hac_tien');
     rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead, p.equippedCostume);
@@ -1101,13 +1146,13 @@ export class GameScene extends Phaser.Scene {
         strokeThickness: 3,
       })
       .setOrigin(0.5)
-      .setDepth(12);
+      .setDepth(60);
 
-    const hpBg = this.add.rectangle(p.x, p.y - 94, 58, 7, 0x111111, 0.85).setDepth(12);
+    const hpBg = this.add.rectangle(p.x, p.y - 94, 58, 7, 0x111111, 0.85).setDepth(60);
     const hpBar = this.add
       .rectangle(p.x - 28, p.y - 94, 56, 5, isSelf ? 0x40c057 : 0x339af0, 1)
       .setOrigin(0, 0.5)
-      .setDepth(13);
+      .setDepth(61);
 
     return {
       rig,
@@ -1136,23 +1181,29 @@ export class GameScene extends Phaser.Scene {
 
   private createMonsterVisual(m: MonsterState): MonsterVisual {
     const isRaidBoss = m.type === 'dai_ma_vuong';
-    const targetHeight = isRaidBoss ? 285 : m.type === 'ma_thu' ? 128 : m.type === 'soi_rung' ? 76 : 54;
-    const shadowScale = isRaidBoss ? 2.35 : m.type === 'ma_thu' ? 1.05 : m.type === 'soi_rung' ? 0.9 : 0.65;
-    const shadow = this.add.image(m.x, m.y - 2, 'shadow_ellipse').setScale(shadowScale).setDepth(6);
-    const initKey = isRaidBoss ? 'boss_dmv_idle' : `mob_${m.type}`;
+    // Exact 3.0x Player displayed height (~104px * 3 = 312px) for Đại Ma Vương!
+    const targetHeight = isRaidBoss ? 312 : m.type === 'ma_thu' ? 128 : m.type === 'soi_rung' ? 76 : 54;
+    const baseShadowScale = isRaidBoss ? 2.4 : m.type === 'ma_thu' ? 1.05 : m.type === 'soi_rung' ? 0.9 : 0.65;
+    const shadow = this.add
+      .image(m.x, m.y - 4, 'shadow_ellipse')
+      .setScale(baseShadowScale, isRaidBoss ? 1.55 : baseShadowScale)
+      .setAlpha(0.48)
+      .setDepth(20);
+
+    const initKey = isRaidBoss ? 'boss_dai_ma_vuong_sheet' : `mob_${m.type}`;
     const sprite = this.add
-      .sprite(m.x, m.y, initKey)
-      .setOrigin(0.5, 0.95)
-      .setDepth(8)
+      .sprite(m.x, m.y, initKey, 0)
+      .setOrigin(0.5, isRaidBoss ? 0.978 : 0.95)
+      .setDepth(isRaidBoss ? 30 : 28)
       .setInteractive({ useHandCursor: true });
     sprite.on('pointerdown', () => {
       this.lockedTargetId = m.id;
     });
-    const baseScale = targetHeight / Math.max(1, sprite.height);
+    const baseScale = targetHeight / Math.max(1, isRaidBoss ? 360 : sprite.height);
     sprite.setScale(baseScale);
 
-    const labelY = targetHeight + 24;
-    const barY = targetHeight + 8;
+    const labelY = isRaidBoss ? 324 : targetHeight + 24;
+    const barY = isRaidBoss ? 306 : targetHeight + 8;
     const barW = isRaidBoss ? 120 : 56;
 
     const nameText = this.add
@@ -1165,13 +1216,13 @@ export class GameScene extends Phaser.Scene {
         strokeThickness: isRaidBoss ? 4 : 3,
       })
       .setOrigin(0.5)
-      .setDepth(11);
+      .setDepth(60);
 
-    const hpBg = this.add.rectangle(m.x, m.y - barY, barW + 2, isRaidBoss ? 9 : 7, 0x111111, 0.85).setDepth(11);
+    const hpBg = this.add.rectangle(m.x, m.y - barY, barW + 2, isRaidBoss ? 9 : 7, 0x111111, 0.85).setDepth(60);
     const hpBar = this.add
       .rectangle(m.x - barW / 2, m.y - barY, barW, isRaidBoss ? 7 : 5, isRaidBoss ? 0xd6336c : 0xfa5252, 1)
       .setOrigin(0, 0.5)
-      .setDepth(12);
+      .setDepth(61);
 
     return {
       sprite,
@@ -1184,9 +1235,17 @@ export class GameScene extends Phaser.Scene {
       mapId: m.mapId,
       type: m.type,
       state: m.state,
+      facing: m.facing,
       alive: m.alive,
       baseScale,
+      baseShadowScale,
       phaseOffset: Math.random() * Math.PI * 2,
+      bossRig: isRaidBoss ? new BossAnimationRig(baseScale) : undefined,
+      bossActionKind: 'none',
+      bossActionStartedAt: 0,
+      bossStrikeShakeDone: false,
+      lastAuraAt: 0,
+      lastStepDustAt: 0,
     };
   }
 
@@ -1277,7 +1336,7 @@ export class GameScene extends Phaser.Scene {
         .setBlendMode(Phaser.BlendModes.SCREEN)
         .setScale(targetScale * 0.38)
         .setAlpha(isMax ? 0.84 : 0.78)
-        .setDepth(isMax ? 19 : 16);
+        .setDepth(50);
 
       this.tweens.add({
         targets: fx,
@@ -1424,7 +1483,7 @@ export class GameScene extends Phaser.Scene {
         strokeThickness: isMaxHit ? 6 : 4,
       })
       .setOrigin(0.5)
-      .setDepth(22);
+      .setDepth(62);
 
     this.tweens.add({
       targets: dmgText,
@@ -1533,7 +1592,7 @@ export class GameScene extends Phaser.Scene {
         strokeThickness: 5,
       })
       .setOrigin(0.5)
-      .setDepth(22);
+      .setDepth(62);
 
     this.tweens.add({
       targets: banner,
@@ -1584,7 +1643,7 @@ export class GameScene extends Phaser.Scene {
         strokeThickness: 5,
       })
       .setOrigin(0.5)
-      .setDepth(22);
+      .setDepth(62);
 
     this.tweens.add({
       targets: banner,
@@ -2469,8 +2528,10 @@ export class GameScene extends Phaser.Scene {
 
       const shadowY = WORLD_CONFIG.GROUND_Y;
       const heightAboveGround = Math.max(0, shadowY - y);
+      const stridePulse = state === 'run' ? Math.abs(Math.sin(t * 2.4)) * 0.08 : 0;
       vis.shadow.setPosition(x, shadowY - 2);
-      vis.shadow.setScale(Math.max(0.32, (mountedNow ? 0.92 : 0.75) - heightAboveGround * 0.0022));
+      vis.shadow.setScale(Math.max(0.32, (mountedNow ? 0.94 : 0.78) - heightAboveGround * 0.0022 - stridePulse));
+      vis.shadow.setAlpha(Math.max(0.18, 0.48 - heightAboveGround * 0.001));
 
       vis.nameText.setPosition(riderX, riderY - 110);
       vis.hpBg.setPosition(riderX, riderY - 94);
@@ -2486,29 +2547,104 @@ export class GameScene extends Phaser.Scene {
         const ny = vis.targetY;
         const wave = Math.sin(t * (vis.type === 'soi_rung' ? 2.1 : 1.3) + vis.phaseOffset);
 
-        if (isRaidBoss) {
-          let poseKey = 'boss_dmv_idle';
-          let poseH = 285;
-          let bobY = wave * 2.5;
-          if (vis.state === 'blast') {
-            poseKey = 'boss_dmv_blast';
-            poseH = 278;
-            bobY = Math.sin(t * 6) * 2;
-          } else if (vis.state === 'attack') {
-            poseKey = 'boss_dmv_punch';
-            poseH = 268;
-            bobY = 0;
-          } else if (vis.state === 'walk' || vis.state === 'chase') {
-            poseKey = 'boss_dmv_walk';
-            poseH = 285;
-            bobY = -Math.abs(Math.sin(t * 2.2)) * 8;
+        if (isRaidBoss && vis.bossRig) {
+          // === BOSS CONTROLLER (3-Phase Punch, 3-Phase Blast, Breathing Idle, Heavy Walk + Dust & Demon Aura!) ===
+          const nowMs = this.time.now;
+          vis.bossRig.facing = vis.facing;
+          const elapsed = nowMs - (vis.bossActionStartedAt || 0);
+
+          if (vis.bossActionKind === 'punch') {
+            if (elapsed < 320) {
+              vis.bossRig.setState('punch_windup');
+            } else if (elapsed < 540) {
+              vis.bossRig.setState('punch_strike');
+              if (!vis.bossStrikeShakeDone) {
+                vis.bossStrikeShakeDone = true;
+                this.cameras.main.shake(140, 0.009);
+                this.spawnDustCloud(nx + vis.facing * 95, ny, vis.facing);
+              }
+            } else if (elapsed < 960) {
+              vis.bossRig.setState('punch_recovery');
+            } else {
+              vis.bossActionKind = 'none';
+            }
+          } else if (vis.bossActionKind === 'blast') {
+            if (elapsed < 500) {
+              vis.bossRig.setState('blast_charge');
+              // Purple-crimson charge particles at Boss's outstretched hand
+              if (nowMs - (vis.lastAuraAt || 0) > 80) {
+                vis.lastAuraAt = nowMs;
+                const orb = this.add
+                  .image(nx + vis.facing * 88 + Phaser.Math.Between(-14, 14), ny - 175 + Phaser.Math.Between(-14, 14), 'spark_px')
+                  .setTint(Math.random() < 0.5 ? 0xcc5de8 : 0xff4d6d)
+                  .setBlendMode(Phaser.BlendModes.ADD)
+                  .setScale(Phaser.Math.FloatBetween(0.55, 1.05))
+                  .setDepth(50);
+                this.tweens.add({
+                  targets: orb,
+                  x: nx + vis.facing * 96,
+                  y: ny - 175,
+                  alpha: 0,
+                  scale: 0.15,
+                  duration: 240,
+                  onComplete: () => orb.destroy(),
+                });
+              }
+            } else if (elapsed < 780) {
+              vis.bossRig.setState('blast_fire');
+            } else if (elapsed < 1330) {
+              vis.bossRig.setState('blast_recovery');
+            } else {
+              vis.bossActionKind = 'none';
+            }
           }
-          if (vis.sprite.texture.key !== poseKey && this.textures.exists(poseKey)) {
-            vis.sprite.setTexture(poseKey);
+
+          if (vis.bossActionKind === 'none') {
+            vis.bossRig.setState(vis.state === 'walk' || vis.state === 'chase' ? 'walk' : 'idle');
           }
-          const sc = poseH / Math.max(1, vis.sprite.height);
-          vis.sprite.setScale(sc * (1 - wave * 0.012), sc * (1 + wave * 0.015));
-          vis.sprite.setPosition(nx, ny + bobY);
+
+          const tf = vis.bossRig.update(dt);
+          vis.sprite.setFrame(tf.frameIndex);
+          vis.sprite.setFlipX(vis.facing === -1);
+          vis.sprite.setScale(tf.scaleX, tf.scaleY);
+          vis.sprite.setPosition(nx + tf.offsetX, ny + tf.offsetY);
+          vis.sprite.setRotation(tf.rotationRad);
+          if (tf.tintHex !== 0xffffff) vis.sprite.setTint(tf.tintHex);
+          else vis.sprite.clearTint();
+
+          // Dynamic Ground Shadow right on groundY (depth 20)
+          vis.shadow.setPosition(nx + tf.offsetX * 0.4, WORLD_CONFIG.GROUND_Y - 4);
+          vis.shadow.setScale(vis.baseShadowScale * tf.shadowScaleX, 1.55);
+          vis.shadow.setAlpha(tf.shadowAlpha);
+
+          // Idle dark-purple demon aura particles / Walk footstep dust puffs
+          if (vis.bossRig.state === 'idle' && nowMs - (vis.lastAuraAt || 0) > 220) {
+            vis.lastAuraAt = nowMs;
+            const aura = this.add
+              .image(nx + Phaser.Math.Between(-75, 75), ny - Phaser.Math.Between(18, 120), 'spark_px')
+              .setTint(Math.random() < 0.5 ? 0x5f3dc4 : 0xae3ec9)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(Phaser.Math.FloatBetween(0.35, 0.7))
+              .setAlpha(0.6)
+              .setDepth(29);
+            this.tweens.add({
+              targets: aura,
+              y: aura.y - Phaser.Math.Between(36, 70),
+              alpha: 0,
+              scale: 0.1,
+              duration: 560,
+              onComplete: () => aura.destroy(),
+            });
+          } else if (vis.bossRig.state === 'walk' && nowMs - (vis.lastStepDustAt || 0) > 360) {
+            vis.lastStepDustAt = nowMs;
+            this.spawnDustCloud(nx - vis.facing * 26, ny, -vis.facing);
+          }
+
+          // Tightly anchored name & HP bar directly above Boss's horns (depth 60)
+          vis.nameText.setPosition(nx + tf.offsetX * 0.5, ny - 324);
+          vis.hpBg.setPosition(nx + tf.offsetX * 0.5, ny - 306);
+          vis.hpBar.setPosition(nx + tf.offsetX * 0.5 - 60, ny - 306);
+          continue;
         } else if (vis.type === 'slime') {
           vis.sprite.setScale(vis.baseScale * (1 + wave * 0.07), vis.baseScale * (1 - wave * 0.07));
           vis.sprite.setPosition(nx, ny - Math.max(0, -wave * 8));

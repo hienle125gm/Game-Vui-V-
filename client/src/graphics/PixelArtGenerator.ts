@@ -22,12 +22,12 @@ export function getSkillIconDataUrl(classId: MartialClassId, skill: SkillType): 
 export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('bg_forest', '/assets/bg_forest.jpg');
   scene.load.image('bg_village', '/assets/bg_village.jpg');
-  scene.load.image('bg_boss', '/assets/bg_boss.jpg');
+  scene.load.image('bg_cam_dia_ma_thu', '/assets/maps/map_cam_dia_ma_thu.png');
 
-  scene.load.image('boss_dmv_idle', '/assets/boss/boss_dmv_idle.png');
-  scene.load.image('boss_dmv_walk', '/assets/boss/boss_dmv_walk.png');
-  scene.load.image('boss_dmv_punch', '/assets/boss/boss_dmv_punch.png');
-  scene.load.image('boss_dmv_blast', '/assets/boss/boss_dmv_blast.png');
+  scene.load.spritesheet('boss_dai_ma_vuong_sheet', '/assets/boss/boss_dai_ma_vuong_sheet.png', {
+    frameWidth: 640,
+    frameHeight: 360,
+  });
 
   scene.load.image('char_thiet_quyen', '/assets/char_thiet_quyen.png');
   scene.load.image('char_phong_anh', '/assets/char_phong_anh.png');

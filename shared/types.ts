@@ -215,7 +215,7 @@ export const VILLAGE_NPCS = {
   PORTAL_TO_FOREST_X: 1710,
   FOREST_PORTAL_TO_VILLAGE_X: 70,
   FOREST_PORTAL_TO_BOSS_X: 2330,
-  BOSS_PORTAL_TO_FOREST_X: 105,
+  BOSS_PORTAL_TO_FOREST_X: 198,
   DUMMY_POSITIONS: [1130, 1215, 1300, 1385, 1470],
 } as const;
 
@@ -973,7 +973,7 @@ export interface MonsterDefinition {
 export const WORLD_CONFIG = {
   WIDTH: 2400,
   HEIGHT: 600,
-  GROUND_Y: 492,
+  GROUND_Y: 498, // exact 0.83 * 600 for Map 3 stone floor alignment!
   GRAVITY: 1100,
   JUMP_VELOCITY: -470,
   SPAWN_X: 240,

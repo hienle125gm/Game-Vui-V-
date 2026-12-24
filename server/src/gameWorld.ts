@@ -109,8 +109,8 @@ const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; mapId: MapId; x: number }> = 
   { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2040 },
   { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2130 },
   { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2210 },
-  // WORLD RAID BOSS: ĐẠI MA VƯƠNG (Cấm Địa Ma Thú)
-  { type: 'dai_ma_vuong', mapId: 'cam_dia_ma_thu', x: 1220 },
+  // WORLD RAID BOSS: ĐẠI MA VƯƠNG (Cấm Địa Ma Thú, xRatio = 0.68 -> 1224)
+  { type: 'dai_ma_vuong', mapId: 'cam_dia_ma_thu', x: 1224 },
 ];
 
 export class GameWorld {
@@ -530,7 +530,7 @@ export class GameWorld {
       player.facing = -1;
       player.hp = player.maxHp; // Heal on entering safe village
     } else if (targetMap === 'cam_dia_ma_thu') {
-      player.x = VILLAGE_NPCS.BOSS_PORTAL_TO_FOREST_X + 115;
+      player.x = 360; // xRatio = 0.20 in 1800px arena
       player.facing = 1;
       this.pushSystemMessage(`⚠️ ${player.name} đã bước vào Cấm Địa Ma Thú khiêu chiến ĐẠI MA VƯƠNG!`);
     } else {
@@ -1600,47 +1600,75 @@ export class GameWorld {
           continue;
         }
 
-        // RAID BOSS RANGED SKILL: Hắc Ma Phá Thiên Chưởng (every 4.5s!)
-        if (isRaidBoss && Math.abs(dx) >= 145 && Math.abs(dx) <= 680 && now - monster.lastBlastAt >= 4500) {
+        // RAID BOSS RANGED SKILL: Hắc Ma Phá Thiên Chưởng (0.50s charge -> fire -> 0.55s recovery!)
+        if (isRaidBoss && Math.abs(dx) >= 210 && Math.abs(dx) <= 620 && now - monster.lastBlastAt >= 4800) {
           monster.lastBlastAt = now;
           monster.state = 'blast';
-          monster.actionAnimUntil = now + 820;
+          monster.actionAnimUntil = now + 1330;
 
-          const id = `proj_${this.nextProjectileId++}`;
-          const startX = monster.x + monster.facing * 105;
-          const startY = monster.y - 140;
-          const aimX = target.x;
-          const aimY = target.y - 48;
-          const dist = Math.max(10, Math.hypot(aimX - startX, aimY - startY));
-          const speed = 375;
-          this.projectiles.set(id, {
-            id,
-            ownerId: monster.id,
-            isBossProjectile: true,
-            mapId: monster.mapId,
-            classId: 'hoa_linh',
-            skillLevel: 5,
-            x: startX,
-            y: startY,
-            vx: ((aimX - startX) / dist) * speed,
-            vy: ((aimY - startY) / dist) * speed,
-            facing: monster.facing,
-            color: '#c92a2a',
-            damage: 58,
-            maxDistance: 780,
-            traveled: 0,
-            splashRadius: 0,
-            hitIds: new Set(),
-          });
+          const bossRef = monster;
+          const targetId = target.id;
+          const castFacing = monster.facing;
+          setTimeout(() => {
+            if (!bossRef.alive) return;
+            const liveTarget = this.players.get(targetId);
+            const id = `proj_${this.nextProjectileId++}`;
+            const startX = bossRef.x + castFacing * 100;
+            const startY = bossRef.y - 175;
+            const aimX = liveTarget && liveTarget.mapId === bossRef.mapId ? liveTarget.x : startX + castFacing * 450;
+            const aimY = liveTarget && liveTarget.mapId === bossRef.mapId ? liveTarget.y - 48 : startY;
+            const dist = Math.max(10, Math.hypot(aimX - startX, aimY - startY));
+            const speed = 390;
+            this.projectiles.set(id, {
+              id,
+              ownerId: bossRef.id,
+              isBossProjectile: true,
+              mapId: bossRef.mapId,
+              classId: 'hoa_linh',
+              skillLevel: 5,
+              x: startX,
+              y: startY,
+              vx: ((aimX - startX) / dist) * speed,
+              vy: ((aimY - startY) / dist) * speed,
+              facing: castFacing,
+              color: '#c92a2a',
+              damage: 58,
+              maxDistance: 800,
+              traveled: 0,
+              splashRadius: 0,
+              hitIds: new Set(),
+            });
+          }, 500);
           continue;
         }
 
         if (Math.abs(dx) <= def.attackRange && Math.abs(target.y - monster.y) <= (isRaidBoss ? 140 : 70)) {
-          monster.state = 'attack';
           if (now - monster.lastAttackAt >= def.attackCooldownMs) {
             monster.lastAttackAt = now;
-            if (isRaidBoss) monster.actionAnimUntil = now + 520;
-            this.damagePlayer(target, monster, def.damage);
+            monster.state = 'attack';
+            if (isRaidBoss) {
+              // 3-phase Punch: 320ms windup -> strike impact (+knockback) -> 420ms recovery
+              monster.actionAnimUntil = now + 960;
+              const bossRef = monster;
+              const targetId = target.id;
+              const strikeFacing = monster.facing;
+              setTimeout(() => {
+                if (!bossRef.alive) return;
+                const liveTarget = this.players.get(targetId);
+                if (
+                  liveTarget &&
+                  liveTarget.alive &&
+                  liveTarget.mapId === bossRef.mapId &&
+                  Math.abs(liveTarget.x - bossRef.x) <= def.attackRange + 55
+                ) {
+                  this.damagePlayer(liveTarget, bossRef, def.damage);
+                  const mapW = MAP_CONFIGS[bossRef.mapId].width;
+                  liveTarget.x = Math.max(80, Math.min(mapW - 80, liveTarget.x + strikeFacing * 65));
+                }
+              }, 320);
+            } else {
+              this.damagePlayer(target, monster, def.damage);
+            }
           }
         } else {
           monster.state = 'chase';

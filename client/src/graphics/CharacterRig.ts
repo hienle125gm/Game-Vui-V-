@@ -44,7 +44,7 @@ export class CharacterRig {
 
   constructor(private scene: Phaser.Scene, x: number, y: number, classId: MartialClassId) {
     this.classId = classId;
-    this.root = scene.add.container(x, y).setDepth(10);
+    this.root = scene.add.container(x, y).setDepth(40);
 
     this.auraGlow = scene.add
       .image(0, -48, 'spark_px')

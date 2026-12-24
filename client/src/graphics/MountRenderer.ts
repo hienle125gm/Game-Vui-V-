@@ -327,8 +327,8 @@ export class MountRig {
     const def = MOUNT_DEFINITIONS[this.mountId];
     this.baseScale = def.scaleHeight / 192;
 
-    this.backContainer = scene.add.container(x, y).setDepth(9).setVisible(false);
-    this.frontContainer = scene.add.container(x, y).setDepth(11).setVisible(false);
+    this.backContainer = scene.add.container(x, y).setDepth(39).setVisible(false);
+    this.frontContainer = scene.add.container(x, y).setDepth(41).setVisible(false);
 
     this.glowSprite = scene.add
       .image(0, -48, 'spark_px')
