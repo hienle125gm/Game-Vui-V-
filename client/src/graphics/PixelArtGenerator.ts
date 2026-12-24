@@ -39,6 +39,17 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('npc_shop', '/assets/npc-shop.png');
   scene.load.image('prop_dummy', '/assets/dummy.png');
   scene.load.image('prop_chest', '/assets/chest.png');
+
+  // 30 Exact Class Skill VFX sprites (3 classes x 2 skills x Lv.1..5)
+  const classes: MartialClassId[] = ['thiet_quyen', 'phong_anh', 'hoa_linh'];
+  const skills: SkillType[] = ['punch', 'blast'];
+  for (const cls of classes) {
+    for (const sk of skills) {
+      for (let lv = 1; lv <= 5; lv++) {
+        scene.load.image(`skillfx_${cls}_${sk}_lv${lv}`, `/assets/skills/${cls}_${sk}_lv${lv}.png`);
+      }
+    }
+  }
 }
 
 export function generateAllGameTextures(scene: Phaser.Scene): void {

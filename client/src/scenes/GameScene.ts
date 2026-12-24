@@ -808,38 +808,38 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Sync glowing projectiles (Lv.5 = 5x GIANT Super Fireball!)
+    // Sync exact class skill projectiles (Lv.1..Lv.5 from user's VFX sheet!)
     const activeProjIds = new Set<string>();
+    const blastScales = [0.78, 0.92, 1.08, 1.24, 1.56];
     for (const pr of snapshot.projectiles) {
       activeProjIds.add(pr.id);
       let entry = this.projectileSprites.get(pr.id);
-      const isMax = (pr.skillLevel || 1) >= 5;
+      const lv = Math.max(1, Math.min(5, pr.skillLevel || 1));
+      const isMax = lv >= 5;
       if (!entry) {
-        const texKey = isMax
-          ? pr.classId === 'phong_anh'
-            ? 'vfx_blast_lv5_phong_anh'
-            : pr.classId === 'hoa_linh'
-              ? 'vfx_blast_lv5_hoa_linh'
-              : 'vfx_fireball_lv5'
-          : `proj_${pr.classId}`;
+        // Thiết Quyền Lv.5 flies as a massive rock-meteor (lv4) and erupts into boulder explosion (lv5) on impact!
+        const flyLv = pr.classId === 'thiet_quyen' && isMax ? 4 : lv;
+        const customKey = `skillfx_${pr.classId}_blast_lv${flyLv}`;
+        const texKey = this.textures.exists(customKey) ? customKey : `proj_${pr.classId}`;
+        const targetScale = blastScales[lv - 1] * (pr.classId === 'hoa_linh' ? 1.08 : 1.0);
         const sprite = this.add
-          .sprite(pr.x, pr.y - 12, texKey)
-          .setBlendMode(Phaser.BlendModes.ADD)
+          .sprite(pr.x, pr.y - 14, texKey)
+          .setOrigin(0.55, 0.5)
+          .setScale(targetScale * 0.45)
           .setDepth(17);
-        if (isMax) {
-          // Class-unique 5x giant projectile!
-          sprite.setScale(pr.classId === 'hoa_linh' ? 1.25 : pr.classId === 'phong_anh' ? 1.28 : 1.38);
-        } else {
-          const lvScale = 1 + ((pr.skillLevel || 1) - 1) * 0.16;
-          sprite.setScale((pr.classId === 'hoa_linh' ? 0.85 : 0.72) * lvScale);
-        }
-        entry = { sprite, classId: pr.classId, mapId: pr.mapId, skillLevel: pr.skillLevel || 1 };
+        this.tweens.add({
+          targets: sprite,
+          scale: targetScale,
+          duration: 110,
+          ease: 'Back.easeOut',
+        });
+        entry = { sprite, classId: pr.classId, mapId: pr.mapId, skillLevel: lv };
         this.projectileSprites.set(pr.id, entry);
       }
       const show = pr.mapId === this.currentMap;
       entry.sprite.setVisible(show);
-      entry.sprite.setPosition(pr.x, pr.y - 12);
-      // Rotate projectile cleanly along its 2D diagonal trajectory!
+      entry.sprite.setPosition(pr.x, pr.y - 14);
+      // Smoothly align projectile along its 2D trajectory
       if (Math.abs(pr.vy || 0) > 4) {
         entry.sprite.setFlipX(false);
         entry.sprite.setRotation(Math.atan2(pr.vy || 0, pr.vx));
@@ -849,47 +849,31 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (show) {
-        if (isMax) {
-          // Class-specific dense energy trail for Lv.5 giant projectiles!
-          const c0 = pr.classId === 'phong_anh' ? 0xe3fafc : pr.classId === 'hoa_linh' ? 0xffe066 : 0xffe066;
-          const c1 = pr.classId === 'phong_anh' ? 0x38d9ff : pr.classId === 'hoa_linh' ? 0xff4d1f : 0xff6b2b;
-          const c2 = pr.classId === 'phong_anh' ? 0x20c997 : 0x555555;
-          for (let k = 0; k < 3; k++) {
+        const trailChance = isMax ? 1.0 : 0.45 + lv * 0.1;
+        if (Math.random() < trailChance) {
+          const count = isMax ? 2 : 1;
+          const c0 = pr.classId === 'phong_anh' ? 0x66f0ff : pr.classId === 'hoa_linh' ? 0xda77f2 : 0xffe066;
+          const c1 = pr.classId === 'phong_anh' ? 0x228be6 : pr.classId === 'hoa_linh' ? 0xff922b : 0xff6b2b;
+          for (let k = 0; k < count; k++) {
             const spark = this.add
               .image(
-                pr.x - pr.facing * Phaser.Math.Between(35, 110),
-                pr.y - 12 + Phaser.Math.Between(-65, 65),
+                pr.x - pr.facing * Phaser.Math.Between(24, isMax ? 88 : 44),
+                pr.y - 14 + Phaser.Math.Between(isMax ? -38 : -16, isMax ? 38 : 16),
                 'spark_px'
               )
-              .setTint(k === 0 ? c0 : k === 1 ? c1 : c2)
-              .setBlendMode(k === 2 && pr.classId !== 'phong_anh' ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
-              .setScale(Phaser.Math.FloatBetween(0.6, 1.35))
+              .setTint(k === 0 ? c0 : c1)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(Phaser.Math.FloatBetween(isMax ? 0.55 : 0.3, isMax ? 1.1 : 0.65))
               .setDepth(16);
             this.tweens.add({
               targets: spark,
-              y: spark.y - Phaser.Math.Between(12, 34),
+              y: spark.y - Phaser.Math.Between(8, 24),
               alpha: 0,
-              scale: 0.08,
-              duration: 360,
+              scale: 0.06,
+              duration: isMax ? 320 : 220,
               onComplete: () => spark.destroy(),
             });
           }
-        } else if (Math.random() < 0.65) {
-          const trailTint =
-            pr.classId === 'phong_anh' ? 0x38d9ff : pr.classId === 'hoa_linh' ? 0xff922b : 0xff4d4f;
-          const spark = this.add
-            .image(pr.x - pr.facing * 20, pr.y - 12 + Phaser.Math.Between(-12, 12), 'spark_px')
-            .setTint(trailTint)
-            .setBlendMode(Phaser.BlendModes.ADD)
-            .setScale(Phaser.Math.FloatBetween(0.35, 0.7))
-            .setDepth(15);
-          this.tweens.add({
-            targets: spark,
-            alpha: 0,
-            scale: 0.05,
-            duration: 240,
-            onComplete: () => spark.destroy(),
-          });
         }
       }
     }
@@ -897,52 +881,54 @@ export class GameScene extends Phaser.Scene {
     for (const [id, entry] of this.projectileSprites.entries()) {
       if (!activeProjIds.has(id)) {
         if (entry.mapId === this.currentMap) {
-          if (entry.skillLevel >= 5) {
-            // CLASS-UNIQUE GIANT 5x EXPLOSION!
+          const lv = Math.max(1, Math.min(5, entry.skillLevel || 1));
+          const isMax = lv >= 5;
+          if (isMax) {
             soundFX.playMegaExplosion();
-            this.cameras.main.shake(230, 0.013);
-            this.triggerCameraZoomPulse(1.06, 320);
+            this.cameras.main.shake(210, 0.012);
+            this.triggerCameraZoomPulse(1.05, 290);
             if (entry.classId !== 'phong_anh') {
               this.spawnGroundCrater(entry.sprite.x);
             }
-            const boomKey =
-              entry.classId === 'phong_anh'
-                ? 'vfx_boom_lv5_phong_anh'
-                : entry.classId === 'hoa_linh'
-                  ? 'vfx_boom_lv5_hoa_linh'
-                  : 'vfx_explosion_lv5';
+          }
+
+          // Exact class-matching impact burst from user's VFX sheet!
+          const impactKey =
+            entry.classId === 'thiet_quyen'
+              ? isMax
+                ? 'skillfx_thiet_quyen_blast_lv5'
+                : `skillfx_thiet_quyen_punch_lv${lv}`
+              : entry.classId === 'phong_anh'
+                ? `skillfx_phong_anh_punch_lv${lv}`
+                : `skillfx_hoa_linh_punch_lv${lv}`;
+
+          if (this.textures.exists(impactKey)) {
+            const boomY = entry.classId === 'thiet_quyen' ? WORLD_CONFIG.GROUND_Y + 4 : entry.sprite.y;
             const boom = this.add
-              .image(
-                entry.sprite.x,
-                entry.classId === 'hoa_linh' ? entry.sprite.y - 45 : entry.sprite.y,
-                boomKey
-              )
-              .setBlendMode(Phaser.BlendModes.ADD)
-              .setScale(0.45)
+              .image(entry.sprite.x, boomY, impactKey)
+              .setOrigin(0.5, entry.classId === 'thiet_quyen' ? 0.92 : 0.5)
+              .setScale(isMax ? 0.6 : 0.42)
               .setDepth(21);
             this.tweens.add({
               targets: boom,
-              scale: entry.classId === 'hoa_linh' ? 1.65 : 1.75,
+              scale: isMax ? 1.55 : 0.72 + lv * 0.14,
+              angle: entry.classId === 'phong_anh' ? 85 : 0,
               alpha: 0,
-              angle: entry.classId === 'phong_anh' ? 135 : entry.classId === 'hoa_linh' ? 0 : 45,
-              duration: 460,
+              duration: isMax ? 430 : 280,
               ease: 'Cubic.easeOut',
               onComplete: () => boom.destroy(),
             });
-            if (entry.classId === 'phong_anh') {
-              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0x38d9ff, 26);
-              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0x63e6be, 22);
-            } else if (entry.classId === 'hoa_linh') {
-              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff922b, 28);
-              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff2a1f, 24);
-            } else {
-              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xffd43b, 26);
-              this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff4d1f, 22);
-            }
+          }
+
+          if (entry.classId === 'phong_anh') {
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0x38d9ff, isMax ? 24 : 10);
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0x63e6be, isMax ? 16 : 6);
+          } else if (entry.classId === 'hoa_linh') {
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xda77f2, isMax ? 24 : 10);
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xffd43b, isMax ? 20 : 8);
           } else {
-            const burstTint =
-              entry.classId === 'phong_anh' ? 0x38d9ff : entry.classId === 'hoa_linh' ? 0xffa94d : 0xff595e;
-            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, burstTint, 12);
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xffd43b, isMax ? 24 : 10);
+            this.spawnBurstParticles(entry.sprite.x, entry.sprite.y, 0xff6b2b, isMax ? 18 : 8);
           }
         }
         entry.sprite.destroy();
@@ -1101,154 +1087,110 @@ export class GameScene extends Phaser.Scene {
     }
 
     const skillDef = CLASS_DEFINITIONS[event.classId].skills[event.skill];
-    const skillLv = event.skillLevel || 1;
+    const skillLv = Math.max(1, Math.min(5, event.skillLevel || 1));
     const isMax = skillLv >= 5;
-    const equippedWeapon = vis?.equippedWeapon ? EQUIPMENT_DEFINITIONS[vis.equippedWeapon] : null;
-    const colorNum = equippedWeapon
-      ? parseInt(equippedWeapon.color.replace('#', ''), 16)
-      : parseInt(skillDef.color.replace('#', ''), 16);
+    const colorNum = parseInt(skillDef.color.replace('#', ''), 16);
 
     if (event.skill === 'punch') {
+      const isComboFinisher = event.comboStep === 3;
+      const customKey = `skillfx_${event.classId}_punch_lv${skillLv}`;
+      const texKey = this.textures.exists(customKey) ? customKey : `vfx_punch_${event.classId}`;
+      const punchScales = [0.76, 0.9, 1.08, 1.26, 1.62];
+      const targetScale = punchScales[skillLv - 1] * (isComboFinisher && !isMax ? 1.2 : 1.0);
+
       if (isMax) {
-        // === CLASS-UNIQUE LV.5 MAX MELEE VFX (No air-swing freeze — hitstop triggers only on real hit!) ===
         soundFX.playMegaPunch();
         if (event.playerId === this.selfId) {
           this.triggerCameraZoomPulse(1.045, 240);
         }
-        this.cameras.main.shake(180, 0.01);
-
-        if (event.classId === 'phong_anh') {
-          // PHONG ẢNH LV.5: Tam Liên Trảm Bão Kiếm Khí (Emerald-Cyan Triple Crescent Slash!)
-          const storm = this.add
-            .image(event.x + event.facing * 98, event.y - 54, 'vfx_punch_lv5_phong_anh')
-            .setFlipX(event.facing === -1)
-            .setBlendMode(Phaser.BlendModes.ADD)
-            .setScale(0.45)
-            .setDepth(19);
-          this.tweens.add({
-            targets: storm,
-            x: storm.x + event.facing * 68,
-            scale: 1.72,
-            angle: event.facing * 35,
-            alpha: 0,
-            duration: 340,
-            ease: 'Cubic.easeOut',
-            onComplete: () => storm.destroy(),
-          });
-          this.spawnBurstParticles(event.x + event.facing * 95, event.y - 54, 0x38d9ff, 22);
-          this.spawnBurstParticles(event.x + event.facing * 120, event.y - 54, 0x63e6be, 18);
-        } else if (event.classId === 'hoa_linh') {
-          // HỎA LINH LV.5: Phượng Hoàng Hỏa Vũ Ấn (Blazing Phoenix Flame Wings!)
+        this.cameras.main.shake(175, 0.01);
+        if (event.classId === 'thiet_quyen') {
           this.spawnGroundCrater(event.x + event.facing * 95);
-          const phoenix = this.add
-            .image(event.x + event.facing * 92, event.y - 58, 'vfx_punch_lv5_hoa_linh')
-            .setFlipX(event.facing === -1)
-            .setBlendMode(Phaser.BlendModes.ADD)
-            .setScale(0.42)
-            .setDepth(19);
-          this.tweens.add({
-            targets: phoenix,
-            x: phoenix.x + event.facing * 52,
-            y: phoenix.y - 16,
-            scale: 1.76,
-            alpha: 0,
-            duration: 380,
-            ease: 'Cubic.easeOut',
-            onComplete: () => phoenix.destroy(),
-          });
-          this.spawnBurstParticles(event.x + event.facing * 95, event.y - 54, 0xff922b, 22);
-          this.spawnBurstParticles(event.x + event.facing * 115, event.y - 54, 0xff2a1f, 20);
-        } else {
-          // THIẾT QUYỀN LV.5: Hoàng Kim Bát Quái Ấn + Địa Chấn Nứt Đất!
-          this.spawnGroundCrater(event.x + event.facing * 95);
-          const bagua = this.add
-            .image(event.x + event.facing * 92, event.y - 54, 'vfx_punch_lv5_bagua')
-            .setBlendMode(Phaser.BlendModes.ADD)
-            .setScale(0.42)
-            .setDepth(19);
-
-          this.tweens.add({
-            targets: bagua,
-            x: bagua.x + event.facing * 42,
-            scale: 1.78,
-            angle: event.facing * 155,
-            alpha: 0,
-            duration: 390,
-            ease: 'Cubic.easeOut',
-            onComplete: () => bagua.destroy(),
-          });
-          this.spawnBurstParticles(event.x + event.facing * 95, event.y - 54, 0xffe066, 20);
-          this.spawnBurstParticles(event.x + event.facing * 115, event.y - 54, 0xff4d1f, 18);
         }
+      } else if (isComboFinisher && event.playerId === this.selfId) {
+        this.cameras.main.shake(100, 0.006);
+      }
+
+      const isGround = event.classId === 'thiet_quyen';
+      const spawnX = event.x + event.facing * (isMax ? 92 : 52 + skillLv * 6);
+      const spawnY = isGround ? event.y + 4 : event.y - 48;
+
+      const fx = this.add
+        .image(spawnX, spawnY, texKey)
+        .setOrigin(0.5, isGround ? 0.92 : 0.5)
+        .setFlipX(event.facing === -1)
+        .setScale(targetScale * 0.38)
+        .setAlpha(0.98)
+        .setDepth(isMax ? 19 : 16);
+
+      this.tweens.add({
+        targets: fx,
+        x: spawnX + event.facing * (isMax ? 46 : 26),
+        scale: targetScale,
+        angle: event.classId === 'phong_anh' ? event.facing * (isMax ? 24 : 12) : 0,
+        duration: isMax ? 160 : 115,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          this.tweens.add({
+            targets: fx,
+            x: fx.x + event.facing * (isMax ? 22 : 12),
+            scale: targetScale * 1.12,
+            alpha: 0,
+            duration: isMax ? 240 : 155,
+            ease: 'Cubic.easeOut',
+            onComplete: () => fx.destroy(),
+          });
+        },
+      });
+
+      // Class-colored sparks burst
+      if (event.classId === 'phong_anh') {
+        this.spawnBurstParticles(spawnX, event.y - 48, 0x38d9ff, isMax ? 20 : 8);
+        if (isMax) this.spawnBurstParticles(spawnX + event.facing * 24, event.y - 48, 0x63e6be, 14);
+      } else if (event.classId === 'hoa_linh') {
+        this.spawnBurstParticles(spawnX, event.y - 48, 0xda77f2, isMax ? 20 : 8);
+        this.spawnBurstParticles(spawnX + event.facing * 18, event.y - 48, 0xffd43b, isMax ? 16 : 6);
       } else {
-        const isComboFinisher = event.comboStep === 3;
-        const lvScale = (1 + (skillLv - 1) * 0.18) * (isComboFinisher ? 1.4 : 1);
-        const texKey = equippedWeapon ? 'vfx_sword_slash' : `vfx_punch_${event.classId}`;
-        const vfx = this.add
-          .image(event.x + event.facing * 44, event.y - 44, texKey)
-          .setFlipX(event.facing === -1)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(0.45 * lvScale)
-          .setDepth(16);
-        if (equippedWeapon || isComboFinisher) vfx.setTint(isComboFinisher ? 0xffe066 : colorNum);
-
-        if (isComboFinisher && event.playerId === this.selfId) {
-          this.cameras.main.shake(120, 0.007);
-        }
-
-        this.tweens.add({
-          targets: vfx,
-          x: vfx.x + event.facing * (isComboFinisher ? 30 : 18),
-          scale: (equippedWeapon ? 1.15 : 1.05) * lvScale,
-          alpha: 0,
-          duration: 210,
-          ease: 'Cubic.easeOut',
-          onComplete: () => vfx.destroy(),
-        });
-        this.spawnBurstParticles(event.x + event.facing * 46, event.y - 44, isComboFinisher ? 0xffe066 : colorNum, isComboFinisher ? 14 : 8);
+        this.spawnBurstParticles(spawnX, event.y - 42, 0xffe066, isMax ? 20 : 8);
+        if (isMax) this.spawnBurstParticles(spawnX + event.facing * 20, event.y - 42, 0xff6b2b, 14);
       }
     } else {
       if (isMax) {
-        // Recoil local caster + class-colored launch burst!
         if (event.playerId === this.selfId) {
           this.localX = Math.max(40, Math.min(MAP_CONFIGS[this.currentMap].width - 40, this.localX - event.facing * 12));
         }
-        this.cameras.main.shake(150, 0.009);
-        const launchKey =
-          event.classId === 'phong_anh'
-            ? 'vfx_boom_lv5_phong_anh'
-            : event.classId === 'hoa_linh'
-              ? 'vfx_boom_lv5_hoa_linh'
-              : 'vfx_explosion_lv5';
+        this.cameras.main.shake(140, 0.008);
+        const launchTint = event.classId === 'phong_anh' ? 0x38d9ff : event.classId === 'hoa_linh' ? 0xda77f2 : 0xffe066;
         const ring = this.add
-          .image(event.x + event.facing * 44, event.y - 54, launchKey)
+          .image(event.x + event.facing * 38, event.y - 48, 'spark_px')
+          .setTint(launchTint)
           .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(0.24)
+          .setScale(1.8)
           .setDepth(18);
         this.tweens.add({
           targets: ring,
-          scale: 0.92,
+          scale: 4.6,
           alpha: 0,
-          duration: 270,
+          duration: 240,
+          ease: 'Cubic.easeOut',
           onComplete: () => ring.destroy(),
         });
-        const launchTint = event.classId === 'phong_anh' ? 0x38d9ff : event.classId === 'hoa_linh' ? 0xff6b2b : 0xffe066;
-        this.spawnBurstParticles(event.x + event.facing * 44, event.y - 54, launchTint, 18);
+        this.spawnBurstParticles(event.x + event.facing * 42, event.y - 48, launchTint, 16);
       } else {
         const ring = this.add
           .image(event.x + event.facing * 32, event.y - 44, 'spark_px')
           .setTint(colorNum)
           .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(1.8)
+          .setScale(1.6)
           .setDepth(16);
         this.tweens.add({
           targets: ring,
-          scale: 3.4,
+          scale: 3.2,
           alpha: 0,
-          duration: 240,
+          duration: 220,
           onComplete: () => ring.destroy(),
         });
-        this.spawnBurstParticles(event.x + event.facing * 30, event.y - 44, colorNum, 12);
+        this.spawnBurstParticles(event.x + event.facing * 30, event.y - 44, colorNum, 10);
       }
     }
   }
