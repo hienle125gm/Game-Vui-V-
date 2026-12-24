@@ -1,12 +1,20 @@
 export type MartialClassId = 'thiet_quyen' | 'phong_anh' | 'hoa_linh';
 
-export type MonsterTypeId = 'slime' | 'soi_rung' | 'ma_thu' | 'dai_ma_vuong';
+export type MonsterTypeId =
+  | 'slime'
+  | 'soi_rung'
+  | 'ma_thu'
+  | 'dai_ma_vuong'
+  | 'lang_ma_u_anh'
+  | 'cu_ma_nham_giap'
+  | 'huyet_anh_yeu'
+  | 'ma_ton_van_cot';
 
 export type SkillType = 'punch' | 'blast';
 
 export type StatUpgradeType = 'hp' | 'punch' | 'blast' | 'speed';
 
-export type MapId = 'lang_linh_thu' | 'rung_linh_thu' | 'cam_dia_ma_thu';
+export type MapId = 'lang_linh_thu' | 'rung_linh_thu' | 'cam_dia_van_yeu' | 'cam_dia_ma_thu';
 
 export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
 
@@ -128,6 +136,7 @@ export type AdminActionType =
   | 'respawn_monsters'
   | 'teleport_village'
   | 'teleport_forest'
+  | 'teleport_van_yeu'
   | 'teleport_boss'
   | 'switch_class_thiet_quyen'
   | 'switch_class_phong_anh'
@@ -199,6 +208,12 @@ export const MAP_CONFIGS: Record<MapId, { id: MapId; name: string; width: number
     width: 2400,
     safeZone: false,
   },
+  cam_dia_van_yeu: {
+    id: 'cam_dia_van_yeu',
+    name: 'Cấm Địa Vạn Yêu',
+    width: 2200,
+    safeZone: false,
+  },
   cam_dia_ma_thu: {
     id: 'cam_dia_ma_thu',
     name: 'Cấm Địa Ma Thú (Boss)',
@@ -215,6 +230,8 @@ export const VILLAGE_NPCS = {
   PORTAL_TO_FOREST_X: 1710,
   FOREST_PORTAL_TO_VILLAGE_X: 70,
   FOREST_PORTAL_TO_BOSS_X: 2330,
+  VANYEU_PORTAL_TO_FOREST_X: 95,
+  VANYEU_PORTAL_TO_BOSS_X: 2115,
   BOSS_PORTAL_TO_FOREST_X: 198,
   DUMMY_POSITIONS: [1130, 1215, 1300, 1385, 1470],
 } as const;
@@ -1135,6 +1152,62 @@ export const MONSTER_DEFINITIONS: Record<MonsterTypeId, MonsterDefinition> = {
     width: 185,
     height: 280,
   },
+  lang_ma_u_anh: {
+    id: 'lang_ma_u_anh',
+    name: 'Lang Ma U Ảnh',
+    maxHp: 480,
+    damage: 24,
+    exp: 95,
+    gold: 26,
+    speed: 138,
+    aggroRange: 380,
+    attackRange: 84,
+    attackCooldownMs: 1200,
+    width: 108,
+    height: 82,
+  },
+  cu_ma_nham_giap: {
+    id: 'cu_ma_nham_giap',
+    name: 'Cự Ma Nham Giáp',
+    maxHp: 950,
+    damage: 34,
+    exp: 165,
+    gold: 45,
+    speed: 68,
+    aggroRange: 360,
+    attackRange: 108,
+    attackCooldownMs: 1700,
+    width: 122,
+    height: 172,
+  },
+  huyet_anh_yeu: {
+    id: 'huyet_anh_yeu',
+    name: 'Huyết Ảnh Yêu',
+    maxHp: 380,
+    damage: 22,
+    exp: 85,
+    gold: 24,
+    speed: 126,
+    aggroRange: 430,
+    attackRange: 96,
+    attackCooldownMs: 1300,
+    width: 84,
+    height: 68,
+  },
+  ma_ton_van_cot: {
+    id: 'ma_ton_van_cot',
+    name: 'Ma Tôn Vạn Cốt',
+    maxHp: 18000,
+    damage: 46,
+    exp: 2200,
+    gold: 1000,
+    speed: 84,
+    aggroRange: 680,
+    attackRange: 158,
+    attackCooldownMs: 1650,
+    width: 175,
+    height: 295,
+  },
 };
 
 export interface PlayerState {
@@ -1191,7 +1264,9 @@ export interface MonsterState {
   hp: number;
   maxHp: number;
   alive: boolean;
-  state: 'idle' | 'walk' | 'chase' | 'attack' | 'blast' | 'dead';
+  state: 'idle' | 'walk' | 'chase' | 'attack' | 'blast' | 'skill' | 'spin' | 'ma_vuc' | 'dead';
+  bossPhase?: 1 | 2 | 3;
+  skillTargetX?: number;
   respawnAt?: number;
 }
 
@@ -1208,6 +1283,7 @@ export interface ProjectileState {
   id: string;
   ownerId: string;
   isBossProjectile?: boolean;
+  projStyle?: 'boss_crimson' | 'van_yeu_purple' | 'huyet_slash' | 'nham_wave' | 'lang_claw';
   mapId: MapId;
   classId: MartialClassId;
   skillLevel: number;

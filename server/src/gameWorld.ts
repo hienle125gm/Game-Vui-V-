@@ -109,6 +109,14 @@ const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; mapId: MapId; x: number }> = 
   { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2040 },
   { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2130 },
   { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2210 },
+  // CẤM ĐỊA VẠN YÊU (Map giữa Rừng Linh Thú và Cấm Địa Ma Thú!)
+  { type: 'lang_ma_u_anh', mapId: 'cam_dia_van_yeu', x: 460 },
+  { type: 'lang_ma_u_anh', mapId: 'cam_dia_van_yeu', x: 670 },
+  { type: 'cu_ma_nham_giap', mapId: 'cam_dia_van_yeu', x: 930 },
+  { type: 'cu_ma_nham_giap', mapId: 'cam_dia_van_yeu', x: 1180 },
+  { type: 'huyet_anh_yeu', mapId: 'cam_dia_van_yeu', x: 1360 },
+  { type: 'huyet_anh_yeu', mapId: 'cam_dia_van_yeu', x: 1540 },
+  { type: 'ma_ton_van_cot', mapId: 'cam_dia_van_yeu', x: 1840 },
   // WORLD RAID BOSS: ĐẠI MA VƯƠNG (Cấm Địa Ma Thú, xRatio = 0.68 -> 1224)
   { type: 'dai_ma_vuong', mapId: 'cam_dia_ma_thu', x: 1224 },
 ];
@@ -140,13 +148,14 @@ export class GameWorld {
         type: spawn.type,
         name: def.name,
         x: spawn.x,
-        y: WORLD_CONFIG.GROUND_Y,
+        y: spawn.type === 'huyet_anh_yeu' ? WORLD_CONFIG.GROUND_Y - 125 : WORLD_CONFIG.GROUND_Y,
         spawnX: spawn.x,
         facing: -1,
         hp: def.maxHp,
         maxHp: def.maxHp,
         alive: true,
         state: 'idle',
+        bossPhase: spawn.type === 'ma_ton_van_cot' ? 1 : undefined,
         patrolDir: index % 2 === 0 ? 1 : -1,
         patrolTimer: 1500 + Math.random() * 2000,
         lastAttackAt: 0,
@@ -249,6 +258,8 @@ export class GameWorld {
         maxHp: m.maxHp,
         alive: m.alive,
         state: m.state,
+        bossPhase: m.bossPhase,
+        skillTargetX: m.skillTargetX,
         respawnAt: m.respawnAt,
       })),
       dummies: Array.from(this.dummies.values()).map((d) => ({
@@ -263,6 +274,7 @@ export class GameWorld {
         id: pr.id,
         ownerId: pr.ownerId,
         isBossProjectile: pr.isBossProjectile,
+        projStyle: pr.projStyle,
         mapId: pr.mapId,
         classId: pr.classId,
         skillLevel: pr.skillLevel,
@@ -529,12 +541,21 @@ export class GameWorld {
       player.x = VILLAGE_NPCS.PORTAL_TO_FOREST_X - 75;
       player.facing = -1;
       player.hp = player.maxHp; // Heal on entering safe village
+    } else if (targetMap === 'cam_dia_van_yeu') {
+      if (prevMap === 'cam_dia_ma_thu') {
+        player.x = VILLAGE_NPCS.VANYEU_PORTAL_TO_BOSS_X - 110;
+        player.facing = -1;
+      } else {
+        player.x = VILLAGE_NPCS.VANYEU_PORTAL_TO_FOREST_X + 115;
+        player.facing = 1;
+      }
+      this.pushSystemMessage(`🌙 ${player.name} đã bước vào Cấm Địa Vạn Yêu – nơi Ma Tôn Vạn Cốt trấn giữ!`);
     } else if (targetMap === 'cam_dia_ma_thu') {
       player.x = 360; // xRatio = 0.20 in 1800px arena
       player.facing = 1;
       this.pushSystemMessage(`⚠️ ${player.name} đã bước vào Cấm Địa Ma Thú khiêu chiến ĐẠI MA VƯƠNG!`);
     } else {
-      if (prevMap === 'cam_dia_ma_thu') {
+      if (prevMap === 'cam_dia_van_yeu' || prevMap === 'cam_dia_ma_thu') {
         player.x = VILLAGE_NPCS.FOREST_PORTAL_TO_BOSS_X - 110;
         player.facing = -1;
       } else {
@@ -962,6 +983,8 @@ export class GameWorld {
       this.changeMap(socketId, 'lang_linh_thu');
     } else if (action === 'teleport_forest') {
       this.changeMap(socketId, 'rung_linh_thu');
+    } else if (action === 'teleport_van_yeu') {
+      this.changeMap(socketId, 'cam_dia_van_yeu');
     } else if (action === 'teleport_boss') {
       this.changeMap(socketId, 'cam_dia_ma_thu');
     } else if (
@@ -1154,7 +1177,7 @@ export class GameWorld {
     let hitAny = false;
     const knockMult = (skillLv >= 5 ? 2.8 : 1) * (comboStep === 3 ? 1.7 : 1);
     const yTolerance = skillLv >= 5 ? 140 : 76;
-    if (player.mapId === 'rung_linh_thu' || player.mapId === 'cam_dia_ma_thu') {
+    if (player.mapId === 'rung_linh_thu' || player.mapId === 'cam_dia_van_yeu' || player.mapId === 'cam_dia_ma_thu') {
       const mapW = MAP_CONFIGS[player.mapId].width;
       for (const monster of this.monsters.values()) {
         if (!monster.alive || monster.mapId !== player.mapId) continue;
@@ -1163,10 +1186,12 @@ export class GameWorld {
         const dy = Math.abs(monster.y - player.y);
         const effectiveRange = range + def.width * 0.5;
         const inFront = player.facing === 1 ? dx >= -30 && dx <= effectiveRange : dx <= 30 && dx >= -effectiveRange;
-        if (inFront && dy <= (monster.type === 'dai_ma_vuong' ? Math.max(yTolerance, 180) : yTolerance)) {
+        const isBigOrFly = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot' || monster.type === 'huyet_anh_yeu';
+        if (inFront && dy <= (isBigOrFly ? Math.max(yTolerance, 185) : yTolerance)) {
           hitAny = true;
           this.damageMonster(monster, player, damage, 'punch', skillLv, comboStep === 3);
-          const kb = monster.type === 'dai_ma_vuong' ? 2 : monster.type === 'ma_thu' ? 8 : 18;
+          const isBoss = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot';
+          const kb = isBoss ? 2 : monster.type === 'ma_thu' || monster.type === 'cu_ma_nham_giap' ? 6 : 16;
           monster.x = Math.max(120, Math.min(mapW - 120, monster.x + player.facing * Math.round(kb * knockMult)));
         }
       }
@@ -1306,13 +1331,18 @@ export class GameWorld {
     const def = MONSTER_DEFINITIONS[monster.type];
     monster.alive = false;
     monster.state = 'dead';
-    monster.respawnAt = now + (monster.type === 'dai_ma_vuong' ? 60000 : WORLD_CONFIG.MONSTER_RESPAWN_MS);
+    const isBoss = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot';
+    monster.respawnAt = now + (isBoss ? 60000 : WORLD_CONFIG.MONSTER_RESPAWN_MS);
 
     this.grantRewards(killer, def.exp, def.gold);
     if (monster.type === 'dai_ma_vuong') {
       killer.gems = (killer.gems || 0) + 15;
       this.persistPlayer(killer);
       this.pushSystemMessage(`🏆 CHẤN ĐỘNG VÕ LÂM! ${killer.name} đã hạ gục ĐẠI MA VƯƠNG! (+2.500 EXP, +1.200 Vàng, +15 💎)`);
+    } else if (monster.type === 'ma_ton_van_cot') {
+      killer.gems = (killer.gems || 0) + 12;
+      this.persistPlayer(killer);
+      this.pushSystemMessage(`💀 THẦN TÍCH CẤM ĐỊA! ${killer.name} đã tiêu diệt MA TÔN VẠN CỐT! (+2.200 EXP, +1.000 Vàng, +12 💎)`);
     }
     this.updateQuestProgressForKill(killer, monster.type);
 
@@ -1488,7 +1518,7 @@ export class GameWorld {
       } else if (owner) {
         const hitPadX = proj.skillLevel >= 5 ? 64 : 16;
         const hitPadY = proj.skillLevel >= 5 ? 90 : 24;
-        if (proj.mapId === 'rung_linh_thu' || proj.mapId === 'cam_dia_ma_thu') {
+        if (proj.mapId === 'rung_linh_thu' || proj.mapId === 'cam_dia_van_yeu' || proj.mapId === 'cam_dia_ma_thu') {
           for (const monster of this.monsters.values()) {
             if (!monster.alive || monster.mapId !== proj.mapId || proj.hitIds.has(monster.id)) continue;
             const def = MONSTER_DEFINITIONS[monster.type];
@@ -1500,7 +1530,7 @@ export class GameWorld {
               if (proj.splashRadius > 30) {
                 for (const target of this.monsters.values()) {
                   if (!target.alive || target.mapId !== proj.mapId) continue;
-                  if (Math.abs(target.x - proj.x) <= proj.splashRadius && Math.abs(target.y - WORLD_CONFIG.GROUND_Y) < 110) {
+                  if (Math.abs(target.x - proj.x) <= proj.splashRadius && Math.abs(target.y - proj.y) < 165) {
                     this.damageMonster(target, owner, proj.damage, 'blast', proj.skillLevel);
                   }
                 }
@@ -1556,7 +1586,7 @@ export class GameWorld {
           monster.alive = true;
           monster.hp = def.maxHp;
           monster.x = monster.spawnX;
-          monster.y = WORLD_CONFIG.GROUND_Y;
+          monster.y = monster.type === 'huyet_anh_yeu' ? WORLD_CONFIG.GROUND_Y - 125 : WORLD_CONFIG.GROUND_Y;
           monster.state = 'idle';
           monster.respawnAt = undefined;
           this.callbacks.onMonsterRespawn({
@@ -1579,7 +1609,14 @@ export class GameWorld {
 
       const def = MONSTER_DEFINITIONS[monster.type];
       const mapPlayers = activePlayers.filter((p) => p.mapId === monster.mapId);
-      const isRaidBoss = monster.type === 'dai_ma_vuong';
+      const isRaidBoss = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot';
+      const isFlyMob = monster.type === 'huyet_anh_yeu';
+
+      // Compute 3-phase state for Ma Tôn Vạn Cốt
+      if (monster.type === 'ma_ton_van_cot') {
+        const ratio = monster.hp / Math.max(1, monster.maxHp);
+        monster.bossPhase = ratio <= 0.3 ? 3 : ratio <= 0.7 ? 2 : 1;
+      }
 
       let target: ServerPlayer | null = null;
       let bestDist = Infinity;
@@ -1598,6 +1635,168 @@ export class GameWorld {
 
         if (now < monster.actionAnimUntil) {
           continue;
+        }
+
+        // === MA TÔN VẠN CỐT (3-PHASE BOSS AI: Ma Vực, Vạn Cốt Ma Trảm, Chưởng Yêu Khí, Chém Lưỡi Hái!) ===
+        if (monster.type === 'ma_ton_van_cot') {
+          const phase = monster.bossPhase || 1;
+          const speedMult = phase === 3 ? 1.4 : phase === 2 ? 1.22 : 1.0;
+
+          // Phase 3 (<30% HP): MA VỰC — Warning runes on ground -> 3 towering purple demon pillars!
+          if (phase >= 3 && now - monster.lastBlastAt >= 6200) {
+            monster.lastBlastAt = now;
+            monster.state = 'ma_vuc';
+            monster.skillTargetX = Math.round(target.x);
+            monster.actionAnimUntil = now + 1550;
+            const bossRef = monster;
+            const centerX = monster.skillTargetX;
+            setTimeout(() => {
+              if (!bossRef.alive) return;
+              const pillars = [centerX - 140, centerX, centerX + 140];
+              for (const p of this.players.values()) {
+                if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                if (pillars.some((px) => Math.abs(p.x - px) <= 58 && p.y >= WORLD_CONFIG.GROUND_Y - 190)) {
+                  this.damagePlayer(p, bossRef, 78);
+                }
+              }
+            }, 850);
+            continue;
+          }
+
+          // Phase 2+ (<70% HP): VẠN CỐT MA TRẢM — 360° spinning purple scythe AoE!
+          if (phase >= 2 && Math.abs(dx) <= 235 && now - monster.lastBlastAt >= 4600) {
+            monster.lastBlastAt = now;
+            monster.state = 'spin';
+            monster.actionAnimUntil = now + 1050;
+            const bossRef = monster;
+            setTimeout(() => {
+              if (!bossRef.alive) return;
+              for (const p of this.players.values()) {
+                if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                if (Math.abs(p.x - bossRef.x) <= 245 && Math.abs(p.y - bossRef.y) <= 150) {
+                  this.damagePlayer(p, bossRef, 64);
+                }
+              }
+            }, 420);
+            continue;
+          }
+
+          // Ranged: CHƯỞNG YÊU KHÍ — Purple demon orb!
+          if (Math.abs(dx) >= 195 && Math.abs(dx) <= 640 && now - monster.lastBlastAt >= 4200) {
+            monster.lastBlastAt = now;
+            monster.state = 'blast';
+            monster.actionAnimUntil = now + 1150;
+            const bossRef = monster;
+            const targetId = target.id;
+            const castFacing = monster.facing;
+            setTimeout(() => {
+              if (!bossRef.alive) return;
+              const liveTarget = this.players.get(targetId);
+              const id = `proj_${this.nextProjectileId++}`;
+              const startX = bossRef.x + castFacing * 96;
+              const startY = bossRef.y - 165;
+              const aimX = liveTarget && liveTarget.mapId === bossRef.mapId ? liveTarget.x : startX + castFacing * 440;
+              const aimY = liveTarget && liveTarget.mapId === bossRef.mapId ? liveTarget.y - 48 : startY;
+              const dist = Math.max(10, Math.hypot(aimX - startX, aimY - startY));
+              const speed = 385;
+              this.projectiles.set(id, {
+                id,
+                ownerId: bossRef.id,
+                isBossProjectile: true,
+                projStyle: 'van_yeu_purple',
+                mapId: bossRef.mapId,
+                classId: 'hoa_linh',
+                skillLevel: 5,
+                x: startX,
+                y: startY,
+                vx: ((aimX - startX) / dist) * speed,
+                vy: ((aimY - startY) / dist) * speed,
+                facing: castFacing,
+                color: '#9c36b5',
+                damage: 54,
+                maxDistance: 780,
+                traveled: 0,
+                splashRadius: 0,
+                hitIds: new Set(),
+              });
+            }, 420);
+            continue;
+          }
+
+          if (Math.abs(dx) <= def.attackRange) {
+            if (now - monster.lastAttackAt >= def.attackCooldownMs) {
+              monster.lastAttackAt = now;
+              monster.state = 'attack';
+              monster.actionAnimUntil = now + 680;
+              const bossRef = monster;
+              const targetId = target.id;
+              setTimeout(() => {
+                if (!bossRef.alive) return;
+                const liveTarget = this.players.get(targetId);
+                if (liveTarget && liveTarget.alive && liveTarget.mapId === bossRef.mapId && Math.abs(liveTarget.x - bossRef.x) <= def.attackRange + 55) {
+                  this.damagePlayer(liveTarget, bossRef, def.damage);
+                }
+              }, 260);
+            }
+          } else {
+            monster.state = 'chase';
+            monster.x += Math.sign(dx) * def.speed * speedMult * dt;
+          }
+          const mapW = MAP_CONFIGS[monster.mapId].width;
+          monster.x = Math.max(120, Math.min(mapW - 120, monster.x));
+          continue;
+        }
+
+        // === VAN YEU MONSTER SKILLS (Lang Ma purple claw wave, Cự Ma purple shockwave, Huyết Ảnh crimson slash!) ===
+        if (
+          (monster.type === 'lang_ma_u_anh' || monster.type === 'cu_ma_nham_giap' || monster.type === 'huyet_anh_yeu') &&
+          Math.abs(dx) >= 110 &&
+          Math.abs(dx) <= 390 &&
+          now - monster.lastBlastAt >= (monster.type === 'cu_ma_nham_giap' ? 4600 : 3800)
+        ) {
+          monster.lastBlastAt = now;
+          monster.state = 'skill';
+          monster.actionAnimUntil = now + 560;
+          const id = `proj_${this.nextProjectileId++}`;
+          const startX = monster.x + monster.facing * 42;
+          const startY = monster.type === 'cu_ma_nham_giap' ? WORLD_CONFIG.GROUND_Y - 26 : monster.y - 44;
+          const aimX = target.x;
+          const aimY = monster.type === 'cu_ma_nham_giap' ? WORLD_CONFIG.GROUND_Y - 26 : target.y - 46;
+          const dist = Math.max(10, Math.hypot(aimX - startX, aimY - startY));
+          const speed = monster.type === 'huyet_anh_yeu' ? 360 : monster.type === 'lang_ma_u_anh' ? 350 : 285;
+          const projStyle =
+            monster.type === 'huyet_anh_yeu'
+              ? 'huyet_slash'
+              : monster.type === 'cu_ma_nham_giap'
+                ? 'nham_wave'
+                : 'lang_claw';
+          this.projectiles.set(id, {
+            id,
+            ownerId: monster.id,
+            isBossProjectile: true,
+            projStyle,
+            mapId: monster.mapId,
+            classId: 'phong_anh',
+            skillLevel: 3,
+            x: startX,
+            y: startY,
+            vx: ((aimX - startX) / dist) * speed,
+            vy: ((aimY - startY) / dist) * speed,
+            facing: monster.facing,
+            color: monster.type === 'huyet_anh_yeu' ? '#ff4d6d' : '#ae3ec9',
+            damage: Math.round(def.damage * 1.15),
+            maxDistance: 460,
+            traveled: 0,
+            splashRadius: 0,
+            hitIds: new Set(),
+          });
+          continue;
+        }
+
+        // Flying bat smoothly swoops altitude toward player while staying airborne!
+        if (isFlyMob) {
+          const desiredY = Math.min(WORLD_CONFIG.GROUND_Y - 68, Math.max(WORLD_CONFIG.GROUND_Y - 190, target.y - 82));
+          monster.y += (desiredY - monster.y) * Math.min(1, dt * 3.5);
         }
 
         // RAID BOSS RANGED SKILL: Hắc Ma Phá Thiên Chưởng (0.50s charge -> fire -> 0.55s recovery!)

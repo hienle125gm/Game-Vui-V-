@@ -393,20 +393,51 @@ function drawMinimap(snapshot: WorldSnapshot, selfId: string, currentMap: MapId)
   const mapW = MAP_CONFIGS[currentMap].width;
   minimapCtx.clearRect(0, 0, W, H);
 
-  minimapCtx.fillStyle = currentMap === 'lang_linh_thu' ? '#1c3b34' : '#1b4332';
+  minimapCtx.fillStyle =
+    currentMap === 'lang_linh_thu'
+      ? '#1c3b34'
+      : currentMap === 'cam_dia_van_yeu'
+        ? '#1b1230'
+        : currentMap === 'cam_dia_ma_thu'
+          ? '#24101f'
+          : '#1b4332';
   minimapCtx.fillRect(0, 0, W, H - 14);
-  minimapCtx.fillStyle = currentMap === 'lang_linh_thu' ? '#8d99ae' : '#40916c';
+  minimapCtx.fillStyle =
+    currentMap === 'lang_linh_thu'
+      ? '#8d99ae'
+      : currentMap === 'cam_dia_van_yeu'
+        ? '#7048e8'
+        : currentMap === 'cam_dia_ma_thu'
+          ? '#a61e4d'
+          : '#40916c';
   minimapCtx.fillRect(0, H - 14, W, 4);
-  minimapCtx.fillStyle = '#6f4019';
+  minimapCtx.fillStyle = currentMap === 'cam_dia_van_yeu' ? '#2c1e4a' : '#6f4019';
   minimapCtx.fillRect(0, H - 10, W, 10);
 
-  if (currentMap === 'rung_linh_thu' || currentMap === 'cam_dia_ma_thu') {
+  if (currentMap === 'rung_linh_thu' || currentMap === 'cam_dia_van_yeu' || currentMap === 'cam_dia_ma_thu') {
     for (const m of snapshot.monsters) {
       if (!m.alive || m.mapId !== currentMap) continue;
       const mx = (m.x / mapW) * W;
-      minimapCtx.fillStyle = m.type === 'dai_ma_vuong' ? '#ff2a5f' : m.type === 'ma_thu' ? '#cc5de8' : m.type === 'soi_rung' ? '#ff922b' : '#ff595e';
-      const sz = m.type === 'dai_ma_vuong' ? 8 : 4;
-      minimapCtx.fillRect(mx - sz / 2, H - 20 - (sz - 4) / 2, sz, sz + 1);
+      const isBoss = m.type === 'dai_ma_vuong' || m.type === 'ma_ton_van_cot';
+      minimapCtx.fillStyle =
+        m.type === 'ma_ton_van_cot'
+          ? '#da77f2'
+          : m.type === 'dai_ma_vuong'
+            ? '#ff2a5f'
+            : m.type === 'huyet_anh_yeu'
+              ? '#f06595'
+              : m.type === 'cu_ma_nham_giap'
+                ? '#9775fa'
+                : m.type === 'lang_ma_u_anh'
+                  ? '#b197fc'
+                  : m.type === 'ma_thu'
+                    ? '#cc5de8'
+                    : m.type === 'soi_rung'
+                      ? '#ff922b'
+                      : '#ff595e';
+      const sz = isBoss ? 8 : 4;
+      const my = m.type === 'huyet_anh_yeu' ? H - 30 : H - 20 - (sz - 4) / 2;
+      minimapCtx.fillRect(mx - sz / 2, my, sz, sz + 1);
     }
   } else {
     // NPCs (blue: Trưởng Làng, Thợ Rèn, Đại Sư Võ Quán), Chest (red), Dummies (yellow)
@@ -1111,6 +1142,19 @@ const hudBridge: HudBridge = {
         channel: 'Hệ Thống',
         sender: 'Hệ Thống',
         text: 'Đã chuyển sang map Làng Linh Thú (Khu an toàn). Gặp Trưởng Làng nhận Nhiệm vụ hoặc Thợ Rèn mua Kiếm/Áo!',
+        timestamp: Date.now(),
+      });
+    } else if (mapId === 'cam_dia_van_yeu') {
+      minimapLegend.innerHTML = `
+        <span><i class="dot dot-self"></i>Bạn</span>
+        <span><i class="dot dot-mob"></i>Quái</span>
+        <span><i class="dot" style="background:#da77f2"></i>Boss</span>
+      `;
+      appendChatMessage({
+        id: `local_${Date.now()}`,
+        channel: 'Hệ Thống',
+        sender: 'Hệ Thống',
+        text: '🌙 Bạn đã bước vào Cấm Địa Vạn Yêu! Cẩn thận Lang Ma U Ảnh, Cự Ma Nham Giáp, Huyết Ảnh Yêu và đại boss Ma Tôn Vạn Cốt!',
         timestamp: Date.now(),
       });
     } else {

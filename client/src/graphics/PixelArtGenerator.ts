@@ -22,7 +22,12 @@ export function getSkillIconDataUrl(classId: MartialClassId, skill: SkillType): 
 export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('bg_forest', '/assets/bg_forest.jpg');
   scene.load.image('bg_village', '/assets/bg_village.jpg');
+  scene.load.image('bg_van_yeu', '/assets/maps/map_cam_dia_van_yeu.jpg');
   scene.load.image('bg_cam_dia_ma_thu', '/assets/maps/map_cam_dia_ma_thu.png');
+
+  scene.load.image('mob_lang_ma_u_anh', '/assets/vanyeu/mob_lang_ma_u_anh.png');
+  scene.load.image('mob_cu_ma_nham_giap', '/assets/vanyeu/mob_cu_ma_nham_giap.png');
+  scene.load.image('boss_ma_ton_van_cot', '/assets/vanyeu/boss_ma_ton_van_cot.png');
 
   scene.load.spritesheet('boss_dai_ma_vuong_sheet', '/assets/boss/boss_dai_ma_vuong_sheet.png', {
     frameWidth: 640,
@@ -1147,5 +1152,257 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
       ctx.stroke();
     }
     scene.textures.addCanvas('vfx_claw_slash', c);
+  }
+
+  // 30. Huyết Ảnh Yêu — 2-Frame Flapping Flying Demon Bat (wings UP vs wings DOWN)
+  for (let frame = 0; frame < 2; frame++) {
+    const key = `mob_huyet_anh_yeu_${frame}`;
+    if (scene.textures.exists(key)) continue;
+    const [c, ctx] = createSmoothCanvas(168, 128);
+    const wingUp = frame === 0;
+
+    // Subtle crimson-purple demon aura behind bat
+    const aura = ctx.createRadialGradient(84, 68, 8, 84, 68, 56);
+    aura.addColorStop(0, 'rgba(214, 51, 108, 0.36)');
+    aura.addColorStop(0.65, 'rgba(134, 46, 156, 0.18)');
+    aura.addColorStop(1, 'rgba(134, 46, 156, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, 168, 128);
+
+    // Draw articulated left & right bat wings
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(84, 66);
+      ctx.scale(side, 1);
+
+      const tipY = wingUp ? -46 : 26;
+      const midY = wingUp ? -28 : 12;
+      const lobeY = wingUp ? 4 : 38;
+
+      // Crimson-purple wing membrane
+      const wGrad = ctx.createLinearGradient(8, 0, 74, tipY);
+      wGrad.addColorStop(0, '#5f1049');
+      wGrad.addColorStop(0.55, '#a61e4d');
+      wGrad.addColorStop(1, '#e64980');
+      ctx.fillStyle = wGrad;
+      ctx.beginPath();
+      ctx.moveTo(10, -4);
+      ctx.quadraticCurveTo(38, midY - 12, 74, tipY);
+      ctx.quadraticCurveTo(64, lobeY - 6, 48, lobeY);
+      ctx.quadraticCurveTo(36, lobeY - 10, 26, lobeY + 4);
+      ctx.quadraticCurveTo(16, 12, 8, 12);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dark violet wing bone outline & ribs
+      ctx.strokeStyle = '#1b0b26';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#3b154c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(10, -2);
+      ctx.lineTo(48, lobeY - 2);
+      ctx.moveTo(10, 2);
+      ctx.lineTo(26, lobeY + 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Demon bat torso & clawed feet
+    const bodyGrad = ctx.createLinearGradient(84, 44, 84, 98);
+    bodyGrad.addColorStop(0, '#491c5c');
+    bodyGrad.addColorStop(1, '#1d0a29');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.ellipse(84, 72, 16, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#14061d';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Pointed bat ears
+    ctx.fillStyle = '#3b134d';
+    ctx.beginPath();
+    ctx.moveTo(72, 54);
+    ctx.lineTo(66, 34);
+    ctx.lineTo(80, 48);
+    ctx.moveTo(96, 54);
+    ctx.lineTo(102, 34);
+    ctx.lineTo(88, 48);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bat head
+    ctx.fillStyle = '#5c2373';
+    ctx.beginPath();
+    ctx.arc(84, 58, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing red demon eyes
+    ctx.fillStyle = '#ff2a55';
+    ctx.shadowColor = '#ff2a55';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.ellipse(78, 56, 3.6, 2.4, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(90, 56, 3.6, 2.4, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // White glowing pupils + sharp fangs
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(77, 55, 2, 2);
+    ctx.fillRect(89, 55, 2, 2);
+    ctx.beginPath();
+    ctx.moveTo(78, 65);
+    ctx.lineTo(80, 71);
+    ctx.lineTo(82, 65);
+    ctx.moveTo(86, 65);
+    ctx.lineTo(88, 71);
+    ctx.lineTo(90, 65);
+    ctx.fill();
+
+    scene.textures.addCanvas(key, c);
+  }
+
+  // 31. Cấm Địa Vạn Yêu Skill VFX Textures
+  if (!scene.textures.exists('vfx_vanyeu_claw')) {
+    const [c, ctx] = createSmoothCanvas(110, 110);
+    const g = ctx.createRadialGradient(55, 55, 16, 55, 55, 50);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    g.addColorStop(0.5, 'rgba(204, 93, 232, 0.85)');
+    g.addColorStop(1, 'rgba(112, 72, 232, 0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(42, 55, 40, -1.15, 1.15);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(46, 55, 39, -1.0, 1.0);
+    ctx.stroke();
+    scene.textures.addCanvas('vfx_vanyeu_claw', c);
+  }
+
+  if (!scene.textures.exists('vfx_vanyeu_wave')) {
+    const [c, ctx] = createSmoothCanvas(140, 110);
+    const g = ctx.createLinearGradient(0, 105, 0, 10);
+    g.addColorStop(0, '#5f3dc4');
+    g.addColorStop(0.55, '#cc5de8');
+    g.addColorStop(1, '#f8f0fc');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(10, 104);
+    ctx.lineTo(36, 48);
+    ctx.lineTo(54, 72);
+    ctx.lineTo(82, 16);
+    ctx.lineTo(106, 58);
+    ctx.lineTo(132, 34);
+    ctx.lineTo(136, 104);
+    ctx.closePath();
+    ctx.fill();
+    scene.textures.addCanvas('vfx_vanyeu_wave', c);
+  }
+
+  if (!scene.textures.exists('vfx_huyet_slash')) {
+    const [c, ctx] = createSmoothCanvas(110, 110);
+    ctx.strokeStyle = '#ff2a55';
+    ctx.shadowColor = '#f06595';
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(44, 55, 38, -1.1, 1.1);
+    ctx.stroke();
+    ctx.strokeStyle = '#fff0f6';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(47, 55, 38, -0.95, 0.95);
+    ctx.stroke();
+    scene.textures.addCanvas('vfx_huyet_slash', c);
+  }
+
+  if (!scene.textures.exists('vfx_vanyeu_orb')) {
+    const [c, ctx] = createSmoothCanvas(150, 120);
+    const tail = ctx.createLinearGradient(8, 60, 122, 60);
+    tail.addColorStop(0, 'rgba(95, 61, 196, 0)');
+    tail.addColorStop(0.5, 'rgba(174, 62, 201, 0.72)');
+    tail.addColorStop(1, '#f3d9fa');
+    ctx.fillStyle = tail;
+    ctx.beginPath();
+    ctx.moveTo(8, 60);
+    ctx.quadraticCurveTo(66, 16, 118, 28);
+    ctx.quadraticCurveTo(142, 60, 118, 92);
+    ctx.quadraticCurveTo(66, 104, 8, 60);
+    ctx.fill();
+
+    const core = ctx.createRadialGradient(108, 60, 4, 108, 60, 34);
+    core.addColorStop(0, '#ffffff');
+    core.addColorStop(0.4, '#e599f7');
+    core.addColorStop(0.75, '#862e9c');
+    core.addColorStop(1, 'rgba(95, 61, 196, 0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(108, 60, 34, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('vfx_vanyeu_orb', c);
+  }
+
+  if (!scene.textures.exists('vfx_van_cot_spin')) {
+    const [c, ctx] = createSmoothCanvas(280, 280);
+    const cx = 140;
+    const cy = 140;
+    const g = ctx.createRadialGradient(cx, cy, 46, cx, cy, 134);
+    g.addColorStop(0, 'rgba(134, 46, 156, 0)');
+    g.addColorStop(0.62, 'rgba(204, 93, 232, 0.82)');
+    g.addColorStop(0.84, 'rgba(243, 217, 250, 0.92)');
+    g.addColorStop(1, 'rgba(95, 61, 196, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 134, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 112, 0.2, 2.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 112, 3.3, 5.8);
+    ctx.stroke();
+    scene.textures.addCanvas('vfx_van_cot_spin', c);
+  }
+
+  if (!scene.textures.exists('vfx_ma_vuc_rune')) {
+    const [c, ctx] = createSmoothCanvas(140, 48);
+    ctx.strokeStyle = '#e599f7';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(70, 24, 62, 18, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(174, 62, 201, 0.34)';
+    ctx.fill();
+    ctx.strokeStyle = '#ff6b6b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(70, 24, 40, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    scene.textures.addCanvas('vfx_ma_vuc_rune', c);
+  }
+
+  if (!scene.textures.exists('vfx_ma_vuc_pillar')) {
+    const [c, ctx] = createSmoothCanvas(110, 320);
+    const g = ctx.createLinearGradient(0, 0, 110, 0);
+    g.addColorStop(0, 'rgba(112, 72, 232, 0)');
+    g.addColorStop(0.25, 'rgba(174, 62, 201, 0.78)');
+    g.addColorStop(0.5, 'rgba(255, 240, 255, 0.96)');
+    g.addColorStop(0.75, 'rgba(174, 62, 201, 0.78)');
+    g.addColorStop(1, 'rgba(112, 72, 232, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(4, 0, 102, 320);
+    scene.textures.addCanvas('vfx_ma_vuc_pillar', c);
   }
 }
