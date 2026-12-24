@@ -116,6 +116,14 @@ export class GameSocket {
     this.socket?.emit('costume:equip', { costumeId });
   }
 
+  public equipMount(mountId: string | null): void {
+    this.socket?.emit('mount:equip', { mountId });
+  }
+
+  public toggleMount(): void {
+    this.socket?.emit('mount:toggle');
+  }
+
   public sendAdminAction(action: AdminActionType): void {
     this.socket?.emit('admin:action', { action });
   }

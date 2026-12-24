@@ -114,6 +114,7 @@
           </div>
           <div class="hud-quick-bar">
             <button id="btn-open-admin" type="button" class="btn-quick-hud btn-admin-hud hidden">🛡️ Admin</button>
+            <button id="btn-open-mount" type="button" class="btn-quick-hud">🦢 Thú Cưỡi (M)</button>
             <button id="btn-open-costume" type="button" class="btn-quick-hud">🎭 Cải Trang (G)</button>
             <button id="btn-open-bag" type="button" class="btn-quick-hud">🎒 Túi Đồ (B)</button>
             <button id="btn-quick-mute" type="button" class="btn-quick-hud">🔊 Nhạc</button>
@@ -348,6 +349,21 @@
             </div>
           </div>
           <div id="admin-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 8. Quản Lý Thú Cưỡi Bay (Flying Mount Manager) -->
+      <div id="mount-modal" class="overlay hidden">
+        <div class="upgrade-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>🦢 Quản Lý Thú Cưỡi Bay</h2>
+              <div class="upgrade-subtitle">Phím <kbd>M</kbd> bật/tắt cưỡi • <kbd>Space</kbd>/<kbd>W</kbd> cất cánh & bay lên • <kbd>S</kbd> hạ độ cao • <kbd>A</kbd>/<kbd>D</kbd> bay ngang</div>
+            </div>
+            <button id="btn-close-mount" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div id="mount-list" class="upgrade-list"></div>
+          <div id="mount-feedback" class="upgrade-feedback"></div>
         </div>
       </div>
 

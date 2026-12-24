@@ -78,6 +78,48 @@ export const COSTUME_DEFINITIONS: Record<string, CostumeDefinition> = {
   },
 };
 
+export type MountAnimState = 'idle' | 'takeoff' | 'fly' | 'fly_up' | 'fly_down' | 'landing';
+
+export interface MountDefinition {
+  id: string;
+  name: string;
+  rarity: CostumeRarity;
+  rarityLabel: string;
+  rarityColor: string;
+  priceGold: number;
+  priceGems: number;
+  speedBonus: number;
+  flySpeed: number;
+  maxAltitude: number;
+  seatOffsetX: number;
+  seatOffsetY: number;
+  scaleHeight: number;
+  trailColor: number;
+  iconPath: string;
+  description: string;
+}
+
+export const MOUNT_DEFINITIONS: Record<string, MountDefinition> = {
+  mount_hac_tien: {
+    id: 'mount_hac_tien',
+    name: 'Hạc Tiên',
+    rarity: 'epic',
+    rarityLabel: 'Tiên Thú',
+    rarityColor: '#74c0fc',
+    priceGold: 0,
+    priceGems: 0,
+    speedBonus: 95,
+    flySpeed: 235,
+    maxAltitude: 340,
+    seatOffsetX: -4,
+    seatOffsetY: -44,
+    scaleHeight: 138,
+    trailColor: 0x74c0fc,
+    iconPath: '/assets/mounts/mount_hac_tien_icon.png',
+    description: 'Bạch Hạc tiên gia cánh trắng pha lam, cưỡi mây đạp gió phi hành tự do giữa không trung.',
+  },
+};
+
 export type AdminActionType =
   | 'refill_vitals'
   | 'toggle_godmode'
@@ -1103,6 +1145,10 @@ export interface PlayerState {
   equippedHead: string | null;
   equippedCostume: string | null;
   unlockedCostumes: string[];
+  equippedMount: string | null;
+  unlockedMounts: string[];
+  isMounted: boolean;
+  mountState: MountAnimState;
   inventory: string[];
   chest: string[];
   quests: Record<string, PlayerQuestProgress>;
@@ -1189,6 +1235,8 @@ export interface JoinPayload {
   savedHead?: string | null;
   savedCostume?: string | null;
   savedUnlockedCostumes?: string[];
+  savedMount?: string | null;
+  savedUnlockedMounts?: string[];
   savedSkillLevels?: PlayerSkillLevels;
 }
 
@@ -1199,6 +1247,8 @@ export interface MovePayload {
   vy: number;
   facing: 1 | -1;
   anim: 'idle' | 'run' | 'jump' | 'fly';
+  isMounted?: boolean;
+  mountState?: MountAnimState;
 }
 
 export interface AttackPayload {

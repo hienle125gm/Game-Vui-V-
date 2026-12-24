@@ -20,6 +20,7 @@ import {
   MONSTER_DEFINITIONS,
   MonsterState,
   MonsterTypeId,
+  MOUNT_DEFINITIONS,
   MovePayload,
   PlayerQuestProgress,
   PlayerState,
@@ -213,6 +214,10 @@ export class GameWorld {
       equippedHead: p.equippedHead,
       equippedCostume: p.equippedCostume,
       unlockedCostumes: [...p.unlockedCostumes],
+      equippedMount: p.equippedMount,
+      unlockedMounts: [...p.unlockedMounts],
+      isMounted: p.isMounted,
+      mountState: p.mountState,
       inventory: [...p.inventory],
       chest: [...p.chest],
       quests: JSON.parse(JSON.stringify(p.quests)),
@@ -318,6 +323,8 @@ export class GameWorld {
       equippedHead: p.equippedHead,
       equippedCostume: p.equippedCostume,
       unlockedCostumes: [...p.unlockedCostumes],
+      equippedMount: p.equippedMount,
+      unlockedMounts: [...p.unlockedMounts],
       inventory: [...p.inventory],
       chest: [...p.chest],
       quests: JSON.parse(JSON.stringify(p.quests)),
@@ -412,6 +419,21 @@ export class GameWorld {
         ? payload.savedCostume
         : null;
 
+    const validMount = (id: unknown): id is string => typeof id === 'string' && Boolean(MOUNT_DEFINITIONS[id]);
+    const rawUnlockedMounts = accountData?.unlockedMounts || payload.savedUnlockedMounts || ['mount_hac_tien'];
+    const unlockedMounts = Array.from(new Set(['mount_hac_tien', ...rawUnlockedMounts.filter(validMount)]));
+    const equippedMount = accountData
+      ? accountData.equippedMount === null
+        ? null
+        : validMount(accountData.equippedMount)
+          ? accountData.equippedMount
+          : 'mount_hac_tien'
+      : payload.savedMount === null
+        ? null
+        : validMount(payload.savedMount)
+          ? payload.savedMount
+          : 'mount_hac_tien';
+
     const player: ServerPlayer = {
       id: socketId,
       accountUsername: accountData ? payload.accountUsername : undefined,
@@ -446,6 +468,10 @@ export class GameWorld {
       equippedHead: savedHead,
       equippedCostume,
       unlockedCostumes,
+      equippedMount,
+      unlockedMounts,
+      isMounted: false,
+      mountState: 'idle',
       inventory: savedInventory,
       chest: savedChest,
       quests: initialQuests,
@@ -809,6 +835,48 @@ export class GameWorld {
     return { ok: true, player: this.serializePlayer(player) };
   }
 
+  // === FLYING MOUNT SYSTEM ===
+  public equipMount(socketId: string, mountId: string | null): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    if (mountId !== null) {
+      if (!MOUNT_DEFINITIONS[mountId]) return { ok: false, reason: 'Thú cưỡi không tồn tại.' };
+      if (!player.unlockedMounts.includes(mountId)) {
+        return { ok: false, reason: 'Bạn chưa sở hữu thú cưỡi này!' };
+      }
+      player.equippedMount = mountId;
+      player.isMounted = true;
+      player.mountState = 'idle';
+      player.charging = false;
+      this.pushSystemMessage(`${player.name} đã triệu hồi thú cưỡi [${MOUNT_DEFINITIONS[mountId].name}]!`);
+    } else {
+      player.isMounted = false;
+      player.mountState = 'idle';
+    }
+    this.persistPlayer(player);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public toggleMount(socketId: string): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player || !player.alive) return { ok: false, reason: 'Không thể triệu hồi thú cưỡi lúc này.' };
+    if (player.isMounted) {
+      player.isMounted = false;
+      player.mountState = 'idle';
+    } else {
+      const mId =
+        player.equippedMount && MOUNT_DEFINITIONS[player.equippedMount]
+          ? player.equippedMount
+          : player.unlockedMounts[0] || null;
+      if (!mId) return { ok: false, reason: 'Bạn chưa sở hữu thú cưỡi nào!' };
+      player.equippedMount = mId;
+      player.isMounted = true;
+      player.mountState = 'idle';
+      player.charging = false;
+    }
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
   // === SERVER-AUTHORITATIVE ADMIN TEST PANEL ===
   public handleAdminAction(
     socketId: string,
@@ -929,7 +997,11 @@ export class GameWorld {
     player.lastMoveAt = now;
 
     const mapWidth = MAP_CONFIGS[player.mapId].width;
-    const effectiveSpeed = this.computeSpeed(player);
+    const mountBonus =
+      player.isMounted && player.equippedMount && MOUNT_DEFINITIONS[player.equippedMount]
+        ? MOUNT_DEFINITIONS[player.equippedMount].speedBonus
+        : 0;
+    const effectiveSpeed = this.computeSpeed(player) + mountBonus;
     const maxDx = effectiveSpeed * dt * 3.0 + (now < player.invulnUntil ? 280 : 120);
     const clampedX = Math.max(36, Math.min(mapWidth - 36, Number(payload.x) || player.x));
     const dx = clampedX - player.x;
@@ -939,11 +1011,26 @@ export class GameWorld {
       player.x += Math.sign(dx) * maxDx;
     }
 
-    const clampedY = Math.max(100, Math.min(WORLD_CONFIG.GROUND_Y, Number(payload.y) || WORLD_CONFIG.GROUND_Y));
+    const minY = player.isMounted ? 60 : 100;
+    const clampedY = Math.max(minY, Math.min(WORLD_CONFIG.GROUND_Y, Number(payload.y) || WORLD_CONFIG.GROUND_Y));
     player.y = clampedY;
     player.vx = Math.max(-effectiveSpeed * 1.8, Math.min(effectiveSpeed * 1.8, Number(payload.vx) || 0));
     player.vy = Math.max(-700, Math.min(900, Number(payload.vy) || 0));
     player.facing = payload.facing === -1 ? -1 : 1;
+
+    if (typeof payload.isMounted === 'boolean' && player.equippedMount) {
+      player.isMounted = payload.isMounted;
+    }
+    if (
+      payload.mountState === 'idle' ||
+      payload.mountState === 'takeoff' ||
+      payload.mountState === 'fly' ||
+      payload.mountState === 'fly_up' ||
+      payload.mountState === 'fly_down' ||
+      payload.mountState === 'landing'
+    ) {
+      player.mountState = payload.mountState;
+    }
 
     if (Math.abs(dx) > 4) player.charging = false;
 

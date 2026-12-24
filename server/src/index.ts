@@ -197,6 +197,16 @@ io.on('connection', (socket) => {
     socket.emit('player:action_result', { action: 'costume_equip', ...result });
   });
 
+  socket.on('mount:equip', (payload: { mountId: string | null }) => {
+    const result = world.equipMount(socket.id, payload?.mountId ?? null);
+    socket.emit('player:action_result', { action: 'mount_equip', ...result });
+  });
+
+  socket.on('mount:toggle', () => {
+    const result = world.toggleMount(socket.id);
+    socket.emit('player:action_result', { action: 'mount_toggle', ...result });
+  });
+
   socket.on('admin:action', (payload: { action: AdminActionType }) => {
     const result = world.handleAdminAction(socket.id, payload?.action);
     socket.emit('player:action_result', { action: 'admin_action', ...result });

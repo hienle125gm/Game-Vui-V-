@@ -30,6 +30,8 @@ export interface SavedCharacterData {
   equippedHead: string | null;
   equippedCostume: string | null;
   unlockedCostumes: string[];
+  equippedMount?: string | null;
+  unlockedMounts?: string[];
   inventory: string[];
   chest: string[];
   quests: Record<string, PlayerQuestProgress>;
@@ -69,6 +71,12 @@ export class AccountStore {
     if (existing) {
       existing.isAdmin = true;
       existing.character.unlockedCostumes = allCostumes;
+      if (!existing.character.unlockedMounts || existing.character.unlockedMounts.length === 0) {
+        existing.character.unlockedMounts = ['mount_hac_tien'];
+      }
+      if (!existing.character.equippedMount) {
+        existing.character.equippedMount = 'mount_hac_tien';
+      }
       if (existing.character.equippedCostume && !COSTUME_DEFINITIONS[existing.character.equippedCostume]) {
         existing.character.equippedCostume = null;
       }
@@ -122,6 +130,8 @@ export class AccountStore {
         equippedHead: null,
         equippedCostume: null,
         unlockedCostumes: allCostumes,
+        equippedMount: 'mount_hac_tien',
+        unlockedMounts: ['mount_hac_tien'],
         inventory: allEquipment.filter((id) => !['tq_t4_weapon', 'tq_t4_armor', 'tq_t4_pants'].includes(id)).slice(0, 18),
         chest: [],
         quests: initialQuests,
@@ -224,6 +234,8 @@ export class AccountStore {
       equippedHead: null,
       equippedCostume: null,
       unlockedCostumes: [],
+      equippedMount: 'mount_hac_tien',
+      unlockedMounts: ['mount_hac_tien'],
       inventory: [],
       chest: [],
       quests: initialQuests,

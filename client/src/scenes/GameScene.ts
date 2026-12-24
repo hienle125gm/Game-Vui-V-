@@ -13,6 +13,8 @@ import {
   MartialClassId,
   MONSTER_DEFINITIONS,
   MonsterState,
+  MOUNT_DEFINITIONS,
+  MountAnimState,
   PlayerState,
   SkillType,
   STAT_UPGRADE_CONFIGS,
@@ -22,12 +24,14 @@ import {
 } from '@shared/types';
 import { generateAllGameTextures, preloadGameAssets } from '../graphics/PixelArtGenerator';
 import { generateAllCostumeTextures, preloadCostumeAssets } from '../graphics/CostumePixelArt';
+import { generateAllMountTextures, MountRig } from '../graphics/MountRenderer';
 import { CharacterRig } from '../graphics/CharacterRig';
 import { gameSocket, JoinedData } from '../network/socket';
 import { soundFX } from '../audio/SoundFX';
 
 interface PlayerVisual {
   rig: CharacterRig;
+  mountRig: MountRig;
   shadow: Phaser.GameObjects.Image;
   nameText: Phaser.GameObjects.Text;
   hpBg: Phaser.GameObjects.Rectangle;
@@ -40,6 +44,9 @@ interface PlayerVisual {
   classId: MartialClassId;
   equippedWeapon: string | null;
   equippedArmor: string | null;
+  isMounted: boolean;
+  mountId: string | null;
+  mountState: MountAnimState;
   facing: 1 | -1;
   anim: PlayerState['anim'];
   attackUntil: number;
@@ -161,7 +168,13 @@ export class GameScene extends Phaser.Scene {
     C: Phaser.Input.Keyboard.Key;
     SHIFT: Phaser.Input.Keyboard.Key;
     TAB: Phaser.Input.Keyboard.Key;
+    M: Phaser.Input.Keyboard.Key;
   };
+
+  private isMounted = false;
+  private mountState: MountAnimState = 'idle';
+  private mountTakeoffUntil = 0;
+  private mountLandingUntil = 0;
 
   private hudBridge!: HudBridge;
   private joinedData: JoinedData | null = null;
@@ -183,6 +196,7 @@ export class GameScene extends Phaser.Scene {
   public create(): void {
     generateAllGameTextures(this);
     generateAllCostumeTextures(this);
+    generateAllMountTextures(this);
     this.buildForestMap();
     this.buildVillageMap();
     this.buildAtmosphericDepth();
@@ -616,6 +630,7 @@ export class GameScene extends Phaser.Scene {
       C: kb.addKey(Phaser.Input.Keyboard.KeyCodes.C, false),
       SHIFT: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT, false),
       TAB: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TAB, true),
+      M: kb.addKey(Phaser.Input.Keyboard.KeyCodes.M, false),
     };
   }
 
@@ -685,6 +700,18 @@ export class GameScene extends Phaser.Scene {
         const wasAlive = this.selfPlayer?.alive ?? true;
         const prevMap = this.selfPlayer?.mapId;
         this.selfPlayer = p;
+        const serverMounted = Boolean(p.isMounted && p.equippedMount);
+        if (serverMounted !== this.isMounted) {
+          this.isMounted = serverMounted;
+          if (serverMounted) {
+            this.isFlying = false;
+            this.isLocalCharging = false;
+            this.mountState = this.onGround ? 'idle' : 'fly';
+            this.playerVisuals.get(this.selfId)?.mountRig.spawnCloudBurst(this.localX, this.localY, 5);
+          } else {
+            this.mountState = 'idle';
+          }
+        }
         if ((!wasAlive && p.alive) || (prevMap && prevMap !== p.mapId)) {
           this.localX = p.x;
           this.localY = p.y;
@@ -718,15 +745,19 @@ export class GameScene extends Phaser.Scene {
 
       vis.mapId = p.mapId;
       vis.alive = p.alive;
+      vis.isMounted = Boolean(p.isMounted && p.equippedMount);
+      vis.mountId = p.equippedMount || null;
       if (p.id !== this.selfId) {
         vis.targetX = p.x;
         vis.targetY = p.y;
         vis.facing = p.facing;
         vis.anim = p.anim;
+        vis.mountState = p.mountState || 'idle';
       }
 
       const sameMap = p.mapId === this.currentMap;
       vis.rig.setVisible(sameMap);
+      vis.mountRig.setVisible(sameMap && vis.isMounted && p.alive);
       vis.shadow.setVisible(sameMap);
       vis.nameText.setVisible(sameMap);
       vis.hpBg.setVisible(sameMap);
@@ -741,6 +772,7 @@ export class GameScene extends Phaser.Scene {
     for (const [id, vis] of this.playerVisuals.entries()) {
       if (!activePlayerIds.has(id)) {
         vis.rig.destroy();
+        vis.mountRig.destroy();
         vis.shadow.destroy();
         vis.nameText.destroy();
         vis.hpBg.destroy();
@@ -945,6 +977,7 @@ export class GameScene extends Phaser.Scene {
   private createPlayerVisual(p: PlayerState): PlayerVisual {
     const shadow = this.add.image(p.x, p.y - 2, 'shadow_ellipse').setScale(0.75).setDepth(7);
     const rig = new CharacterRig(this, p.x, p.y, p.classId);
+    const mountRig = new MountRig(this, p.x, p.y, p.equippedMount || 'mount_hac_tien');
     rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead, p.equippedCostume);
 
     const isSelf = p.id === this.selfId;
@@ -968,6 +1001,7 @@ export class GameScene extends Phaser.Scene {
 
     return {
       rig,
+      mountRig,
       shadow,
       nameText,
       hpBg,
@@ -980,6 +1014,9 @@ export class GameScene extends Phaser.Scene {
       classId: p.classId,
       equippedWeapon: p.equippedWeapon,
       equippedArmor: p.equippedArmor,
+      isMounted: Boolean(p.isMounted && p.equippedMount),
+      mountId: p.equippedMount || null,
+      mountState: p.mountState || 'idle',
       facing: p.facing,
       anim: p.anim,
       attackUntil: 0,
@@ -1665,6 +1702,92 @@ export class GameScene extends Phaser.Scene {
       costumeSpeedBonus;
 
     if (this.selfPlayer.alive && !blocked) {
+      // M key toggles Flying Mount (summon / dismiss) with zero conflict!
+      if (Phaser.Input.Keyboard.JustDown(this.keys.M)) {
+        const hasMount = Boolean(this.selfPlayer.equippedMount || (this.selfPlayer.unlockedMounts?.length || 0) > 0);
+        if (hasMount) {
+          this.isMounted = !this.isMounted;
+          this.isFlying = false;
+          this.isLocalCharging = false;
+          if (this.isMounted) {
+            this.mountState = this.onGround ? 'idle' : 'fly';
+            this.playerVisuals.get(this.selfId)?.mountRig.spawnCloudBurst(this.localX, this.localY, 5);
+          } else {
+            this.mountState = 'idle';
+          }
+          gameSocket.toggleMount();
+        }
+      }
+
+      if (this.isMounted) {
+        // === UNIFIED FLYING MOUNT PHYSICS & CONTROLS ===
+        const mDef = MOUNT_DEFINITIONS[this.selfPlayer.equippedMount || 'mount_hac_tien'] || MOUNT_DEFINITIONS.mount_hac_tien;
+        const left = this.keys.A.isDown || this.keys.LEFT.isDown;
+        const right = this.keys.D.isDown || this.keys.RIGHT.isDown;
+        const upHeld = this.keys.SPACE.isDown || this.keys.W.isDown || this.keys.UP.isDown;
+        const downHeld = this.keys.S.isDown || this.keys.DOWN.isDown;
+
+        if (Phaser.Input.Keyboard.JustDown(this.keys.TAB)) {
+          this.cycleLockedTarget();
+        }
+
+        const maxVx = effectiveSpeed + mDef.speedBonus;
+        const accel = 2100;
+        const friction = 1500;
+        if (left && !right) {
+          const turnBoost = this.localVx > 0 ? 2.2 : 1.0;
+          this.localVx = Math.max(-maxVx, this.localVx - accel * turnBoost * dt);
+          this.localFacing = -1;
+        } else if (right && !left) {
+          const turnBoost = this.localVx < 0 ? 2.2 : 1.0;
+          this.localVx = Math.min(maxVx, this.localVx + accel * turnBoost * dt);
+          this.localFacing = 1;
+        } else {
+          if (Math.abs(this.localVx) <= friction * dt) this.localVx = 0;
+          else this.localVx -= Math.sign(this.localVx) * friction * dt;
+        }
+
+        const vSmooth = 1 - Math.exp(-10 * dt);
+        if (upHeld) {
+          if (this.onGround) {
+            this.mountTakeoffUntil = this.time.now + 240;
+            this.onGround = false;
+            this.localVy = -mDef.flySpeed * 0.92;
+            soundFX.playJump();
+          } else {
+            this.localVy = Phaser.Math.Linear(this.localVy, -mDef.flySpeed, vSmooth);
+          }
+        } else if (downHeld && !this.onGround) {
+          this.localVy = Phaser.Math.Linear(this.localVy, mDef.flySpeed * 1.08, vSmooth);
+        } else if (!this.onGround) {
+          this.localVy = Phaser.Math.Linear(this.localVy, 0, vSmooth);
+        } else {
+          this.localVy = 0;
+        }
+
+        // Map altitude ceiling enforcement
+        const minAirY = Math.max(70, WORLD_CONFIG.GROUND_Y - mDef.maxAltitude);
+        if (this.localY <= minAirY && this.localVy < 0) {
+          this.localY = minAirY;
+          this.localVy = 0;
+        }
+
+        // Resolve Mount Animation State Machine
+        const nowMs = this.time.now;
+        if (nowMs < this.mountTakeoffUntil) {
+          this.mountState = 'takeoff';
+        } else if (nowMs < this.mountLandingUntil) {
+          this.mountState = 'landing';
+        } else if (this.onGround) {
+          this.mountState = Math.abs(this.localVx) > 25 ? 'fly' : 'idle';
+        } else if (this.localVy < -35) {
+          this.mountState = 'fly_up';
+        } else if (this.localVy > 35) {
+          this.mountState = 'fly_down';
+        } else {
+          this.mountState = 'fly';
+        }
+      } else {
       const wantCharge = this.keys.C.isDown && this.onGround && !this.isDashing;
       if (wantCharge !== this.isLocalCharging) {
         this.isLocalCharging = wantCharge;
@@ -1788,6 +1911,7 @@ export class GameScene extends Phaser.Scene {
           if (this.tryTriggerDash()) this.dashBufferUntil = 0;
         }
       }
+      }
 
       if (Phaser.Input.Keyboard.JustDown(this.keys.J)) {
         if (this.isLocalCharging) {
@@ -1824,15 +1948,16 @@ export class GameScene extends Phaser.Scene {
 
     const mapW = MAP_CONFIGS[this.currentMap].width;
     const prevY = this.localY;
-    if (!this.isFlying) {
+    if (!this.isFlying && !this.isMounted) {
       this.localVy += WORLD_CONFIG.GRAVITY * dt;
     }
+    const minYBound = this.isMounted ? 70 : 100;
     this.localX = Math.max(36, Math.min(mapW - 36, this.localX + this.localVx * dt));
-    this.localY = Math.max(100, this.localY + this.localVy * dt);
+    this.localY = Math.max(minYBound, this.localY + this.localVy * dt);
 
     const wasOnGround = this.onGround;
     this.onGround = false;
-    if (this.currentMap === 'rung_linh_thu' && this.localVy >= 0 && !this.isFlying) {
+    if (this.currentMap === 'rung_linh_thu' && this.localVy >= 0 && !this.isFlying && !this.isMounted) {
       for (const plat of this.platforms) {
         const withinX = Math.abs(this.localX - plat.x) <= plat.width * 0.5;
         if (withinX && prevY <= plat.y + 4 && this.localY >= plat.y) {
@@ -1850,6 +1975,10 @@ export class GameScene extends Phaser.Scene {
       this.onGround = true;
       this.isFlying = false;
       this.airHoldMs = 0;
+      if (this.isMounted && !wasOnGround) {
+        this.mountLandingUntil = this.time.now + 260;
+        this.mountState = 'landing';
+      }
     }
 
     if (this.onGround) {
@@ -1932,16 +2061,23 @@ export class GameScene extends Phaser.Scene {
     );
     const camAlpha = 1 - Math.exp(-10.5 * dt);
     cam.scrollX = Phaser.Math.Linear(cam.scrollX, targetScrollX, camAlpha);
+    const targetScrollY = Phaser.Math.Clamp(
+      this.localY - cam.height * 0.62,
+      0,
+      Math.max(0, WORLD_CONFIG.HEIGHT - cam.height)
+    );
+    cam.scrollY = Phaser.Math.Linear(cam.scrollY, targetScrollY, camAlpha);
 
     if (now - this.lastMoveSentAt >= 50) {
       this.lastMoveSentAt = now;
-      const moveAnim: 'idle' | 'run' | 'jump' | 'fly' = this.isFlying
-        ? 'fly'
-        : !this.onGround
-          ? 'jump'
-          : Math.abs(this.localVx) > 5
-            ? 'run'
-            : 'idle';
+      const moveAnim: 'idle' | 'run' | 'jump' | 'fly' =
+        this.isFlying || (this.isMounted && !this.onGround)
+          ? 'fly'
+          : !this.onGround
+            ? 'jump'
+            : Math.abs(this.localVx) > 5
+              ? 'run'
+              : 'idle';
       gameSocket.sendMove({
         x: Math.round(this.localX),
         y: Math.round(this.localY),
@@ -1949,6 +2085,8 @@ export class GameScene extends Phaser.Scene {
         vy: Math.round(this.localVy),
         facing: this.localFacing,
         anim: moveAnim,
+        isMounted: this.isMounted,
+        mountState: this.mountState,
       });
     }
   }
@@ -2140,7 +2278,9 @@ export class GameScene extends Phaser.Scene {
       let x: number;
       let y: number;
       let facing: 1 | -1;
-      let state: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
+      let state: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead' | 'mount_ride';
+      const mountedNow = id === this.selfId ? this.isMounted && vis.alive : vis.isMounted && vis.alive;
+      const mStateNow: MountAnimState = id === this.selfId ? this.mountState : vis.mountState;
 
       if (id === this.selfId) {
         x = this.localX;
@@ -2148,12 +2288,14 @@ export class GameScene extends Phaser.Scene {
         facing = this.localFacing;
         if (!vis.alive) {
           state = 'dead';
+        } else if (this.time.now < this.localAttackUntil && this.localAttackAnim) {
+          state = this.localAttackAnim;
+        } else if (mountedNow) {
+          state = 'mount_ride';
         } else if (this.isDashing) {
           state = 'dash';
         } else if (this.isLocalCharging) {
           state = 'charge';
-        } else if (this.time.now < this.localAttackUntil && this.localAttackAnim) {
-          state = this.localAttackAnim;
         } else if (this.isFlying) {
           state = 'fly';
         } else if (!this.onGround) {
@@ -2173,21 +2315,36 @@ export class GameScene extends Phaser.Scene {
           state = 'dead';
         } else if (this.time.now < vis.attackUntil && (vis.anim === 'punch' || vis.anim === 'blast')) {
           state = vis.anim;
+        } else if (mountedNow) {
+          state = 'mount_ride';
         } else {
           state = vis.anim;
         }
       }
 
-      vis.rig.update(x, y, facing, state, this.time.now, dt);
+      let riderX = x;
+      let riderY = y;
+      if (mountedNow) {
+        if (vis.mountId) vis.mountRig.setMount(vis.mountId);
+        vis.mountRig.setVisible(true);
+        vis.mountRig.update(x, y, facing, mStateNow, this.time.now, dt);
+        const seat = vis.mountRig.getRiderSeat(x, y, facing);
+        riderX = seat.x;
+        riderY = seat.y;
+      } else {
+        vis.mountRig.setVisible(false);
+      }
 
-      const shadowY = Math.min(WORLD_CONFIG.GROUND_Y, y);
+      vis.rig.update(riderX, riderY, facing, state, this.time.now, dt);
+
+      const shadowY = WORLD_CONFIG.GROUND_Y;
       const heightAboveGround = Math.max(0, shadowY - y);
       vis.shadow.setPosition(x, shadowY - 2);
-      vis.shadow.setScale(Math.max(0.35, 0.75 - heightAboveGround * 0.003));
+      vis.shadow.setScale(Math.max(0.32, (mountedNow ? 0.92 : 0.75) - heightAboveGround * 0.0022));
 
-      vis.nameText.setPosition(x, y - 110);
-      vis.hpBg.setPosition(x, y - 94);
-      vis.hpBar.setPosition(x - 28, y - 94);
+      vis.nameText.setPosition(riderX, riderY - 110);
+      vis.hpBg.setPosition(riderX, riderY - 94);
+      vis.hpBar.setPosition(riderX - 28, riderY - 94);
     }
 
     if (this.currentMap === 'rung_linh_thu') {

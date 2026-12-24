@@ -11,6 +11,7 @@ import {
   MAP_CONFIGS,
   MapId,
   MartialClassId,
+  MOUNT_DEFINITIONS,
   PlayerState,
   QUEST_DEFINITIONS,
   SKILL_BOOK_COSTS,
@@ -40,6 +41,7 @@ let isChestOpen = false;
 let isMasterOpen = false;
 let isCostumeOpen = false;
 let isAdminOpen = false;
+let isMountOpen = false;
 let selectedCostumeId = 'ct_kiem_khach';
 let previewPoseMode: 'idle' | 'run' | 'punch' | 'blast' | 'fly' = 'idle';
 let previewAnimTimer: number | null = null;
@@ -54,6 +56,7 @@ let lastShopRenderKey = '';
 let lastChestRenderKey = '';
 let lastMasterRenderKey = '';
 let lastCostumeRenderKey = '';
+let lastMountRenderKey = '';
 
 // DOM references
 const lobbyOverlay = document.getElementById('lobby-overlay')!;
@@ -91,6 +94,7 @@ const respawnBanner = document.getElementById('respawn-banner')!;
 const questTracker = document.getElementById('quest-tracker')!;
 const btnOpenBag = document.getElementById('btn-open-bag')!;
 const btnOpenCostume = document.getElementById('btn-open-costume')!;
+const btnOpenMount = document.getElementById('btn-open-mount')!;
 const btnOpenAdmin = document.getElementById('btn-open-admin')!;
 const btnQuickMute = document.getElementById('btn-quick-mute')!;
 
@@ -177,6 +181,11 @@ const btnAdminGodMode = document.getElementById('btn-admin-godmode')!;
 const adminFeedback = document.getElementById('admin-feedback')!;
 const btnCloseAdmin = document.getElementById('btn-close-admin')!;
 
+const mountModal = document.getElementById('mount-modal')!;
+const mountListEl = document.getElementById('mount-list')!;
+const mountFeedback = document.getElementById('mount-feedback')!;
+const btnCloseMount = document.getElementById('btn-close-mount')!;
+
 const escMenu = document.getElementById('esc-menu')!;
 const btnResume = document.getElementById('btn-resume-game')!;
 const btnToggleSound = document.getElementById('btn-toggle-sound')!;
@@ -255,6 +264,7 @@ function closeAllModals(): void {
   isMasterOpen = false;
   isCostumeOpen = false;
   isAdminOpen = false;
+  isMountOpen = false;
   if (previewAnimTimer !== null) {
     clearInterval(previewAnimTimer);
     previewAnimTimer = null;
@@ -267,6 +277,7 @@ function closeAllModals(): void {
   masterModal.classList.add('hidden');
   costumeModal.classList.add('hidden');
   adminModal.classList.add('hidden');
+  mountModal.classList.add('hidden');
 }
 
 function renderClassSelection(): void {
@@ -931,6 +942,67 @@ function openCostumeModal(): void {
   }, 200);
 }
 
+// --- 8. Quản Lý Thú Cưỡi Bay (Flying Mount Manager) ---
+function renderMountModal(force = false): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const key = `${p.equippedMount}|${p.isMounted}|${(p.unlockedMounts || []).join(',')}`;
+  if (!force && key === lastMountRenderKey) return;
+  lastMountRenderKey = key;
+
+  mountListEl.innerHTML = '';
+  for (const mDef of Object.values(MOUNT_DEFINITIONS)) {
+    const owned = (p.unlockedMounts || ['mount_hac_tien']).includes(mDef.id);
+    const active = Boolean(p.isMounted && p.equippedMount === mDef.id);
+
+    const card = document.createElement('div');
+    card.className = 'upgrade-item shop-item-card';
+    card.innerHTML = `
+      <div class="shop-item-row">
+        <img class="shop-item-icon" src="${mDef.iconPath}" alt="${mDef.name}" style="border-radius:50%;border-color:${mDef.rarityColor};" />
+        <div class="shop-item-meta">
+          <div class="upgrade-item-top">
+            <span class="upgrade-item-name" style="color:${mDef.rarityColor}">${mDef.name}</span>
+            <span class="upgrade-item-lv" style="color:${active ? '#51cf66' : mDef.rarityColor};border-color:${active ? '#51cf66' : mDef.rarityColor}">
+              ${active ? '✅ Đang sử dụng' : owned ? '✔ Đã sở hữu' : mDef.rarityLabel}
+            </span>
+          </div>
+          <div class="upgrade-item-bonus">+${mDef.speedBonus} Tốc Bay • Bay Tự Do (Cao +${mDef.maxAltitude}px)</div>
+          <div class="upgrade-item-desc">${mDef.description}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:6px;">
+        <button type="button" class="btn-upgrade-stat btn-mount-equip" ${active ? 'disabled' : ''}>
+          ${active ? '✅ Đang Cưỡi' : '🦢 Trang Bị & Triệu Hồi'}
+        </button>
+        <button type="button" class="btn-secondary btn-mount-dismount" ${active ? '' : 'disabled'}>
+          Tháo Xuống
+        </button>
+      </div>
+    `;
+    const equipBtn = card.querySelector('.btn-mount-equip') as HTMLButtonElement;
+    const dismountBtn = card.querySelector('.btn-mount-dismount') as HTMLButtonElement;
+    equipBtn.addEventListener('click', () => {
+      gameSocket.equipMount(mDef.id);
+      mountFeedback.textContent = `✨ Đã triệu hồi ${mDef.name}! Bấm Space/W để cất cánh bay lên!`;
+    });
+    dismountBtn.addEventListener('click', () => {
+      gameSocket.equipMount(null);
+      mountFeedback.textContent = 'Đã tháo thú cưỡi xuống.';
+    });
+    mountListEl.appendChild(card);
+  }
+}
+
+function openMountModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isMountOpen = true;
+  mountFeedback.textContent = '';
+  renderMountModal(true);
+  mountModal.classList.remove('hidden');
+}
+
 // --- 7. Admin Control Panel ---
 function openAdminModal(): void {
   if (!latestSelfPlayer?.isAdmin) return;
@@ -1001,6 +1073,7 @@ const hudBridge: HudBridge = {
     if (isChestOpen) renderChestModal();
     if (isMasterOpen) renderMasterModal();
     if (isCostumeOpen) renderCostumeModal();
+    if (isMountOpen) renderMountModal();
 
     respawnBanner.classList.toggle('hidden', player.alive);
   },
@@ -1052,7 +1125,16 @@ const hudBridge: HudBridge = {
     else if (target === 'master') openMasterModal();
   },
   isInputBlocked: () =>
-    isMenuOpen || isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isChatFocused,
+    isMenuOpen ||
+    isUpgradeOpen ||
+    isQuestOpen ||
+    isShopOpen ||
+    isChestOpen ||
+    isMasterOpen ||
+    isCostumeOpen ||
+    isAdminOpen ||
+    isMountOpen ||
+    isChatFocused,
 };
 
 function setAuthMode(mode: 'login' | 'register'): void {
@@ -1289,8 +1371,10 @@ btnCloseChest.addEventListener('click', closeAllModals);
 btnCloseMaster.addEventListener('click', closeAllModals);
 btnCloseCostume.addEventListener('click', closeAllModals);
 btnCloseAdmin.addEventListener('click', closeAllModals);
+btnCloseMount.addEventListener('click', closeAllModals);
 btnOpenBag.addEventListener('click', () => openShopModal('bag'));
 btnOpenCostume.addEventListener('click', () => openCostumeModal());
+btnOpenMount.addEventListener('click', () => openMountModal());
 btnOpenAdmin.addEventListener('click', () => openAdminModal());
 
 document.querySelectorAll('.btn-pose').forEach((btn) => {
@@ -1318,7 +1402,7 @@ tabBag.addEventListener('click', () => {
   renderShopModal(true);
 });
 
-[upgradeModal, questModal, shopModal, chestModal, masterModal, costumeModal, adminModal].forEach((modal) => {
+[upgradeModal, questModal, shopModal, chestModal, masterModal, costumeModal, adminModal, mountModal].forEach((modal) => {
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeAllModals();
   });
@@ -1336,7 +1420,7 @@ window.addEventListener('keydown', (e) => {
       chatInput.blur();
       return;
     }
-    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen) {
+    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isMountOpen) {
       closeAllModals();
       return;
     }

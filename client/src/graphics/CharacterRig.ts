@@ -215,7 +215,7 @@ export class CharacterRig {
     x: number,
     y: number,
     facing: 1 | -1,
-    state: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead',
+    state: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead' | 'mount_ride',
     now: number,
     dt: number
   ): void {
@@ -251,6 +251,8 @@ export class CharacterRig {
         cPose = el < 105 ? 'attack1' : 'skill';
       } else if (state === 'charge') {
         cPose = 'skill';
+      } else if (state === 'mount_ride') {
+        cPose = 'idle';
       } else if (state === 'fly' || state === 'jump' || state === 'dash') {
         cPose = 'run2';
       } else if (state === 'run') {
@@ -355,6 +357,13 @@ export class CharacterRig {
       tWX = handX + 8;
       tWY = handY - 4;
       tWA = 14;
+    } else if (state === 'mount_ride') {
+      // Natural seated posture on flying mount saddle (legs never walk independently!)
+      const breath = Math.sin(t * 0.65);
+      tScaleX = 0.96 - breath * 0.01;
+      tScaleY = 0.94 + breath * 0.02;
+      tTilt = 2;
+      tOffY = breath * 1.0;
     } else if (state === 'fly') {
       tTilt = 26;
       tOffY = Math.sin(t * 1.5) * 4;
