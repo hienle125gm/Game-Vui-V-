@@ -580,13 +580,13 @@ export class GameScene extends Phaser.Scene {
 
     // 6. Sky Cloud Portal at top of Làng Linh Thú -> Fly UP to enter Thần Tiên Đảo!
     const skyPortal = this.add
-      .image(900, 92, 'portal_vortex')
+      .image(900, 148, 'portal_vortex')
       .setTint(0x74c0fc)
       .setScale(0.96, 0.52)
       .setAlpha(0.92);
     this.portalSprites.push(skyPortal);
     const skyLabel = this.add
-      .text(900, 42, '☁️ Bay lên trời → Thần Tiên Đảo ↑ (Cưỡi Hạc [M] + Space)', {
+      .text(900, 198, '☁️ Bay lên trời → Thần Tiên Đảo ↑ (Cưỡi Hạc [M] + Space)', {
         fontFamily: '"Segoe UI", sans-serif',
         fontSize: '12.5px',
         fontStyle: 'bold',

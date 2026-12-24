@@ -1222,7 +1222,7 @@ export class GameWorld {
     let hitAny = false;
     const knockMult = (skillLv >= 5 ? 2.8 : 1) * (comboStep === 3 ? 1.7 : 1);
     const yTolerance = skillLv >= 5 ? 140 : 76;
-    if (player.mapId === 'rung_linh_thu' || player.mapId === 'cam_dia_van_yeu' || player.mapId === 'cam_dia_ma_thu') {
+    if (player.mapId !== 'lang_linh_thu') {
       const mapW = MAP_CONFIGS[player.mapId].width;
       for (const monster of this.monsters.values()) {
         if (!monster.alive || monster.mapId !== player.mapId) continue;
@@ -1231,13 +1231,23 @@ export class GameWorld {
         const dy = Math.abs(monster.y - player.y);
         const effectiveRange = range + def.width * 0.5;
         const inFront = player.facing === 1 ? dx >= -30 && dx <= effectiveRange : dx <= 30 && dx >= -effectiveRange;
-        const isBigOrFly = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot' || monster.type === 'huyet_anh_yeu';
-        if (inFront && dy <= (isBigOrFly ? Math.max(yTolerance, 185) : yTolerance)) {
+        const isBigOrFly =
+          monster.type === 'dai_ma_vuong' ||
+          monster.type === 'ma_ton_van_cot' ||
+          monster.type === 'cuu_vi_ho_tien' ||
+          monster.type === 'huyet_anh_yeu' ||
+          monster.type === 'tinh_linh_may' ||
+          monster.type === 'tien_nu_hoa_dao';
+        if (inFront && dy <= (isBigOrFly ? Math.max(yTolerance, 195) : yTolerance)) {
           hitAny = true;
           this.damageMonster(monster, player, damage, 'punch', skillLv, comboStep === 3);
-          const isBoss = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot';
+          const isBoss =
+            monster.type === 'dai_ma_vuong' ||
+            monster.type === 'ma_ton_van_cot' ||
+            monster.type === 'cuu_vi_ho_tien';
           const kb = isBoss ? 2 : monster.type === 'ma_thu' || monster.type === 'cu_ma_nham_giap' ? 6 : 16;
-          monster.x = Math.max(120, Math.min(mapW - 120, monster.x + player.facing * Math.round(kb * knockMult)));
+          const minX = player.mapId === 'map_thien_tien_dao' ? THAN_TIEN_DAO_CONFIG.SAFE_ZONE_MAX_X + 40 : 120;
+          monster.x = Math.max(minX, Math.min(mapW - 120, monster.x + player.facing * Math.round(kb * knockMult)));
         }
       }
     } else if (player.mapId === 'lang_linh_thu') {
@@ -1607,7 +1617,7 @@ export class GameWorld {
       } else if (owner) {
         const hitPadX = proj.skillLevel >= 5 ? 64 : 16;
         const hitPadY = proj.skillLevel >= 5 ? 90 : 24;
-        if (proj.mapId === 'rung_linh_thu' || proj.mapId === 'cam_dia_van_yeu' || proj.mapId === 'cam_dia_ma_thu') {
+        if (proj.mapId !== 'lang_linh_thu') {
           for (const monster of this.monsters.values()) {
             if (!monster.alive || monster.mapId !== proj.mapId || proj.hitIds.has(monster.id)) continue;
             const def = MONSTER_DEFINITIONS[monster.type];

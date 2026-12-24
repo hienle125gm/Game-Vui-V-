@@ -30,7 +30,7 @@ export const THAN_TIEN_DAO_CONFIG = {
   BOSS_ARENA_START_X: 3960,
   SPAWN_X: 220,
   PORTAL_TO_VILLAGE_X: 110,
-  VILLAGE_SKY_PORTAL_Y: 112,
+  VILLAGE_SKY_PORTAL_Y: 185,
 
   ZONES: [
     { id: 'ben_may', name: 'Bến Mây (An Toàn)', startX: 0, endX: 680, safeZone: true },
