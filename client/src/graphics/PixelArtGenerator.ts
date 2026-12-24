@@ -28,6 +28,7 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
     frameWidth: 640,
     frameHeight: 360,
   });
+  scene.load.image('vfx_boss_demon_beam', '/assets/boss/vfx_boss_demon_beam.png');
 
   scene.load.image('char_thiet_quyen', '/assets/char_thiet_quyen.png');
   scene.load.image('char_phong_anh', '/assets/char_phong_anh.png');
@@ -1093,5 +1094,58 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
     ctx.arc(132, 65, 42, 0, Math.PI * 2);
     ctx.fill();
     scene.textures.addCanvas('vfx_boss_blast_orb', c);
+  }
+
+  // 28. Live Spinning Demon Magic Ring (grows & spins at Boss's hand while charging blast!)
+  if (!scene.textures.exists('vfx_boss_magic_ring')) {
+    const [c, ctx] = createSmoothCanvas(160, 160);
+    const cx = 80;
+    const cy = 80;
+    // Outer crimson-purple glow
+    const g = ctx.createRadialGradient(cx, cy, 42, cx, cy, 76);
+    g.addColorStop(0, 'rgba(255, 77, 109, 0)');
+    g.addColorStop(0.55, 'rgba(201, 42, 42, 0.78)');
+    g.addColorStop(0.82, 'rgba(134, 46, 156, 0.65)');
+    g.addColorStop(1, 'rgba(95, 16, 120, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 160, 160);
+
+    // Crisp dark-crimson ring
+    ctx.strokeStyle = '#ff8787';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Jagged demonic spikes around the ring
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI * 2) / 10;
+      ctx.save();
+      ctx.translate(cx + Math.cos(a) * 52, cy + Math.sin(a) * 52);
+      ctx.rotate(a);
+      ctx.fillStyle = i % 2 === 0 ? '#5c0b1e' : '#ff4d6d';
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(18, 0);
+      ctx.lineTo(0, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    scene.textures.addCanvas('vfx_boss_magic_ring', c);
+  }
+
+  // 29. Crisp Claw / Bite Slash VFX for natural Monster Melee Attacks
+  if (!scene.textures.exists('vfx_claw_slash')) {
+    const [c, ctx] = createSmoothCanvas(96, 96);
+    for (let i = -1; i <= 1; i++) {
+      ctx.strokeStyle = i === 0 ? '#ffffff' : '#ff8787';
+      ctx.lineWidth = i === 0 ? 5 : 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(36 + i * 9, 48, 34, -0.95, 0.95);
+      ctx.stroke();
+    }
+    scene.textures.addCanvas('vfx_claw_slash', c);
   }
 }

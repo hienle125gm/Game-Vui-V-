@@ -128,16 +128,19 @@ export class BossAnimationRig {
       }
 
       case 'blast_fire': {
-        // Pha bắn chưởng (0.28s): giật lùi nhẹ do phản lực chưởng
-        frameIndex = 3;
+        // Pha bắn chưởng (0.28s): dùng frame 2 (tay vươn sạch, không dán hình chưởng tĩnh!) + phản lực giật lùi nhẹ
+        frameIndex = 2;
         const p = Math.min(t / 0.28, 1);
         ox = -this.facing * (16 * (1 - p));
-        sx = 1 + 0.06 * (1 - p);
+        sx = 1 + 0.08 * (1 - p);
+        sy = 1 - 0.04 * (1 - p);
         break;
       }
 
       case 'blast_recovery': {
-        frameIndex = 3;
+        frameIndex = 2;
+        const p = Math.min(t / 0.55, 1);
+        ox = this.facing * (12 * (1 - p));
         break;
       }
     }
