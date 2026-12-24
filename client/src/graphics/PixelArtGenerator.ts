@@ -29,24 +29,6 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('mob_cu_ma_nham_giap', '/assets/vanyeu/mob_cu_ma_nham_giap.png');
   scene.load.image('boss_ma_ton_van_cot', '/assets/vanyeu/boss_ma_ton_van_cot.png');
 
-  // Exact multi-pose spritesheets extracted from user's Cấm Địa Vạn Yêu reference sheet!
-  scene.load.spritesheet('sheet_lang_ma_u_anh', '/assets/vanyeu/sheet_lang_ma_u_anh.png', {
-    frameWidth: 280,
-    frameHeight: 200,
-  });
-  scene.load.spritesheet('sheet_cu_ma_nham_giap', '/assets/vanyeu/sheet_cu_ma_nham_giap.png', {
-    frameWidth: 460,
-    frameHeight: 240,
-  });
-  scene.load.spritesheet('sheet_huyet_anh_yeu', '/assets/vanyeu/sheet_huyet_anh_yeu.png', {
-    frameWidth: 220,
-    frameHeight: 200,
-  });
-  scene.load.spritesheet('sheet_ma_ton_van_cot', '/assets/vanyeu/sheet_ma_ton_van_cot.png', {
-    frameWidth: 520,
-    frameHeight: 320,
-  });
-
   scene.load.spritesheet('boss_dai_ma_vuong_sheet', '/assets/boss/boss_dai_ma_vuong_sheet.png', {
     frameWidth: 640,
     frameHeight: 360,
@@ -1422,5 +1404,68 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
     ctx.fillStyle = g;
     ctx.fillRect(4, 0, 102, 320);
     scene.textures.addCanvas('vfx_ma_vuc_pillar', c);
+  }
+
+  // 32. Crisp HD Ancient Stone Road Tile for Cấm Địa Vạn Yêu (with glowing purple rune cracks!)
+  if (!scene.textures.exists('vanyeu_stone_road')) {
+    const [c, ctx] = createSmoothCanvas(256, 118);
+    // Deep cliff dark base
+    const baseG = ctx.createLinearGradient(0, 0, 0, 118);
+    baseG.addColorStop(0, '#3a3254');
+    baseG.addColorStop(0.22, '#28223d');
+    baseG.addColorStop(0.65, '#191429');
+    baseG.addColorStop(1, '#0e0b1a');
+    ctx.fillStyle = baseG;
+    ctx.fillRect(0, 0, 256, 118);
+
+    // Top moonlight stone rim highlight
+    ctx.fillStyle = 'rgba(190, 175, 245, 0.36)';
+    ctx.fillRect(0, 0, 256, 4);
+
+    // Individual carved stone slabs
+    const slabs = [
+      [2, 4, 62, 24], [66, 4, 58, 24], [126, 4, 68, 24], [196, 4, 58, 24],
+      [0, 30, 44, 26], [46, 30, 72, 26], [120, 30, 64, 26], [186, 30, 70, 26],
+      [8, 58, 78, 28], [88, 58, 74, 28], [164, 58, 86, 28],
+    ];
+    for (const [x, y, w, h] of slabs) {
+      const sg = ctx.createLinearGradient(x, y, x, y + h);
+      sg.addColorStop(0, '#4c426b');
+      sg.addColorStop(1, '#2a2342');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#120d21';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Glowing violet demon energy seeping through stone cracks
+    ctx.strokeStyle = '#cc5de8';
+    ctx.shadowColor = '#be4bdb';
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(44, 28);
+    ctx.lineTo(66, 28);
+    ctx.lineTo(74, 44);
+    ctx.moveTo(182, 28);
+    ctx.lineTo(196, 28);
+    ctx.lineTo(188, 56);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Small glowing purple spirit flowers & moss along edge
+    const flowers = [22, 92, 152, 224];
+    for (const fx of flowers) {
+      ctx.fillStyle = '#2b8a3e';
+      ctx.fillRect(fx - 3, 2, 6, 4);
+      ctx.fillStyle = '#e599f7';
+      ctx.beginPath();
+      ctx.arc(fx, 2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    scene.textures.addCanvas('vanyeu_stone_road', c);
   }
 }

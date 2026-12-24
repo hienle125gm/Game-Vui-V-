@@ -578,28 +578,41 @@ export class GameScene extends Phaser.Scene {
     const W = MAP_CONFIGS.cam_dia_van_yeu.width;
     const H = WORLD_CONFIG.HEIGHT;
 
+    // 1. Seamless HD moonlit ruins background (stretched cleanly across 2200px with zero hard mirror seams!)
     const bgTex = this.textures.get('bg_van_yeu').getSourceImage() as HTMLImageElement;
     const aspect = bgTex && bgTex.height > 0 ? bgTex.width / bgTex.height : 16 / 9;
     const tileW = Math.round(H * aspect);
-    const tileCount = Math.ceil(W / tileW) + 1;
+    // Cover full 2200px cleanly with 2 slightly overlapping HD panels + soft dark-violet vignette seam blend
+    const bgLeft = this.add.image(tileW * 0.5, H / 2, 'bg_van_yeu').setDisplaySize(tileW + 40, H);
+    const bgRight = this.add.image(W - tileW * 0.5, H / 2, 'bg_van_yeu').setDisplaySize(tileW + 40, H).setFlipX(true);
+    this.vanYeuContainer.add([bgLeft, bgRight]);
 
-    for (let i = 0; i < tileCount; i++) {
-      const img = this.add.image(i * tileW + tileW / 2, H / 2, 'bg_van_yeu').setDepth(0);
-      img.setDisplaySize(tileW + 2, H);
-      if (i % 2 === 1) img.setFlipX(true);
-      this.vanYeuContainer.add(img);
+    // Soft atmospheric mist veil to smoothly merge the center transition & add moonlit depth
+    const seamMist = this.add.graphics();
+    seamMist.fillGradientStyle(0x160d2b, 0x160d2b, 0x160d2b, 0x160d2b, 0, 0.55, 0, 0.55);
+    seamMist.fillRect(W * 0.5 - 190, 0, 190, WORLD_CONFIG.GROUND_Y);
+    seamMist.fillGradientStyle(0x160d2b, 0x160d2b, 0x160d2b, 0x160d2b, 0.55, 0, 0.55, 0);
+    seamMist.fillRect(W * 0.5, 0, 190, WORLD_CONFIG.GROUND_Y);
+    this.vanYeuContainer.add(seamMist);
+
+    // 2. Crisp HD Carved Ancient Stone Road along GROUND_Y (zero blur, glowing purple rune cracks!)
+    if (this.textures.exists('vanyeu_stone_road')) {
+      const road = this.add
+        .tileSprite(W / 2, WORLD_CONFIG.GROUND_Y + 52, W, 118, 'vanyeu_stone_road')
+        .setDepth(2);
+      this.vanYeuContainer.add(road);
     }
 
-    // Ground road blending & mystical purple-cyan mist at bottom edge
+    // Soft purple spirit mist hovering right above the ancient stone road
     const groundMist = this.add.graphics();
-    groundMist.fillGradientStyle(0x1e0f38, 0x1e0f38, 0x0d071a, 0x0d071a, 0, 0, 0.45, 0.45);
-    groundMist.fillRect(0, WORLD_CONFIG.GROUND_Y - 16, W, H - WORLD_CONFIG.GROUND_Y + 24);
+    groundMist.fillGradientStyle(0x7048e8, 0x7048e8, 0x120924, 0x120924, 0, 0, 0.24, 0.24);
+    groundMist.fillRect(0, WORLD_CONFIG.GROUND_Y - 36, W, 38);
     this.vanYeuContainer.add(groundMist);
 
-    // Ambient glowing cyan crystal motes & purple demon wisps across Cấm Địa Vạn Yêu
-    for (let i = 0; i < 36; i++) {
+    // 3. Ambient glowing cyan crystal motes & purple demon wisps across Cấm Địa Vạn Yêu
+    for (let i = 0; i < 40; i++) {
       const fx = Phaser.Math.Between(90, W - 90);
-      const fy = Phaser.Math.Between(110, WORLD_CONFIG.GROUND_Y - 14);
+      const fy = Phaser.Math.Between(100, WORLD_CONFIG.GROUND_Y - 12);
       const mote = this.add
         .image(fx, fy, 'spark_px')
         .setTint(i % 3 === 0 ? 0x38d9ff : i % 2 === 0 ? 0xcc5de8 : 0xda77f2)
@@ -1451,15 +1464,6 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(0.48)
       .setDepth(20);
 
-    const exactSheetMap: Partial<Record<MonsterState['type'], string>> = {
-      lang_ma_u_anh: 'sheet_lang_ma_u_anh',
-      cu_ma_nham_giap: 'sheet_cu_ma_nham_giap',
-      huyet_anh_yeu: 'sheet_huyet_anh_yeu',
-      ma_ton_van_cot: 'sheet_ma_ton_van_cot',
-    };
-    const exactKey = exactSheetMap[m.type];
-    const useExact = Boolean(exactKey && this.textures.exists(exactKey));
-
     const rawKey = isDaiMaVuong
       ? 'boss_dai_ma_vuong_sheet'
       : isMaTon
@@ -1472,27 +1476,19 @@ export class GameScene extends Phaser.Scene {
       : m.type === 'huyet_anh_yeu'
         ? 'anim_mob_huyet_anh_yeu'
         : `anim_${rawKey}`;
-    const useAnim = !isDaiMaVuong && !useExact && this.textures.exists(animKey);
-    const initKey = useExact ? exactKey! : useAnim ? animKey : rawKey;
+    const useAnim = !isDaiMaVuong && this.textures.exists(animKey);
+    const initKey = useAnim ? animKey : rawKey;
 
     const sprite = this.add
       .sprite(m.x, m.y, initKey, 0)
-      .setOrigin(0.5, isDaiMaVuong ? 0.978 : m.type === 'huyet_anh_yeu' ? 0.55 : useExact ? 0.965 : useAnim ? 0.92 : 0.95)
+      .setOrigin(0.5, isDaiMaVuong ? 0.978 : m.type === 'huyet_anh_yeu' ? 0.55 : useAnim ? 0.92 : 0.95)
       .setDepth(isBigBoss ? 30 : 28)
       .setInteractive({ useHandCursor: true });
     sprite.on('pointerdown', () => {
       this.lockedTargetId = m.id;
     });
-    const baseScale = useExact
-      ? m.type === 'ma_ton_van_cot'
-        ? 1.05
-        : m.type === 'cu_ma_nham_giap'
-          ? 0.95
-          : m.type === 'lang_ma_u_anh'
-            ? 0.85
-            : 0.78
-      : ((targetHeight * (useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0)) /
-          Math.max(1, isDaiMaVuong ? 360 : sprite.height));
+    const padComp = useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0;
+    const baseScale = (targetHeight * padComp) / Math.max(1, isDaiMaVuong ? 360 : sprite.height);
     sprite.setScale(baseScale);
 
     const labelY = isBigBoss ? 324 : m.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
@@ -1555,7 +1551,7 @@ export class GameScene extends Phaser.Scene {
       baseShadowScale,
       phaseOffset: Math.random() * Math.PI * 2,
       bossRig: isDaiMaVuong ? new BossAnimationRig(baseScale) : undefined,
-      animCtrl: !isDaiMaVuong ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, useExact) : undefined,
+      animCtrl: !isDaiMaVuong ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, false) : undefined,
       bossActionKind: 'none',
       bossActionStartedAt: 0,
       bossStrikeShakeDone: false,
