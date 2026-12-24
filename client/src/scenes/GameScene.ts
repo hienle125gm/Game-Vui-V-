@@ -578,13 +578,10 @@ export class GameScene extends Phaser.Scene {
     const W = MAP_CONFIGS.cam_dia_van_yeu.width;
     const H = WORLD_CONFIG.HEIGHT;
 
-    // 1. Seamless HD moonlit ruins background (stretched cleanly across 2200px with zero hard mirror seams!)
-    const bgTex = this.textures.get('bg_van_yeu').getSourceImage() as HTMLImageElement;
-    const aspect = bgTex && bgTex.height > 0 ? bgTex.width / bgTex.height : 16 / 9;
-    const tileW = Math.round(H * aspect);
-    // Cover full 2200px cleanly with 2 slightly overlapping HD panels + soft dark-violet vignette seam blend
-    const bgLeft = this.add.image(tileW * 0.5, H / 2, 'bg_van_yeu').setDisplaySize(tileW + 40, H);
-    const bgRight = this.add.image(W - tileW * 0.5, H / 2, 'bg_van_yeu').setDisplaySize(tileW + 40, H).setFlipX(true);
+    // 1. Seamless HD moonlit ruins background (exact half-width coverage: ZERO gap!)
+    const panelW = Math.ceil(W * 0.5) + 6;
+    const bgLeft = this.add.image(panelW * 0.5 - 2, H / 2, 'bg_van_yeu').setDisplaySize(panelW, H);
+    const bgRight = this.add.image(W - panelW * 0.5 + 2, H / 2, 'bg_van_yeu').setDisplaySize(panelW, H).setFlipX(true);
     this.vanYeuContainer.add([bgLeft, bgRight]);
 
     // Soft atmospheric mist veil to smoothly merge the center transition & add moonlit depth
