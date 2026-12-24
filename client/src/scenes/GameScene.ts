@@ -1883,10 +1883,41 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Stylized rolling dust clouds kicking up behind heels while running!
-    if (this.onGround && Math.abs(this.localVx) > 35 && now - this.lastDustAt > 115) {
+    // RULE 6: Class-specific running trails (Thiết Quyền = Earth Dust + Rocks, Phong Ảnh = Cyan Wind Lines, Hỏa Linh = Flame Trail!)
+    if (this.onGround && Math.abs(this.localVx) > 35 && now - this.lastDustAt > 105) {
       this.lastDustAt = now;
-      this.spawnDustCloud(this.localX - this.localFacing * 14, this.localY, -this.localFacing);
+      if (this.selfPlayer.classId === 'hoa_linh') {
+        const flame = this.add
+          .image(this.localX - this.localFacing * 14, this.localY - 6, 'spark_px')
+          .setTint(Math.random() < 0.5 ? 0xff922b : 0xff4d1f)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(Phaser.Math.FloatBetween(0.7, 1.15), 0.55)
+          .setDepth(6);
+        this.tweens.add({
+          targets: flame,
+          x: flame.x - this.localFacing * 28,
+          y: flame.y - Phaser.Math.Between(12, 24),
+          alpha: 0,
+          scale: 0.1,
+          duration: 300,
+          onComplete: () => flame.destroy(),
+        });
+      } else if (this.selfPlayer.classId === 'phong_anh') {
+        const streak = this.add
+          .rectangle(this.localX - this.localFacing * 18, this.localY - Phaser.Math.Between(14, 54), 34, 3, 0x66f0ff, 0.72)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(6);
+        this.tweens.add({
+          targets: streak,
+          x: streak.x - this.localFacing * 36,
+          alpha: 0,
+          scaleX: 0.25,
+          duration: 240,
+          onComplete: () => streak.destroy(),
+        });
+      } else {
+        this.spawnDustCloud(this.localX - this.localFacing * 14, this.localY, -this.localFacing);
+      }
     }
 
     // Frame-rate independent, buttery-smooth Camera Follow (no turnaround jerk!)

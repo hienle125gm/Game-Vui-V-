@@ -41,8 +41,15 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('prop_dummy', '/assets/dummy.png');
   scene.load.image('prop_chest', '/assets/chest.png');
 
-  // 30 Exact Class Skill VFX sprites (3 classes x 2 skills x Lv.1..5)
+  // 15 Exact Character Evolution Stages (Base Character Lock: Tier 0 shirtless -> Tier 1..4 gear!)
   const classes: MartialClassId[] = ['thiet_quyen', 'phong_anh', 'hoa_linh'];
+  for (const cls of classes) {
+    for (let t = 0; t <= 4; t++) {
+      scene.load.image(`stage_${cls}_t${t}`, `/assets/stages/${cls}_t${t}.png`);
+    }
+  }
+
+  // 30 Exact Class Skill VFX sprites (3 classes x 2 skills x Lv.1..5)
   const skills: SkillType[] = ['punch', 'blast'];
   for (const cls of classes) {
     for (const sk of skills) {
@@ -983,5 +990,71 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
     ctx.fillStyle = core;
     ctx.fillRect(0, 0, 340, 360);
     scene.textures.addCanvas('vfx_boom_lv5_hoa_linh', c);
+  }
+
+  // 24. Phong Ảnh Flight: Translucent Cyan-White Wind Wings (Ngự Phong Phi!)
+  if (!scene.textures.exists('vfx_wings_phong_anh')) {
+    const [c, ctx] = createSmoothCanvas(220, 120);
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.translate(110, 68);
+      ctx.scale(dir, 1);
+      for (let f = 0; f < 4; f++) {
+        const g = ctx.createLinearGradient(8, 0, 104 - f * 12, -38 + f * 16);
+        g.addColorStop(0, 'rgba(227, 250, 252, 0.92)');
+        g.addColorStop(0.5, 'rgba(102, 240, 255, 0.65)');
+        g.addColorStop(1, 'rgba(56, 217, 169, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(6, -4 + f * 5);
+        ctx.quadraticCurveTo(54, -48 + f * 12, 106 - f * 14, -30 + f * 18);
+        ctx.quadraticCurveTo(58, -6 + f * 12, 8, 12 + f * 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    scene.textures.addCanvas('vfx_wings_phong_anh', c);
+  }
+
+  // 25. Phong Ảnh Flight: Swirling Cloud-Wind Cyclone under feet!
+  if (!scene.textures.exists('vfx_cyclone_phong_anh')) {
+    const [c, ctx] = createSmoothCanvas(110, 70);
+    for (let i = 0; i < 4; i++) {
+      const y = 14 + i * 13;
+      const rx = 44 - i * 8;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(227, 250, 252, 0.85)' : 'rgba(102, 240, 255, 0.65)';
+      ctx.lineWidth = 4.5 - i * 0.6;
+      ctx.beginPath();
+      ctx.ellipse(55, y, rx, 9 - i * 1.2, 0, 0.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+    scene.textures.addCanvas('vfx_cyclone_phong_anh', c);
+  }
+
+  // 26. Hỏa Linh Flight: Blazing Phoenix Fire Wings (Phi Thiên Hỏa!)
+  if (!scene.textures.exists('vfx_wings_hoa_linh')) {
+    const [c, ctx] = createSmoothCanvas(230, 130);
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.translate(115, 72);
+      ctx.scale(dir, 1);
+      for (let f = 0; f < 5; f++) {
+        const g = ctx.createLinearGradient(6, 0, 110 - f * 10, -45 + f * 16);
+        g.addColorStop(0, 'rgba(255, 249, 219, 0.95)');
+        g.addColorStop(0.35, 'rgba(255, 212, 59, 0.88)');
+        g.addColorStop(0.75, 'rgba(255, 77, 31, 0.72)');
+        g.addColorStop(1, 'rgba(201, 42, 42, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(6, -6 + f * 5);
+        ctx.quadraticCurveTo(58, -56 + f * 12, 112 - f * 12, -34 + f * 18);
+        ctx.quadraticCurveTo(60, -8 + f * 12, 8, 12 + f * 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    scene.textures.addCanvas('vfx_wings_hoa_linh', c);
   }
 }

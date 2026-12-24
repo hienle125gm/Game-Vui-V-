@@ -608,10 +608,15 @@ function renderShopModal(force = false): void {
 
   if (shopActiveTab === 'shop') {
     shopContent.innerHTML = '';
-    for (const item of Object.values(EQUIPMENT_DEFINITIONS)) {
+    const classItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => !it.classId || it.classId === p.classId);
+    const otherItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => it.classId && it.classId !== p.classId);
+    const orderedItems = [...classItems, ...otherItems];
+    for (const item of orderedItems) {
       const canBuy = p.gold >= item.price;
+      const isOwnClass = !item.classId || item.classId === p.classId;
       const card = document.createElement('div');
       card.className = 'upgrade-item shop-item-card';
+      if (!isOwnClass) card.style.opacity = '0.72';
       const stats: string[] = [];
       if (item.bonusHp) stats.push(`+${item.bonusHp} HP`);
       if (item.bonusDef) stats.push(`+${item.bonusDef} Giáp`);
@@ -624,7 +629,7 @@ function renderShopModal(force = false): void {
           <div class="shop-item-meta">
             <div class="upgrade-item-top">
               <span class="upgrade-item-name" style="color:${item.color}">${item.name}</span>
-              <span class="upgrade-item-lv">${slotNames[item.slot]}</span>
+              <span class="upgrade-item-lv">${item.gearTier ? `Cấp ${item.gearTier} • ` : ''}${slotNames[item.slot]}</span>
             </div>
             <div class="upgrade-item-bonus">${stats.join(' • ')}</div>
             <div class="upgrade-item-desc">${item.description}</div>

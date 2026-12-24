@@ -1,30 +1,19 @@
 import Phaser from 'phaser';
-import { COSTUME_DEFINITIONS, EQUIPMENT_DEFINITIONS, GearSetId, MartialClassId } from '@shared/types';
+import { COSTUME_DEFINITIONS, EQUIPMENT_DEFINITIONS, MartialClassId } from '@shared/types';
 import { CostumePose, getCostumeTextureKey } from './CostumePixelArt';
 
 /**
- * Character renderer that uses the user's own painted artwork 1:1:
- *  - No set armor  -> painted class sprite (char_<class>.png)
- *  - Set armor     -> painted full-outfit warrior cut from the design sheet
- *                     (outfit_than_long / outfit_hoa_ma / outfit_tien_phong)
- * Smooth 60fps motion: upright breathing idle, walk bob + stride lean, auto flip,
- * and the equipped sword held at the front fist, following every motion.
+ * Base Character Lock renderer:
+ *  - Level 1 default (no gear): stage_<class>_t0 (shirtless base character)
+ *  - Equipment overlay (Tier 1..4): stage_<class>_t1..t4 keeping 100% locked head/face/hair/style
+ *  - Full Costume Transformation (Rule 4): ONLY when equipping 1 of the 3 special Costumes
+ *  - Class-specific movement & flight VFX (Earth Sprint, Wind Dash + Wings/Cyclone, Flame Sprint + Phoenix Wings)
  */
-const OUTFIT_TEXTURE: Record<GearSetId, string> = {
-  than_long: 'outfit_than_long',
-  hoa_ma: 'outfit_hoa_ma',
-  tien_phong: 'outfit_tien_phong',
-};
-
-const SET_AURA: Record<GearSetId, number> = {
-  than_long: 0xffd43b,
-  hoa_ma: 0xff4d1f,
-  tien_phong: 0x63e6be,
-};
-
 export class CharacterRig {
   public readonly root: Phaser.GameObjects.Container;
   private readonly auraGlow: Phaser.GameObjects.Image;
+  private readonly wingsSprite: Phaser.GameObjects.Image;
+  private readonly cycloneSprite: Phaser.GameObjects.Image;
   private readonly kiChargeSprite: Phaser.GameObjects.Image;
   private readonly charSprite: Phaser.GameObjects.Sprite;
   private readonly punchFistSprite: Phaser.GameObjects.Image;
@@ -32,8 +21,7 @@ export class CharacterRig {
   private readonly weaponSprite: Phaser.GameObjects.Image;
 
   private classId: MartialClassId;
-  private outfitSet: GearSetId | null = null;
-  private auraSet: GearSetId | null = null;
+  private gearTier = 0;
   private costumeId: string | null = null;
   private weaponId: string | null = null;
   private baseScale = 0.45;
@@ -65,6 +53,20 @@ export class CharacterRig {
       .setAlpha(0.3)
       .setVisible(false);
 
+    this.wingsSprite = scene.add
+      .image(0, -56, 'vfx_wings_phong_anh')
+      .setBlendMode(Phaser.BlendModes.SCREEN)
+      .setScale(0.75)
+      .setAlpha(0.88)
+      .setVisible(false);
+
+    this.cycloneSprite = scene.add
+      .image(0, -4, 'vfx_cyclone_phong_anh')
+      .setBlendMode(Phaser.BlendModes.SCREEN)
+      .setScale(0.85)
+      .setAlpha(0.82)
+      .setVisible(false);
+
     this.kiChargeSprite = scene.add
       .image(0, -56, 'ki_charge_aura')
       .setBlendMode(Phaser.BlendModes.ADD)
@@ -72,7 +74,7 @@ export class CharacterRig {
       .setAlpha(0.85)
       .setVisible(false);
 
-    this.charSprite = scene.add.sprite(0, 0, `char_${classId}`).setOrigin(0.5, 0.97);
+    this.charSprite = scene.add.sprite(0, 0, `stage_${classId}_t0`).setOrigin(0.5, 0.97);
 
     // Extending/retracting martial arts punching fist overlay
     this.punchFistSprite = scene.add
@@ -84,20 +86,29 @@ export class CharacterRig {
 
     this.weaponPivot = scene.add.container(22, -44);
     this.weaponSprite = scene.add
-      .image(0, 0, 'weapon_sword_thanh_phong')
+      .image(0, 0, 'spark_px')
       .setOrigin(0.22, 0.78)
       .setScale(0.95)
       .setVisible(false);
     this.weaponPivot.add(this.weaponSprite);
 
-    this.root.add([this.auraGlow, this.kiChargeSprite, this.charSprite, this.punchFistSprite, this.weaponPivot]);
+    this.root.add([
+      this.auraGlow,
+      this.wingsSprite,
+      this.cycloneSprite,
+      this.kiChargeSprite,
+      this.charSprite,
+      this.punchFistSprite,
+      this.weaponPivot,
+    ]);
     this.applyTexture();
   }
 
   private applyTexture(costumePose: CostumePose = 'idle'): void {
-    let key = `char_${this.classId}`;
-    let targetH = 100;
+    let key = `stage_${this.classId}_t${this.gearTier}`;
+    let targetH = this.gearTier >= 4 ? 116 : 106;
 
+    // RULE 4: Full Costume Transformation ONLY when wearing 1 of the 3 special Costumes!
     if (this.costumeId && COSTUME_DEFINITIONS[this.costumeId]) {
       const cKey = getCostumeTextureKey(this.costumeId, costumePose);
       if (this.scene.textures.exists(cKey)) {
@@ -106,12 +117,13 @@ export class CharacterRig {
       }
       this.auraGlow.setTint(COSTUME_DEFINITIONS[this.costumeId].auraColor).setVisible(true);
     } else {
-      if (this.outfitSet && this.scene.textures.exists(OUTFIT_TEXTURE[this.outfitSet])) {
-        key = OUTFIT_TEXTURE[this.outfitSet];
-        targetH = 106;
+      // RULE 1, 2, 3: Locked Base Character (t0 shirtless -> t1..t4 equipped gear overlay!)
+      if (!this.scene.textures.exists(key)) {
+        key = `char_${this.classId}`;
       }
-      if (this.auraSet) {
-        this.auraGlow.setTint(SET_AURA[this.auraSet]).setVisible(true);
+      if (this.gearTier >= 4) {
+        const tierAura = this.classId === 'phong_anh' ? 0x66f0ff : this.classId === 'hoa_linh' ? 0xff6b2b : 0xffd43b;
+        this.auraGlow.setTint(tierAura).setVisible(true);
       } else {
         this.auraGlow.setVisible(false);
       }
@@ -133,32 +145,26 @@ export class CharacterRig {
     equippedHead: string | null = null,
     equippedCostume: string | null = null
   ): void {
-    const setOf = (id: string | null) => (id ? EQUIPMENT_DEFINITIONS[id]?.setId || null : null);
-    const nextOutfit = setOf(equippedArmor);
-    const nextAura = nextOutfit || setOf(equippedHead) || setOf(equippedPants);
-
-    if (
-      this.classId !== classId ||
-      this.outfitSet !== nextOutfit ||
-      this.auraSet !== nextAura ||
-      this.costumeId !== equippedCostume
-    ) {
-      this.classId = classId;
-      this.outfitSet = nextOutfit;
-      this.auraSet = nextAura;
-      this.costumeId = equippedCostume;
-      this.applyTexture();
-    }
-
-    const showWeapon = !this.costumeId && Boolean(equippedWeapon && this.scene.textures.exists(`weapon_${equippedWeapon}`));
-    if (this.weaponId !== equippedWeapon || this.weaponSprite.visible !== showWeapon) {
-      this.weaponId = equippedWeapon;
-      if (showWeapon && equippedWeapon) {
-        this.weaponSprite.setTexture(`weapon_${equippedWeapon}`).setVisible(true);
-      } else {
-        this.weaponSprite.setVisible(false);
+    // Compute highest equipped gear tier (0 = Lv.1 shirtless base, 1..4 = overlaid shop gear!)
+    const equippedIds = [equippedArmor, equippedPants, equippedWeapon, equippedHead];
+    let nextTier = 0;
+    for (const id of equippedIds) {
+      if (!id) continue;
+      const item = EQUIPMENT_DEFINITIONS[id];
+      if (item?.gearTier && item.gearTier > nextTier) {
+        nextTier = item.gearTier;
       }
     }
+
+    if (this.classId !== classId || this.gearTier !== nextTier || this.costumeId !== equippedCostume) {
+      this.classId = classId;
+      this.gearTier = nextTier;
+      this.costumeId = equippedCostume;
+      this.applyTexture('idle');
+    }
+
+    this.weaponId = equippedWeapon;
+    this.weaponSprite.setVisible(false);
   }
 
   public triggerAttack(skill: 'punch' | 'blast', now: number, comboStep: 1 | 2 | 3 = 1): void {
@@ -218,8 +224,8 @@ export class CharacterRig {
 
     const t = now * 0.008;
     const smooth = 1 - Math.exp(-20 * dt);
-    const handX = this.outfitSet ? 26 : 20;
-    const handY = this.outfitSet ? -46 : -46;
+    const handX = 22;
+    const handY = -46;
 
     let tOffX = 0;
     let tOffY = 0;
@@ -368,16 +374,23 @@ export class CharacterRig {
       tWY = handY - 6;
       tWA = -32;
     } else if (state === 'run') {
-      // Dynamic, springy martial-arts sprint with natural forward lean & double-stride bounce!
+      // RULE 6: Class-specific sprint posture matching Image 8!
       const stride = Math.sin(t * 2.55);
       const bounce = Math.abs(stride);
-      tOffY = -bounce * 7.5;
-      tTilt = 8 + stride * 4.2;
+      tOffY = -bounce * (this.classId === 'phong_anh' ? 5.5 : 7.5);
+      tTilt = (this.classId === 'phong_anh' ? 13 : this.classId === 'hoa_linh' ? 11 : 8) + stride * 3.8;
       tScaleY = 1 + bounce * 0.055 - (1 - bounce) * 0.03;
       tScaleX = 1 - bounce * 0.035 + (1 - bounce) * 0.035;
       tWX = handX - 4;
       tWY = handY + 2 + tOffY * 0.6;
       tWA = 24 + stride * 12;
+
+      // Phong Ảnh (Tật Phong Hành) & Hỏa Linh (Hỏa Bộ Lướt) speed afterimage while sprinting!
+      if ((this.classId === 'phong_anh' || this.classId === 'hoa_linh') && now - this.lastGhostAt > 110) {
+        this.lastGhostAt = now;
+        const runTint = this.classId === 'phong_anh' ? 0x66f0ff : 0xff6b2b;
+        this.spawnAfterimage(x, y, facing, runTint, 0.24);
+      }
     } else {
       // Organic 2-harmonic breathing idle
       const breath = Math.sin(t * 0.55);
@@ -433,6 +446,34 @@ export class CharacterRig {
 
     this.weaponPivot.setPosition(this.curOffsetX + this.curWeaponX, this.curOffsetY + this.curWeaponY);
     this.weaponPivot.setAngle(this.curWeaponAngle);
+
+    // RULE 6: Class-specific Flight Wings & Cyclone (Ngự Phong Phi / Phi Thiên Hỏa!)
+    const showWings = state === 'fly' && !this.costumeId && (this.classId === 'phong_anh' || this.classId === 'hoa_linh');
+    if (showWings) {
+      const wKey = this.classId === 'hoa_linh' ? 'vfx_wings_hoa_linh' : 'vfx_wings_phong_anh';
+      if (this.wingsSprite.texture.key !== wKey && this.scene.textures.exists(wKey)) {
+        this.wingsSprite.setTexture(wKey);
+      }
+      const flap = Math.sin(t * 2.4);
+      this.wingsSprite
+        .setVisible(true)
+        .setPosition(this.curOffsetX - 6, this.curOffsetY - 58)
+        .setScale(0.74 + flap * 0.08, 0.72 - flap * 0.1)
+        .setAngle(this.curTilt * 0.5);
+    } else {
+      this.wingsSprite.setVisible(false);
+    }
+
+    const showCyclone = state === 'fly' && !this.costumeId && this.classId === 'phong_anh';
+    if (showCyclone) {
+      this.cycloneSprite
+        .setVisible(true)
+        .setPosition(this.curOffsetX - 10, this.curOffsetY + 6)
+        .setScale(0.85 + Math.sin(t * 3.2) * 0.1, 0.8)
+        .setAlpha(0.78);
+    } else {
+      this.cycloneSprite.setVisible(false);
+    }
 
     this.kiChargeSprite.setVisible(state === 'charge');
     if (state === 'charge') {

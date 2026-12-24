@@ -69,11 +69,18 @@ export class AccountStore {
     if (existing) {
       existing.isAdmin = true;
       existing.character.unlockedCostumes = allCostumes;
-      if (!existing.character.equippedCostume || !COSTUME_DEFINITIONS[existing.character.equippedCostume]) {
-        existing.character.equippedCostume = 'ct_kiem_khach';
+      if (existing.character.equippedCostume && !COSTUME_DEFINITIONS[existing.character.equippedCostume]) {
+        existing.character.equippedCostume = null;
       }
-      existing.character.equippedArmor = null;
-      existing.character.equippedPants = null;
+      if (existing.character.equippedWeapon && !EQUIPMENT_DEFINITIONS[existing.character.equippedWeapon]) {
+        existing.character.equippedWeapon = 'tq_t4_weapon';
+      }
+      if (existing.character.equippedArmor && !EQUIPMENT_DEFINITIONS[existing.character.equippedArmor]) {
+        existing.character.equippedArmor = 'tq_t4_armor';
+      }
+      if (existing.character.equippedPants && !EQUIPMENT_DEFINITIONS[existing.character.equippedPants]) {
+        existing.character.equippedPants = 'tq_t4_pants';
+      }
       existing.character.equippedHead = null;
       existing.character.inventory = existing.character.inventory.filter((id) => Boolean(EQUIPMENT_DEFINITIONS[id]));
       if (process.env.ADMIN_PASSWORD) {
@@ -109,13 +116,13 @@ export class AccountStore {
         gems: 999999,
         upgrades: { hp: 20, punch: 20, blast: 20, speed: 10 },
         skillLevels: { punch: SKILL_MAX_LEVEL, blast: SKILL_MAX_LEVEL },
-        equippedWeapon: 'sword_than_long',
-        equippedArmor: null,
-        equippedPants: null,
+        equippedWeapon: 'tq_t4_weapon',
+        equippedArmor: 'tq_t4_armor',
+        equippedPants: 'tq_t4_pants',
         equippedHead: null,
-        equippedCostume: 'ct_kiem_khach',
+        equippedCostume: null,
         unlockedCostumes: allCostumes,
-        inventory: allEquipment.filter((id) => id !== 'sword_than_long'),
+        inventory: allEquipment.filter((id) => !['tq_t4_weapon', 'tq_t4_armor', 'tq_t4_pants'].includes(id)).slice(0, 18),
         chest: [],
         quests: initialQuests,
       },
