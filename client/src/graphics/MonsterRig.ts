@@ -18,26 +18,32 @@ export interface MonsterRigOutput {
   triggerWindupGlint: boolean;
 }
 
-const SINGLE_IMAGE_MONSTERS: Array<{ srcKey: string; animKey: string; splitRatio: number; tintGlow: string }> = [
+const SINGLE_IMAGE_MONSTERS: Array<{
+  srcKey: string;
+  animKey: string;
+  splitRatio: number;
+  tintGlow: string;
+  isFloat?: boolean;
+}> = [
   { srcKey: 'mob_slime', animKey: 'anim_mob_slime', splitRatio: 0.62, tintGlow: 'rgba(105, 219, 124, 0.45)' },
   { srcKey: 'mob_soi_rung', animKey: 'anim_mob_soi_rung', splitRatio: 0.64, tintGlow: 'rgba(255, 146, 43, 0.45)' },
   { srcKey: 'mob_ma_thu', animKey: 'anim_mob_ma_thu', splitRatio: 0.66, tintGlow: 'rgba(204, 93, 232, 0.48)' },
   { srcKey: 'mob_lang_ma_u_anh', animKey: 'anim_mob_lang_ma_u_anh', splitRatio: 0.64, tintGlow: 'rgba(204, 93, 232, 0.55)' },
   { srcKey: 'mob_cu_ma_nham_giap', animKey: 'anim_mob_cu_ma_nham_giap', splitRatio: 0.66, tintGlow: 'rgba(174, 62, 201, 0.55)' },
   { srcKey: 'boss_ma_ton_van_cot', animKey: 'anim_boss_ma_ton_van_cot', splitRatio: 0.65, tintGlow: 'rgba(218, 119, 242, 0.62)' },
-  // Thần Tiên Đảo — 5 Monsters + Boss Cửu Vĩ Hồ Tiên (7-frame articulated!)
-  { srcKey: 'mob_tinh_linh_may', animKey: 'anim_mob_tinh_linh_may', splitRatio: 0.64, tintGlow: 'rgba(116, 192, 252, 0.55)' },
+  // Thần Tiên Đảo — 5 Monsters + Boss Cửu Vĩ Hồ Tiên (10-frame ultra-smooth articulated, 100% original art!)
+  { srcKey: 'mob_tinh_linh_may', animKey: 'anim_mob_tinh_linh_may', splitRatio: 0.64, tintGlow: 'rgba(116, 192, 252, 0.55)', isFloat: true },
   { srcKey: 'mob_ho_ly_tieu', animKey: 'anim_mob_ho_ly_tieu', splitRatio: 0.62, tintGlow: 'rgba(255, 146, 43, 0.55)' },
   { srcKey: 'mob_gau_truc_dao_tac', animKey: 'anim_mob_gau_truc_dao_tac', splitRatio: 0.65, tintGlow: 'rgba(105, 219, 124, 0.5)' },
   { srcKey: 'mob_tho_ngoc', animKey: 'anim_mob_tho_ngoc', splitRatio: 0.62, tintGlow: 'rgba(255, 224, 102, 0.55)' },
-  { srcKey: 'mob_tien_nu_hoa_dao', animKey: 'anim_mob_tien_nu_hoa_dao', splitRatio: 0.62, tintGlow: 'rgba(247, 131, 172, 0.58)' },
+  { srcKey: 'mob_tien_nu_hoa_dao', animKey: 'anim_mob_tien_nu_hoa_dao', splitRatio: 0.62, tintGlow: 'rgba(247, 131, 172, 0.58)', isFloat: true },
   { srcKey: 'boss_cuu_vi_ho_tien', animKey: 'anim_boss_cuu_vi_ho_tien', splitRatio: 0.64, tintGlow: 'rgba(255, 135, 180, 0.65)' },
 ];
 
 /**
- * Bakes real 7-frame articulated horizontal spritesheets (idle0, idle1, walk0, walk1, windup, attack, hit)
- * directly from each loaded monster PNG using upper-torso + alternating left/right leg articulation,
- * plus a smooth 4-frame aerodynamic wingbeat sheet for Huyết Ảnh Yêu.
+ * Bakes 10-frame ultra-smooth horizontal spritesheets directly from each monster's exact original PNG
+ * (0=idle0, 1=idle1, 2=walk0_L, 3=walk1_passA, 4=walk2_R, 5=walk3_passB, 6=windup, 7=attack0, 8=attack1, 9=hit)
+ * keeping 100% of the original monster appearance intact while making walking, floating, attacking & hit-flinch fluid.
  */
 export function bakeAnimatedMonsterSheets(scene: Phaser.Scene): void {
   for (const cfg of SINGLE_IMAGE_MONSTERS) {
@@ -52,7 +58,7 @@ export function bakeAnimatedMonsterSheets(scene: Phaser.Scene): void {
     const padBot = Math.ceil(sh * 0.08);
     const fw = sw + padX * 2;
     const fh = sh + padTop + padBot;
-    const frames = 7;
+    const frames = 10;
 
     const canvas = document.createElement('canvas');
     canvas.width = fw * frames;
@@ -130,56 +136,95 @@ export function bakeAnimatedMonsterSheets(scene: Phaser.Scene): void {
       ctx.restore();
     };
 
-    // Frame 0: Idle Neutral
+    // Frame 0: Idle Neutral (100% original art)
     drawFrame(0, {
       torsoDx: 0, torsoDy: 0, torsoRot: 0,
       leftLegDx: 0, leftLegDy: 0, leftLegRot: 0,
       rightLegDx: 0, rightLegDy: 0, rightLegRot: 0,
     });
 
-    // Frame 1: Idle Breath-In (chest rises subtly)
+    // Frame 1: Idle Breath-In (smooth gentle rise)
     drawFrame(1, {
-      torsoDx: 0, torsoDy: -sh * 0.026, torsoRot: -0.015, torsoSx: 1.015, torsoSy: 1.025,
-      leftLegDx: 0, leftLegDy: 0, leftLegRot: 0,
-      rightLegDx: 0, rightLegDy: 0, rightLegRot: 0,
+      torsoDx: 0, torsoDy: -sh * 0.028, torsoRot: -0.015, torsoSx: 1.018, torsoSy: 1.028,
+      leftLegDx: 0, leftLegDy: cfg.isFloat ? -sh * 0.015 : 0, leftLegRot: cfg.isFloat ? -0.04 : 0,
+      rightLegDx: 0, rightLegDy: cfg.isFloat ? -sh * 0.015 : 0, rightLegRot: cfg.isFloat ? 0.04 : 0,
     });
 
-    // Frame 2: Walk Stride A (left leg forward/up, right leg back, forward lean)
-    drawFrame(2, {
-      torsoDx: sw * 0.02, torsoDy: -sh * 0.032, torsoRot: 0.065,
-      leftLegDx: sw * 0.075, leftLegDy: -sh * 0.042, leftLegRot: -0.18,
-      rightLegDx: -sw * 0.055, rightLegDy: sh * 0.01, rightLegRot: 0.16,
-    });
+    if (cfg.isFloat) {
+      // 4-Frame Smooth Airborne Wing/Hem Float Cycle (Frames 2..5)
+      drawFrame(2, {
+        torsoDx: sw * 0.01, torsoDy: -sh * 0.04, torsoRot: 0.045, torsoSx: 1.02, torsoSy: 0.99,
+        leftLegDx: -sw * 0.02, leftLegDy: -sh * 0.035, leftLegRot: -0.09,
+        rightLegDx: sw * 0.01, rightLegDy: -sh * 0.025, rightLegRot: 0.07,
+      });
+      drawFrame(3, {
+        torsoDx: sw * 0.018, torsoDy: -sh * 0.015, torsoRot: 0.065, torsoSx: 1.03, torsoSy: 0.98,
+        leftLegDx: -sw * 0.01, leftLegDy: -sh * 0.01, leftLegRot: -0.03,
+        rightLegDx: sw * 0.02, rightLegDy: -sh * 0.01, rightLegRot: 0.03,
+      });
+      drawFrame(4, {
+        torsoDx: sw * 0.01, torsoDy: sh * 0.022, torsoRot: 0.04, torsoSx: 0.99, torsoSy: 1.02,
+        leftLegDx: -sw * 0.015, leftLegDy: sh * 0.025, leftLegRot: 0.06,
+        rightLegDx: sw * 0.015, rightLegDy: sh * 0.02, rightLegRot: -0.06,
+      });
+      drawFrame(5, {
+        torsoDx: sw * 0.005, torsoDy: -sh * 0.008, torsoRot: 0.025, torsoSx: 1.01, torsoSy: 1.0,
+        leftLegDx: -sw * 0.01, leftLegDy: -sh * 0.005, leftLegRot: -0.04,
+        rightLegDx: sw * 0.01, rightLegDy: -sh * 0.005, rightLegRot: 0.04,
+      });
+    } else {
+      // 4-Frame True Smooth Walk/Run Cycle: Contact Left -> Passing A -> Contact Right -> Passing B (Frames 2..5)
+      drawFrame(2, {
+        torsoDx: sw * 0.018, torsoDy: sh * 0.012, torsoRot: 0.045,
+        leftLegDx: sw * 0.078, leftLegDy: -sh * 0.024, leftLegRot: -0.17,
+        rightLegDx: -sw * 0.06, rightLegDy: sh * 0.012, rightLegRot: 0.16,
+      });
+      drawFrame(3, {
+        torsoDx: sw * 0.025, torsoDy: -sh * 0.042, torsoRot: 0.068,
+        leftLegDx: sw * 0.02, leftLegDy: -sh * 0.048, leftLegRot: -0.06,
+        rightLegDx: -sw * 0.015, rightLegDy: -sh * 0.012, rightLegRot: 0.06,
+      });
+      drawFrame(4, {
+        torsoDx: sw * 0.018, torsoDy: sh * 0.012, torsoRot: 0.045,
+        leftLegDx: -sw * 0.06, leftLegDy: sh * 0.012, leftLegRot: 0.16,
+        rightLegDx: sw * 0.078, rightLegDy: -sh * 0.024, rightLegRot: -0.17,
+      });
+      drawFrame(5, {
+        torsoDx: sw * 0.022, torsoDy: -sh * 0.038, torsoRot: 0.062,
+        leftLegDx: -sw * 0.015, leftLegDy: -sh * 0.012, leftLegRot: 0.06,
+        rightLegDx: sw * 0.02, rightLegDy: -sh * 0.048, rightLegRot: -0.06,
+      });
+    }
 
-    // Frame 3: Walk Stride B (right leg forward/up, left leg back, slight rise)
-    drawFrame(3, {
-      torsoDx: sw * 0.015, torsoDy: -sh * 0.012, torsoRot: 0.04,
-      leftLegDx: -sw * 0.06, leftLegDy: sh * 0.01, leftLegRot: 0.16,
-      rightLegDx: sw * 0.075, rightLegDy: -sh * 0.045, rightLegRot: -0.18,
-    });
-
-    // Frame 4: Windup Telegraph (coiled back, crouched, glowing!)
-    drawFrame(4, {
+    // Frame 6: Windup Telegraph (coiled back, crouched, glowing!)
+    drawFrame(6, {
       torsoDx: -sw * 0.075, torsoDy: sh * 0.042, torsoRot: -0.17, torsoSx: 1.05, torsoSy: 0.93,
       leftLegDx: -sw * 0.03, leftLegDy: 0, leftLegRot: 0.08,
       rightLegDx: sw * 0.03, rightLegDy: 0, rightLegRot: -0.08,
       glow: true,
     });
 
-    // Frame 5: Attack Strike Lunge (snaps forward with power!)
-    drawFrame(5, {
-      torsoDx: sw * 0.13, torsoDy: -sh * 0.015, torsoRot: 0.19, torsoSx: 1.06, torsoSy: 0.96,
-      leftLegDx: -sw * 0.06, leftLegDy: 0, leftLegRot: 0.18,
-      rightLegDx: sw * 0.09, rightLegDy: -sh * 0.02, rightLegRot: -0.14,
+    // Frame 7: Attack Strike Peak (snaps forward with power + bright motion arc!)
+    drawFrame(7, {
+      torsoDx: sw * 0.135, torsoDy: -sh * 0.018, torsoRot: 0.2, torsoSx: 1.07, torsoSy: 0.95,
+      leftLegDx: -sw * 0.065, leftLegDy: 0, leftLegRot: 0.18,
+      rightLegDx: sw * 0.095, rightLegDy: -sh * 0.02, rightLegRot: -0.14,
       glow: true,
       slashStreak: true,
     });
 
-    // Frame 6: Hit Flinch (snapped backward on impact)
-    drawFrame(6, {
-      torsoDx: -sw * 0.09, torsoDy: -sh * 0.025, torsoRot: -0.22, torsoSx: 0.9, torsoSy: 1.08,
-      leftLegDx: -sw * 0.03, leftLegDy: 0, leftLegRot: 0.12,
-      rightLegDx: -sw * 0.02, rightLegDy: -sh * 0.02, rightLegRot: 0.14,
+    // Frame 8: Attack Follow-Through (smooth settle out of lunge!)
+    drawFrame(8, {
+      torsoDx: sw * 0.075, torsoDy: sh * 0.008, torsoRot: 0.1, torsoSx: 1.03, torsoSy: 0.98,
+      leftLegDx: -sw * 0.035, leftLegDy: 0, leftLegRot: 0.1,
+      rightLegDx: sw * 0.045, rightLegDy: 0, rightLegRot: -0.08,
+    });
+
+    // Frame 9: Hit Flinch (snapped backward on impact)
+    drawFrame(9, {
+      torsoDx: -sw * 0.095, torsoDy: -sh * 0.028, torsoRot: -0.23, torsoSx: 0.89, torsoSy: 1.09,
+      leftLegDx: -sw * 0.035, leftLegDy: 0, leftLegRot: 0.13,
+      rightLegDx: -sw * 0.02, rightLegDy: -sh * 0.02, rightLegRot: 0.15,
     });
 
     // Register as Phaser spritesheet texture
@@ -579,18 +624,18 @@ export class MonsterAnimController {
       };
     }
 
-    // 2. Ground Archetypes (7-frame articulated sheet: 0=idle0, 1=idle1, 2=walk0, 3=walk1, 4=windup, 5=attack, 6=hit)
-    if (this.hitElapsed < 0.18 || serverState === 'hit') {
-      frameIndex = 6;
-      const hp = Math.max(0.25, 1 - this.hitElapsed / 0.18);
-      sx = this.baseScale * (1 - 0.1 * hp);
-      sy = this.baseScale * (1 + 0.12 * hp);
-      angleDeg = -facing * 8 * hp;
+    // 2. Ground & Floater Archetypes (10-frame smooth sheet: 0-1=idle, 2-5=4-frame walk/float, 6=windup, 7-8=attack, 9=hit)
+    if (this.hitElapsed < 0.2 || serverState === 'hit') {
+      frameIndex = 9;
+      const hp = Math.max(0.25, 1 - this.hitElapsed / 0.2);
+      sx = this.baseScale * (1 - 0.11 * hp);
+      sy = this.baseScale * (1 + 0.13 * hp);
+      angleDeg = -facing * 10 * hp;
     } else if (this.attackActive) {
       this.attackElapsed += dt;
       if (this.attackElapsed < 0.2) {
-        // Phase 1: NRO Windup Telegraph (pull back + crouch + glint)
-        frameIndex = 4;
+        // Phase 1: NRO Windup Telegraph (Frame 6)
+        frameIndex = 6;
         if (!this.attackWindupFired) {
           this.attackWindupFired = true;
           triggerWindupGlint = true;
@@ -599,54 +644,57 @@ export class MonsterAnimController {
         offX -= this.attackFacing * 16 * p;
         sx = this.baseScale * (1 + 0.05 * p);
         sy = this.baseScale * (1 - 0.06 * p);
-      } else if (this.attackElapsed < 0.35) {
-        // Phase 2: Snappy Forward Lunge Strike!
-        frameIndex = 5;
+      } else if (this.attackElapsed < 0.36) {
+        // Phase 2: Snappy Forward Lunge Peak (Frame 7)
+        frameIndex = 7;
         if (!this.attackStrikeFired) {
           this.attackStrikeFired = true;
           triggerStrikeVfx = true;
-          triggerStepDust = true;
+          triggerStepDust = this.archetype !== 'floater';
         }
-        const p = (this.attackElapsed - 0.2) / 0.15;
+        const p = (this.attackElapsed - 0.2) / 0.16;
         const ease = 1 - Math.pow(1 - p, 3);
         offX += this.attackFacing * Phaser.Math.Linear(-16, 42, ease);
         offY = -Math.sin(p * Math.PI) * (this.archetype === 'quadruped' ? 14 : 6);
-        sx = this.baseScale * 1.04;
-        sy = this.baseScale * 0.97;
-      } else if (this.attackElapsed < 0.54) {
-        // Phase 3: Smooth Recovery Settle
-        frameIndex = 0;
-        const p = (this.attackElapsed - 0.35) / 0.19;
+        sx = this.baseScale * 1.05;
+        sy = this.baseScale * 0.96;
+      } else if (this.attackElapsed < 0.56) {
+        // Phase 3: Smooth Follow-Through & Recovery Settle (Frame 8 -> Frame 0)
+        const p = (this.attackElapsed - 0.36) / 0.2;
+        frameIndex = p < 0.5 ? 8 : 0;
         offX += this.attackFacing * Phaser.Math.Linear(42, 0, p);
       } else {
         this.attackActive = false;
       }
-    } else if (serverState === 'spin') {
-      frameIndex = 5;
+    } else if (serverState === 'spin' || serverState === 'tail_sweep') {
+      frameIndex = 7;
       this.strideClock += dt * 16;
       angleDeg = Math.sin(this.strideClock) * 14;
       offY = -10;
-    } else if (serverState === 'ma_vuc') {
-      frameIndex = 4;
+    } else if (serverState === 'ma_vuc' || serverState === 'blossom_burst' || serverState === 'fox_clone') {
+      frameIndex = 6;
       this.strideClock += dt * 6;
       offY = -18 + Math.sin(this.strideClock) * 5;
     } else if (isMoving) {
       const rate =
-        this.archetype === 'hopper'
-          ? isChasing ? 7.2 : 5.2
-          : this.archetype === 'quadruped'
-            ? isChasing ? 9.5 : 6.4
-            : isChasing ? 5.8 : 4.2;
+        this.archetype === 'floater'
+          ? isChasing ? 7.8 : 5.6
+          : this.archetype === 'hopper'
+            ? isChasing ? 8.8 : 6.4
+            : this.archetype === 'quadruped'
+              ? isChasing ? 11.5 : 8.2
+              : isChasing ? 7.4 : 5.4;
       this.strideClock += dt * rate;
       const stepIdx = Math.floor(this.strideClock);
-      frameIndex = stepIdx % 2 === 0 ? 2 : 3;
+      // Cycle smoothly through all 4 walk/float frames (2 -> 3 -> 4 -> 5)!
+      frameIndex = 2 + (stepIdx % 4);
 
       const frac = this.strideClock - stepIdx;
       const arc = Math.sin(frac * Math.PI);
 
-      if (stepIdx !== this.lastStepIndex) {
+      if (stepIdx % 2 === 0 && stepIdx !== this.lastStepIndex) {
         this.lastStepIndex = stepIdx;
-        triggerStepDust = true;
+        triggerStepDust = this.archetype !== 'floater';
       }
 
       if (this.archetype === 'floater') {

@@ -1997,6 +1997,48 @@ export class GameScene extends Phaser.Scene {
       const pVis = this.playerVisuals.get(event.targetId);
       if (pVis) {
         pVis.rig.flashHurt();
+        // Crisp crimson-white hit impact ring + spark burst right on the hit player!
+        const hitY = event.y + 8;
+        const ring = this.add
+          .image(event.x, hitY, 'spark_px')
+          .setTint(0xff4d6d)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(1.1)
+          .setAlpha(0.85)
+          .setDepth(55);
+        this.tweens.add({
+          targets: ring,
+          scale: 2.8,
+          alpha: 0,
+          duration: 210,
+          ease: 'Cubic.easeOut',
+          onComplete: () => ring.destroy(),
+        });
+        this.spawnBurstParticles(event.x, hitY, 0xff6b6b, 10);
+      }
+
+      if (event.targetId === this.selfId) {
+        soundFX.playHit();
+        this.cameras.main.shake(115, 0.0065);
+        // Subtle physical knockback nudge away from attacker
+        const attacker = this.monsterVisuals.get(event.attackerId);
+        const pushDir = attacker ? (this.localX >= attacker.sprite.x ? 1 : -1) : -this.localFacing;
+        const mapW = MAP_CONFIGS[this.currentMap].width;
+        this.localX = Math.max(40, Math.min(mapW - 40, this.localX + pushDir * 14));
+
+        // Brief crimson screen-edge damage vignette flash
+        const cam = this.cameras.main;
+        const flash = this.add
+          .rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0xff2a55, 0.22)
+          .setScrollFactor(0)
+          .setDepth(90);
+        this.tweens.add({
+          targets: flash,
+          alpha: 0,
+          duration: 220,
+          ease: 'Cubic.easeOut',
+          onComplete: () => flash.destroy(),
+        });
       }
     }
 
@@ -2052,7 +2094,7 @@ export class GameScene extends Phaser.Scene {
     const mVis = this.monsterVisuals.get(data.monsterId);
     if (mVis) {
       const flyDir = data.x >= this.localX ? 1 : -1;
-      const ghostFrame = mVis.animCtrl && !mVis.animCtrl.exactSheet && mVis.type !== 'huyet_anh_yeu' ? 6 : 0;
+      const ghostFrame = mVis.animCtrl && !mVis.animCtrl.exactSheet && mVis.type !== 'huyet_anh_yeu' ? 9 : 0;
       const ghost = this.add
         .sprite(data.x, data.y, mVis.sprite.texture.key, ghostFrame)
         .setOrigin(0.5, 0.85)

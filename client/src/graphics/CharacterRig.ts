@@ -178,9 +178,13 @@ export class CharacterRig {
   }
 
   public flashHurt(): void {
-    this.hurtUntil = this.scene.time.now + 170;
-    this.charSprite.setTintFill(0xff6b6b);
-    this.scene.time.delayedCall(110, () => {
+    const now = this.scene.time.now;
+    this.hurtUntil = now + 260;
+    this.charSprite.setTintFill(0xffffff);
+    this.scene.time.delayedCall(75, () => {
+      if (this.charSprite?.active) this.charSprite.setTint(0xff6b6b);
+    });
+    this.scene.time.delayedCall(210, () => {
       if (this.charSprite?.active) this.charSprite.clearTint();
     });
   }
@@ -271,10 +275,14 @@ export class CharacterRig {
       tOffY = 14;
       tWA = 60;
     } else if (inHurt) {
-      tOffX = -10;
-      tTilt = -14;
-      tScaleX = 0.92;
-      tScaleY = 1.08;
+      const rem = Math.max(0, (this.hurtUntil - now) / 260); // 1 -> 0
+      const jitter = Math.sin(now * 0.09) * 3.5 * rem;
+      tOffX = -16 * rem + jitter;
+      tOffY = -7 * Math.sin(rem * Math.PI);
+      tTilt = -18 * rem;
+      tScaleX = 1 - 0.14 * rem;
+      tScaleY = 1 + 0.15 * rem;
+      tWA = 28 * rem;
     } else if (state === 'charge') {
       tOffX = Math.sin(t * 18) * 2.4;
       tScaleX = 1.07;
