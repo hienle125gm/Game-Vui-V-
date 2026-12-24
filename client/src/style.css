@@ -747,6 +747,8 @@ kbd {
 /* Upgrade Stat Modal */
 .upgrade-card {
   width: min(640px, 95vw);
+  max-height: 88vh;
+  overflow-y: auto;
   background: linear-gradient(180deg, #182536 0%, #0f1824 100%);
   border: 2px solid #d4a34b;
   border-radius: 16px;
@@ -966,6 +968,9 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 54vh;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .quest-row {
