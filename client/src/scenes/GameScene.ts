@@ -766,84 +766,37 @@ export class GameScene extends Phaser.Scene {
     const W = THAN_TIEN_DAO_CONFIG.WIDTH;
     const H = WORLD_CONFIG.HEIGHT;
 
-    // Layer 0: Bright sunlit azure-cyan celestial sky gradient
-    const sky = this.add.graphics();
-    sky.fillGradientStyle(0x339af0, 0x339af0, 0xd0ebff, 0xd0ebff, 1, 1, 1, 1);
-    sky.fillRect(0, 0, W, H);
-    // Warm celestial sunbeams
-    sky.fillStyle(0xfff9db, 0.14);
-    for (let sx = 240; sx < W; sx += 580) {
-      sky.fillTriangle(sx, 0, sx + 160, 0, sx - 120, H);
-    }
-    this.thienTienDaoContainer.add(sky);
-
-    // Layer 1: Distant floating sky-islands & pagodas + drifting sunlit clouds
-    for (let ix = 260; ix < W; ix += 540) {
-      const isl = this.add
-        .image(ix, 175 + ((ix * 7) % 75), 'ttd_far_island')
-        .setScale(0.75 + ((ix % 3) * 0.14))
-        .setAlpha(0.86);
-      this.thienTienDaoContainer.add(isl);
+    // 1. User's crisp HD painted Thần Tiên Đảo sky-island background tiled seamlessly across 5200px (4 exact panels, zero gap!)
+    const panelCount = 4;
+    const panelW = Math.ceil(W / panelCount) + 4;
+    for (let i = 0; i < panelCount; i++) {
+      const cx = i * (W / panelCount) + (W / panelCount) * 0.5;
+      const img = this.add.image(cx, H / 2, 'bg_thien_tien_dao').setDisplaySize(panelW, H);
+      if (i % 2 === 1) img.setFlipX(true);
+      this.thienTienDaoContainer.add(img);
     }
 
-    for (let cx = 140; cx < W; cx += 340) {
-      const cloud = this.add
-        .image(cx, 95 + ((cx * 11) % 150), 'ttd_cloud_bank')
-        .setScale(Phaser.Math.FloatBetween(0.75, 1.35))
-        .setAlpha(0.82);
-      this.thienTienDaoContainer.add(cloud);
-      this.ttdClouds.push({ obj: cloud, speed: Phaser.Math.FloatBetween(8, 22) });
+    // 2. Subtle sunlit floating cloud puffs & sparkles for living atmosphere
+    for (let i = 0; i < 36; i++) {
+      const fx = Phaser.Math.Between(90, W - 90);
+      const fy = Phaser.Math.Between(90, WORLD_CONFIG.GROUND_Y - 20);
+      const mote = this.add
+        .image(fx, fy, 'spark_px')
+        .setTint(i % 2 === 0 ? 0xfff3bf : 0xffdeeb)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setScale(Phaser.Math.FloatBetween(0.22, 0.48))
+        .setAlpha(0.6);
+      this.thienTienDaoContainer.add(mote);
+      this.fireflies.push({
+        obj: mote,
+        baseX: fx,
+        baseY: fy,
+        speed: Phaser.Math.FloatBetween(0.6, 1.3),
+        phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+      });
     }
 
-    // Layer 2: Animated cascading waterfalls pouring into the cloud sea!
-    const wfPositions = [420, 1180, 2120, 3260, 4420];
-    for (const wx of wfPositions) {
-      const wf = this.add
-        .tileSprite(wx, WORLD_CONFIG.GROUND_Y + 35, 68, 240, 'ttd_waterfall_strip')
-        .setOrigin(0.5, 0)
-        .setAlpha(0.85);
-      this.thienTienDaoContainer.add(wf);
-      this.ttdWaterfalls.push(wf);
-    }
-
-    // Lower cloud sea beneath the floating islands
-    for (let cx = 80; cx < W; cx += 210) {
-      const lowCloud = this.add
-        .image(cx, WORLD_CONFIG.HEIGHT - 22, 'ttd_cloud_bank')
-        .setScale(1.15, 0.72)
-        .setAlpha(0.78);
-      this.thienTienDaoContainer.add(lowCloud);
-    }
-
-    // Layer 3: Distinct foreground ground per Zone (A: Bến Mây, B: Đồng Cỏ, C: Cầu Anh Đào, D: Đình Nguyệt Quế, E: Điện Cửu Vĩ!)
-    const gA = this.add.tileSprite(340, WORLD_CONFIG.GROUND_Y + 52, 680, 118, 'ttd_ground_shrine');
-    const gB = this.add.tileSprite(1220, WORLD_CONFIG.GROUND_Y + 52, 1080, 118, 'ttd_ground_grass');
-    const gC = this.add.tileSprite(2340, WORLD_CONFIG.GROUND_Y + 52, 1160, 118, 'ttd_ground_bridge');
-    const gD = this.add.tileSprite(3440, WORLD_CONFIG.GROUND_Y + 52, 1040, 118, 'ttd_ground_shrine');
-    const gE = this.add.tileSprite(4580, WORLD_CONFIG.GROUND_Y + 52, 1240, 118, 'ttd_ground_shrine').setTint(0xffdeeb);
-    this.thienTienDaoContainer.add([gA, gB, gC, gD, gE]);
-
-    // Cherry Blossom Trees & Swaying Golden Lanterns across all 5 zones
-    const treeXs = [190, 620, 1050, 1620, 1890, 2460, 2860, 3180, 3780, 4120, 4980];
-    for (const tx of treeXs) {
-      const tree = this.add.image(tx, WORLD_CONFIG.GROUND_Y + 4, 'ttd_cherry_tree').setOrigin(0.5, 1).setScale(0.95);
-      this.thienTienDaoContainer.add(tree);
-    }
-    const lanternXs = [240, 520, 1820, 2180, 2560, 2880, 3100, 3760, 4040, 4920];
-    for (const lx of lanternXs) {
-      const lan = this.add.image(lx, WORLD_CONFIG.GROUND_Y - 126, 'ttd_lantern').setOrigin(0.5, 0);
-      this.thienTienDaoContainer.add(lan);
-      this.ttdLanterns.push(lan);
-    }
-
-    // Giant Lucky Cat Statue (Tượng Mèo Thần Tài) in Khu A — Bến Mây!
-    const luckyCat = this.add
-      .image(THAN_TIEN_DAO_CONFIG.NPCS.LUCKY_CAT_X, WORLD_CONFIG.GROUND_Y + 4, 'ttd_lucky_cat')
-      .setOrigin(0.5, 1)
-      .setScale(1.12);
-    this.thienTienDaoContainer.add(luckyCat);
-
-    // Zone Signs for all 5 Zones
+    // 3. Zone Signs for all 5 Zones
     for (const z of THAN_TIEN_DAO_CONFIG.ZONES) {
       const signX = z.id === 'ben_may' ? 385 : z.startX + 180;
       const sign = this.add
@@ -861,14 +814,14 @@ export class GameScene extends Phaser.Scene {
       this.thienTienDaoContainer.add(sign);
     }
 
-    // Elevated Platforms (Khu B, C, D)
+    // 4. Elevated Platforms (Khu B, C, D)
     this.ttdPlatforms = [...THAN_TIEN_DAO_CONFIG.PLATFORMS];
     for (const plat of this.ttdPlatforms) {
       const pImg = this.add.image(plat.x, plat.y + 8, 'platform_tile').setDisplaySize(plat.width, 32);
       this.thienTienDaoContainer.add(pImg);
     }
 
-    // Return Portal to Làng Linh Thú (Khu A — Bến Mây)
+    // 5. Return Portal to Làng Linh Thú (Khu A — Bến Mây)
     const retPortal = this.add
       .image(THAN_TIEN_DAO_CONFIG.PORTAL_TO_VILLAGE_X, WORLD_CONFIG.GROUND_Y - 62, 'portal_vortex')
       .setTint(0x74c0fc)
@@ -888,7 +841,7 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.thienTienDaoContainer.add([retPortal, retLabel]);
 
-    // 4 Interactive NPCs + Cloud Chest
+    // 6. 4 Interactive NPCs + Cloud Chest
     const addTtdNpc = (x: number, tex: string, label: string, color: string, target: VillageInteractTarget, h = 112) => {
       const sh = this.add.image(x, WORLD_CONFIG.GROUND_Y - 2, 'shadow_ellipse').setScale(0.85);
       const sp = this.add
@@ -3443,12 +3396,12 @@ export class GameScene extends Phaser.Scene {
             });
           }
 
-          // Continuous rising purple bone-demon aura particles for Ma Tôn Vạn Cốt
-          if (isMaTon && nowMs - (vis.lastAuraAt || 0) > 160) {
+          // Continuous rising aura particles for Ma Tôn Vạn Cốt & Cửu Vĩ Hồ Tiên
+          if ((isMaTon || isCuuVi) && nowMs - (vis.lastAuraAt || 0) > 160) {
             vis.lastAuraAt = nowMs;
             const aura = this.add
               .image(tf.x + Phaser.Math.Between(-72, 72), tf.y - Phaser.Math.Between(26, 220), 'spark_px')
-              .setTint(Math.random() < 0.5 ? 0x9775fa : 0xcc5de8)
+              .setTint(isCuuVi ? (Math.random() < 0.5 ? 0xffdeeb : 0xffa94d) : Math.random() < 0.5 ? 0x9775fa : 0xcc5de8)
               .setBlendMode(Phaser.BlendModes.ADD)
               .setScale(Phaser.Math.FloatBetween(0.35, 0.78))
               .setAlpha(0.68)

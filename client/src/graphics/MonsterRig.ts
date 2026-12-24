@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { MonsterTypeId } from '@shared/types';
 
-export type MonsterArchetype = 'hopper' | 'quadruped' | 'heavy' | 'flyer';
+export type MonsterArchetype = 'hopper' | 'quadruped' | 'heavy' | 'flyer' | 'floater';
 
 export interface MonsterRigOutput {
   frameIndex: number;
@@ -322,6 +322,7 @@ export function bakeAnimatedMonsterSheets(scene: Phaser.Scene): void {
 export function getMonsterArchetype(type: MonsterTypeId): MonsterArchetype {
   if (type === 'slime' || type === 'tho_ngoc') return 'hopper';
   if (type === 'huyet_anh_yeu') return 'flyer';
+  if (type === 'tinh_linh_may' || type === 'tien_nu_hoa_dao') return 'floater';
   if (type === 'soi_rung' || type === 'lang_ma_u_anh' || type === 'ho_ly_tieu') return 'quadruped';
   return 'heavy';
 }
@@ -648,28 +649,48 @@ export class MonsterAnimController {
         triggerStepDust = true;
       }
 
-      if (this.archetype === 'hopper') {
-        offY = -arc * (isChasing ? 24 : 16);
-        sx = this.baseScale * (1 + (0.45 - arc) * 0.16);
-        sy = this.baseScale * (1 - (0.45 - arc) * 0.16);
+      if (this.archetype === 'floater') {
+        // Graceful continuous mid-air floating sine-wave glide + banking tilt!
+        offY = Math.sin(this.strideClock * 1.15 + this.phase) * 14;
+        angleDeg = facing * (isChasing ? 9 : 5) + Math.sin(this.strideClock * 0.7 + this.phase) * 3.5;
+        sx = this.baseScale * (1 + Math.sin(this.strideClock * 1.4 + this.phase) * 0.035);
+        sy = this.baseScale * (1 - Math.sin(this.strideClock * 1.4 + this.phase) * 0.03);
+        triggerStepDust = false;
+      } else if (this.archetype === 'hopper') {
+        offY = -arc * (isChasing ? 28 : 20);
+        sx = this.baseScale * (1 + (0.45 - arc) * 0.18);
+        sy = this.baseScale * (1 - (0.45 - arc) * 0.18);
       } else if (this.archetype === 'quadruped') {
-        offY = -arc * (isChasing ? 13 : 8);
-        angleDeg = facing * (arc * 5 - 1.5);
+        offY = -arc * (isChasing ? 16 : 11);
+        angleDeg = facing * (arc * 6.5 - 2);
       } else {
         // Heavy deliberate stomp with weight shift
-        offY = -arc * 7;
-        angleDeg = facing * (stepIdx % 2 === 0 ? 2.8 : -1.8);
+        offY = -arc * 9;
+        angleDeg = facing * (stepIdx % 2 === 0 ? 3.5 : -2.2);
       }
     } else {
-      // Natural NRO Idle breathing alternation (Frame 0 <-> Frame 1)
-      this.strideClock += dt * 2.1;
+      // Lively, clearly visible Idle animation (never looks like a frozen statue!)
+      this.strideClock += dt * (this.archetype === 'floater' ? 3.2 : 2.8);
       const breathWave = Math.sin(this.strideClock + this.phase);
-      frameIndex = breathWave > 0.15 ? 1 : 0;
-      sx = this.baseScale * (1 - breathWave * 0.012);
-      sy = this.baseScale * (1 + breathWave * 0.02);
+      frameIndex = breathWave > 0.1 ? 1 : 0;
+      if (this.archetype === 'floater') {
+        offY = breathWave * 13;
+        angleDeg = Math.cos(this.strideClock * 0.8 + this.phase) * 4.5;
+        sx = this.baseScale * (1 + breathWave * 0.03);
+        sy = this.baseScale * (1 - breathWave * 0.025);
+      } else if (this.archetype === 'hopper') {
+        const hopIdle = Math.max(0, breathWave);
+        offY = -hopIdle * 8;
+        sx = this.baseScale * (1 + (0.3 - hopIdle) * 0.08);
+        sy = this.baseScale * (1 - (0.3 - hopIdle) * 0.08);
+      } else {
+        offY = -Math.max(0, breathWave) * 3.5;
+        sx = this.baseScale * (1 - breathWave * 0.024);
+        sy = this.baseScale * (1 + breathWave * 0.036);
+      }
     }
 
-    const lift = Math.max(0, -offY);
+    const lift = this.archetype === 'floater' ? Math.max(0, groundY - (this.curY + offY)) : Math.max(0, -offY);
     return {
       frameIndex,
       x: this.curX + offX,
@@ -678,8 +699,14 @@ export class MonsterAnimController {
       scaleY: sy,
       angleDeg,
       shadowX: this.curX + offX * 0.35,
-      shadowScaleX: Math.max(0.45, this.baseShadowScale * (1 - lift * 0.01)),
-      shadowAlpha: Math.max(0.24, 0.48 - lift * 0.006),
+      shadowScaleX:
+        this.archetype === 'floater'
+          ? Math.max(0.32, this.baseShadowScale * (1 - lift / 360))
+          : Math.max(0.45, this.baseShadowScale * (1 - lift * 0.01)),
+      shadowAlpha:
+        this.archetype === 'floater'
+          ? Math.max(0.18, 0.45 - lift / 560)
+          : Math.max(0.24, 0.48 - lift * 0.006),
       triggerStepDust,
       triggerStrikeVfx,
       triggerWindupGlint,

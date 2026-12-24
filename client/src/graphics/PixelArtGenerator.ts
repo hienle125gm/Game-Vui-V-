@@ -24,6 +24,7 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('bg_village', '/assets/bg_village.jpg');
   scene.load.image('bg_van_yeu', '/assets/maps/map_cam_dia_van_yeu.jpg');
   scene.load.image('bg_cam_dia_ma_thu', '/assets/maps/map_cam_dia_ma_thu.png');
+  scene.load.image('bg_thien_tien_dao', '/assets/maps/map_thien_tien_dao.jpg');
 
   scene.load.image('mob_lang_ma_u_anh', '/assets/vanyeu/mob_lang_ma_u_anh.png');
   scene.load.image('mob_cu_ma_nham_giap', '/assets/vanyeu/mob_cu_ma_nham_giap.png');

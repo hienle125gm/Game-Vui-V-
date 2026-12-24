@@ -175,10 +175,10 @@ export class GameWorld {
         hp: def.maxHp,
         maxHp: def.maxHp,
         alive: true,
-        state: 'idle',
+        state: 'walk',
         bossPhase: spawn.type === 'ma_ton_van_cot' || spawn.type === 'cuu_vi_ho_tien' ? 1 : undefined,
         patrolDir: index % 2 === 0 ? 1 : -1,
-        patrolTimer: 1500 + Math.random() * 2000,
+        patrolTimer: 900 + Math.random() * 1400,
         lastAttackAt: 0,
         lastBlastAt: 0,
         actionAnimUntil: 0,
@@ -2383,35 +2383,37 @@ export class GameWorld {
         if (monster.hp < monster.maxHp && now - monster.lastDamagedAt > 5000) {
           monster.hp = Math.min(monster.maxHp, monster.hp + Math.ceil(monster.maxHp * 0.05 * dt));
         }
-        // Flying mob gently returns to cruising altitude during patrol
+        // Flying mobs gently glide in smooth figure-8 waves during patrol
         if (isFlyMob) {
-          const cruiseY = WORLD_CONFIG.GROUND_Y - 125 + Math.sin(now * 0.0028 + monster.spawnX) * 20;
-          monster.y += (cruiseY - monster.y) * Math.min(1, dt * 3.0);
+          const baseAlt = monster.type === 'tinh_linh_may' ? 148 : monster.type === 'tien_nu_hoa_dao' ? 156 : 125;
+          const cruiseY = WORLD_CONFIG.GROUND_Y - baseAlt + Math.sin(now * 0.0032 + monster.spawnX) * 26;
+          monster.y += (cruiseY - monster.y) * Math.min(1, dt * 3.5);
         }
 
         const distFromSpawn = monster.x - monster.spawnX;
-        const maxPatrol = isRaidBoss ? 220 : 110;
+        const maxPatrol = isRaidBoss ? 220 : isFlyMob ? 155 : 135;
         if (Math.abs(distFromSpawn) > maxPatrol) {
           monster.patrolDir = distFromSpawn > 0 ? -1 : 1;
         }
 
         monster.patrolTimer -= dt * 1000;
         if (monster.patrolTimer <= 0) {
-          monster.patrolTimer = 1400 + Math.random() * 2000;
-          if (Math.random() < 0.38) {
+          if (Math.random() < 0.18 && !isFlyMob) {
             monster.state = 'idle';
+            monster.patrolTimer = 550 + Math.random() * 650;
           } else {
             monster.state = 'walk';
-            if (Math.abs(distFromSpawn) <= 85) {
+            monster.patrolTimer = 1400 + Math.random() * 1800;
+            if (Math.abs(distFromSpawn) <= 95) {
               monster.patrolDir = Math.random() < 0.5 ? -1 : 1;
             }
           }
         }
 
-        if (monster.state === 'walk' || Math.abs(distFromSpawn) > maxPatrol) {
+        if (monster.state === 'walk' || isFlyMob || Math.abs(distFromSpawn) > maxPatrol) {
           monster.state = 'walk';
           monster.facing = monster.patrolDir;
-          monster.x += (monster.patrolDir * def.speed * 0.45 + sepVx * 0.35) * dt;
+          monster.x += (monster.patrolDir * def.speed * 0.65 + sepVx * 0.35) * dt;
         }
       }
 
