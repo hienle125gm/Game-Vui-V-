@@ -22,6 +22,7 @@ export class CharacterRig {
 
   private classId: MartialClassId;
   private gearTier = 0;
+  private gearAuraColor: number | null = null;
   private costumeId: string | null = null;
   private weaponId: string | null = null;
   private baseScale = 0.45;
@@ -105,7 +106,8 @@ export class CharacterRig {
   }
 
   private applyTexture(costumePose: CostumePose = 'idle'): void {
-    let key = `stage_${this.classId}_t${this.gearTier}`;
+    const visualTier = Math.min(4, this.gearTier);
+    let key = `stage_${this.classId}_t${visualTier}`;
     let targetH = this.gearTier >= 4 ? 116 : 106;
 
     // RULE 4: Full Costume Transformation ONLY when wearing 1 of the 3 special Costumes!
@@ -117,12 +119,14 @@ export class CharacterRig {
       }
       this.auraGlow.setTint(COSTUME_DEFINITIONS[this.costumeId].auraColor).setVisible(true);
     } else {
-      // RULE 1, 2, 3: Locked Base Character (t0 shirtless -> t1..t4 equipped gear overlay!)
+      // RULE 1, 2, 3: Locked Base Character (t0 shirtless -> t1..t4 overlaid shop gear + t5..t8 radiant set aura!)
       if (!this.scene.textures.exists(key)) {
         key = `char_${this.classId}`;
       }
       if (this.gearTier >= 4) {
-        const tierAura = this.classId === 'phong_anh' ? 0x66f0ff : this.classId === 'hoa_linh' ? 0xff6b2b : 0xffd43b;
+        const tierAura =
+          this.gearAuraColor ??
+          (this.classId === 'phong_anh' ? 0x66f0ff : this.classId === 'hoa_linh' ? 0xff6b2b : 0xffd43b);
         this.auraGlow.setTint(tierAura).setVisible(true);
       } else {
         this.auraGlow.setVisible(false);
@@ -145,20 +149,28 @@ export class CharacterRig {
     equippedHead: string | null = null,
     equippedCostume: string | null = null
   ): void {
-    // Compute highest equipped gear tier (0 = Lv.1 shirtless base, 1..4 = overlaid shop gear!)
+    // Compute highest equipped gear tier (0 = Lv.1 shirtless base, 1..8 = shop gear!)
     const equippedIds = [equippedArmor, equippedPants, equippedWeapon, equippedHead];
     let nextTier = 0;
+    let nextAura: number | null = null;
     for (const id of equippedIds) {
       if (!id) continue;
       const item = EQUIPMENT_DEFINITIONS[id];
-      if (item?.gearTier && item.gearTier > nextTier) {
+      if (item?.gearTier && item.gearTier >= nextTier) {
         nextTier = item.gearTier;
+        if (item.gearTier >= 5) nextAura = item.tintHex;
       }
     }
 
-    if (this.classId !== classId || this.gearTier !== nextTier || this.costumeId !== equippedCostume) {
+    if (
+      this.classId !== classId ||
+      this.gearTier !== nextTier ||
+      this.gearAuraColor !== nextAura ||
+      this.costumeId !== equippedCostume
+    ) {
       this.classId = classId;
       this.gearTier = nextTier;
+      this.gearAuraColor = nextAura;
       this.costumeId = equippedCostume;
       this.applyTexture('idle');
     }
