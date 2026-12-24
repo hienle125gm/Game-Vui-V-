@@ -59,7 +59,9 @@ interface MonsterVisual {
   shadow: Phaser.GameObjects.Image;
   nameText: Phaser.GameObjects.Text;
   hpBg: Phaser.GameObjects.Rectangle;
+  hpTrail: Phaser.GameObjects.Rectangle;
   hpBar: Phaser.GameObjects.Rectangle;
+  hpTargetW: number;
   targetX: number;
   targetY: number;
   mapId: MapId;
@@ -817,6 +819,7 @@ export class GameScene extends Phaser.Scene {
       vis.shadow.setVisible(show);
       vis.nameText.setVisible(show);
       vis.hpBg.setVisible(show);
+      vis.hpTrail.setVisible(show);
       vis.hpBar.setVisible(show);
     }
 
@@ -1182,13 +1185,17 @@ export class GameScene extends Phaser.Scene {
       vis.shadow.setVisible(show);
       vis.nameText.setVisible(show);
       vis.hpBg.setVisible(show);
+      vis.hpTrail.setVisible(show);
       vis.hpBar.setVisible(show);
 
       if (show) {
         const isBigBoss = m.type === 'dai_ma_vuong' || m.type === 'ma_ton_van_cot';
         vis.sprite.setFlipX(m.facing === -1);
         const hpRatio = Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
-        vis.hpBar.width = (isBigBoss ? 120 : 56) * hpRatio;
+        const newW = (isBigBoss ? 120 : 56) * hpRatio;
+        vis.hpTargetW = newW;
+        vis.hpBar.width = newW;
+        if (vis.hpTrail.width < newW) vis.hpTrail.width = newW;
 
         if (m.type === 'dai_ma_vuong') {
           activeBoss = { name: 'ĐẠI MA VƯƠNG – Cấm Địa Ma Thú (WORLD BOSS)', hp: m.hp, maxHp: m.maxHp };
@@ -1538,6 +1545,10 @@ export class GameScene extends Phaser.Scene {
       .setDepth(60);
 
     const hpBg = this.add.rectangle(m.x, m.y - barY, barW + 2, isBigBoss ? 9 : 7, 0x111111, 0.85).setDepth(60);
+    const hpTrail = this.add
+      .rectangle(m.x - barW / 2, m.y - barY, barW, isBigBoss ? 7 : 5, 0xffe066, 0.92)
+      .setOrigin(0, 0.5)
+      .setDepth(60.5);
     const hpBar = this.add
       .rectangle(m.x - barW / 2, m.y - barY, barW, isBigBoss ? 7 : 5, isMaTon ? 0xae3ec9 : isDaiMaVuong ? 0xd6336c : 0xfa5252, 1)
       .setOrigin(0, 0.5)
@@ -1548,7 +1559,9 @@ export class GameScene extends Phaser.Scene {
       shadow,
       nameText,
       hpBg,
+      hpTrail,
       hpBar,
+      hpTargetW: barW,
       targetX: m.x,
       targetY: m.y,
       mapId: m.mapId,
@@ -1881,8 +1894,34 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleMonsterRespawn(monster: MonsterState): void {
-    if (this.currentMap !== 'rung_linh_thu') return;
-    this.spawnBurstParticles(monster.x, monster.y - 34, 0x69db7c, 14);
+    if (monster.mapId !== this.currentMap) return;
+    // NRO-style teleport light column + smooth scale-in respawn VFX!
+    const beamColor = monster.mapId === 'cam_dia_van_yeu' ? 0xcc5de8 : 0x69db7c;
+    const beam = this.add
+      .rectangle(monster.x, WORLD_CONFIG.GROUND_Y, 44, 210, beamColor, 0.52)
+      .setOrigin(0.5, 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(49);
+    this.tweens.add({
+      targets: beam,
+      scaleX: 0.1,
+      alpha: 0,
+      duration: 420,
+      ease: 'Cubic.easeOut',
+      onComplete: () => beam.destroy(),
+    });
+    this.spawnBurstParticles(monster.x, monster.y - 34, beamColor, 16);
+
+    const vis = this.monsterVisuals.get(monster.id);
+    if (vis) {
+      vis.sprite.setAlpha(0);
+      this.tweens.add({
+        targets: vis.sprite,
+        alpha: 1,
+        duration: 360,
+        ease: 'Cubic.easeOut',
+      });
+    }
   }
 
   private handleLevelUp(data: { playerId: string; mapId: MapId; name: string; level: number; x: number; y: number }): void {
@@ -2890,6 +2929,11 @@ export class GameScene extends Phaser.Scene {
         const ny = vis.type === 'huyet_anh_yeu' ? Phaser.Math.Linear(vis.sprite.y, vis.targetY, Math.min(1, dt * 10)) : vis.targetY;
         const nowMs = this.time.now;
 
+        // Smoothly drain the yellow/white NRO delayed HP damage trail bar
+        if (vis.hpTrail.width > vis.hpTargetW) {
+          vis.hpTrail.width = Phaser.Math.Linear(vis.hpTrail.width, vis.hpTargetW, Math.min(1, dt * 6.5));
+        }
+
         if (isRaidBoss && vis.bossRig) {
           // === BOSS CONTROLLER (3-Phase Punch, 3-Phase Blast, Breathing Idle, Heavy Walk + Dust & Demon Aura!) ===
           vis.bossRig.facing = vis.facing;
@@ -3020,6 +3064,7 @@ export class GameScene extends Phaser.Scene {
           // Tightly anchored name & HP bar directly above Boss's horns (depth 60)
           vis.nameText.setPosition(nx + tf.offsetX * 0.5, ny - 324);
           vis.hpBg.setPosition(nx + tf.offsetX * 0.5, ny - 306);
+          vis.hpTrail.setPosition(nx + tf.offsetX * 0.5 - 60, ny - 306);
           vis.hpBar.setPosition(nx + tf.offsetX * 0.5 - 60, ny - 306);
           continue;
         } else if (vis.type === 'ma_ton_van_cot') {
@@ -3070,6 +3115,7 @@ export class GameScene extends Phaser.Scene {
 
           vis.nameText.setPosition(nx, ny - 324);
           vis.hpBg.setPosition(nx, ny - 306);
+          vis.hpTrail.setPosition(nx - 60, ny - 306);
           vis.hpBar.setPosition(nx - 60, ny - 306);
           continue;
         } else if (vis.type === 'huyet_anh_yeu') {
@@ -3091,6 +3137,7 @@ export class GameScene extends Phaser.Scene {
           vis.shadow.setScale(Math.max(0.32, vis.baseShadowScale * (1 - altitude / 340)));
           vis.nameText.setPosition(nx, ny + hoverY - 62);
           vis.hpBg.setPosition(nx, ny + hoverY - 46);
+          vis.hpTrail.setPosition(nx - 28, ny + hoverY - 46);
           vis.hpBar.setPosition(nx - 28, ny + hoverY - 46);
           continue;
         } else if (vis.type === 'lang_ma_u_anh') {
@@ -3156,6 +3203,7 @@ export class GameScene extends Phaser.Scene {
         vis.shadow.setPosition(nx, ny - 2);
         vis.nameText.setPosition(nx, ny - targetHeight - 24);
         vis.hpBg.setPosition(nx, ny - targetHeight - 8);
+        vis.hpTrail.setPosition(nx - barHalf, ny - targetHeight - 8);
         vis.hpBar.setPosition(nx - barHalf, ny - targetHeight - 8);
       }
     }

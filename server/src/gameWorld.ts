@@ -57,6 +57,10 @@ interface ServerMonster extends MonsterState {
   lastAttackAt: number;
   lastBlastAt: number;
   actionAnimUntil: number;
+  hitStunUntil: number;
+  aggroTargetId?: string;
+  aggroExpiresAt: number;
+  lastDamagedAt: number;
   contributors: Map<string, number>;
 }
 
@@ -161,6 +165,9 @@ export class GameWorld {
         lastAttackAt: 0,
         lastBlastAt: 0,
         actionAnimUntil: 0,
+        hitStunUntil: 0,
+        aggroExpiresAt: 0,
+        lastDamagedAt: 0,
         contributors: new Map(),
       });
     });
@@ -1293,7 +1300,22 @@ export class GameWorld {
     const now = Date.now();
     monster.hp = Math.max(0, monster.hp - damage);
     monster.contributors.set(attacker.id, now);
+    monster.aggroTargetId = attacker.id;
+    monster.aggroExpiresAt = now + 9000;
+    monster.lastDamagedAt = now;
     attacker.lastCombatAt = now;
+
+    // NRO-style hit-stun + physical knockback (Raid Bosses resist hit-stun & heavy knockback)
+    const isBoss = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot';
+    const pushDir = monster.x >= attacker.x ? 1 : -1;
+    const kb = isBoss ? 5 : skill === 'blast' ? 28 : 18;
+    const mapW = MAP_CONFIGS[monster.mapId].width;
+    monster.x = Math.max(120, Math.min(mapW - 120, monster.x + pushDir * kb));
+    if (!isBoss) {
+      monster.hitStunUntil = now + (skill === 'blast' ? 210 : 160);
+      monster.state = 'hit';
+      monster.facing = -pushDir as 1 | -1;
+    }
 
     this.callbacks.onDamage({
       mapId: monster.mapId,
@@ -1589,6 +1611,10 @@ export class GameWorld {
           monster.y = monster.type === 'huyet_anh_yeu' ? WORLD_CONFIG.GROUND_Y - 125 : WORLD_CONFIG.GROUND_Y;
           monster.state = 'idle';
           monster.respawnAt = undefined;
+          monster.hitStunUntil = 0;
+          monster.aggroTargetId = undefined;
+          monster.aggroExpiresAt = 0;
+          monster.lastDamagedAt = 0;
           this.callbacks.onMonsterRespawn({
             id: monster.id,
             mapId: monster.mapId,
@@ -1618,20 +1644,60 @@ export class GameWorld {
         monster.bossPhase = ratio <= 0.3 ? 3 : ratio <= 0.7 ? 2 : 1;
       }
 
+      // NRO Hit-stun pause: briefly flinch on impact before resuming movement/counterattack
+      if (now < monster.hitStunUntil) {
+        monster.state = 'hit';
+        continue;
+      }
+
+      // Target selection: prioritize aggro memory (who hit me!) within leash, else nearest player in aggroRange
       let target: ServerPlayer | null = null;
-      let bestDist = Infinity;
-      for (const p of mapPlayers) {
-        const dist = Math.abs(p.x - monster.x);
-        const distFromSpawn = Math.abs(p.x - monster.spawnX);
-        if (dist <= def.aggroRange && (isRaidBoss || distFromSpawn <= 420) && dist < bestDist) {
-          bestDist = dist;
-          target = p;
+      if (monster.aggroTargetId && now < monster.aggroExpiresAt) {
+        const remembered = this.players.get(monster.aggroTargetId);
+        if (
+          remembered &&
+          remembered.alive &&
+          remembered.mapId === monster.mapId &&
+          (isRaidBoss || Math.abs(remembered.x - monster.spawnX) <= 520)
+        ) {
+          target = remembered;
+        } else {
+          monster.aggroTargetId = undefined;
+        }
+      }
+
+      if (!target) {
+        let bestDist = Infinity;
+        for (const p of mapPlayers) {
+          const dist = Math.abs(p.x - monster.x);
+          const distFromSpawn = Math.abs(p.x - monster.spawnX);
+          if (dist <= def.aggroRange && (isRaidBoss || distFromSpawn <= 440) && dist < bestDist) {
+            bestDist = dist;
+            target = p;
+          }
+        }
+      }
+
+      // Soft anti-stacking separation force between nearby alive monsters in the same map (NRO spacing!)
+      let sepVx = 0;
+      if (!isRaidBoss) {
+        for (const other of this.monsters.values()) {
+          if (other.id === monster.id || !other.alive || other.mapId !== monster.mapId) continue;
+          const odx = monster.x - other.x;
+          const absOdx = Math.abs(odx);
+          if (absOdx < 62) {
+            const push = (62 - absOdx) / 62;
+            sepVx += (odx === 0 ? (monster.id > other.id ? 1 : -1) : Math.sign(odx)) * push * 88;
+          }
         }
       }
 
       if (target) {
         const dx = target.x - monster.x;
-        monster.facing = dx >= 0 ? 1 : -1;
+        // Facing hysteresis (>16px) prevents rapid left/right flipping when overlapping player!
+        if (Math.abs(dx) > 16) {
+          monster.facing = dx >= 0 ? 1 : -1;
+        }
 
         if (now < monster.actionAnimUntil) {
           continue;
@@ -1841,7 +1907,7 @@ export class GameWorld {
           continue;
         }
 
-        if (Math.abs(dx) <= def.attackRange && Math.abs(target.y - monster.y) <= (isRaidBoss ? 140 : 70)) {
+        if (Math.abs(dx) <= def.attackRange && Math.abs(target.y - monster.y) <= (isRaidBoss ? 140 : isFlyMob ? 110 : 75)) {
           if (now - monster.lastAttackAt >= def.attackCooldownMs) {
             monster.lastAttackAt = now;
             monster.state = 'attack';
@@ -1866,16 +1932,50 @@ export class GameWorld {
                 }
               }, 320);
             } else {
-              this.damagePlayer(target, monster, def.damage);
+              // NRO-style 200ms attack windup telegraph before melee impact so player can dodge/dash!
+              monster.actionAnimUntil = now + 460;
+              const mobRef = monster;
+              const targetId = target.id;
+              setTimeout(() => {
+                if (!mobRef.alive || Date.now() < mobRef.hitStunUntil) return;
+                const liveTarget = this.players.get(targetId);
+                if (
+                  liveTarget &&
+                  liveTarget.alive &&
+                  liveTarget.mapId === mobRef.mapId &&
+                  Math.abs(liveTarget.x - mobRef.x) <= def.attackRange + 36 &&
+                  Math.abs(liveTarget.y - mobRef.y) <= (isFlyMob ? 120 : 85)
+                ) {
+                  this.damagePlayer(liveTarget, mobRef, def.damage);
+                }
+              }, 200);
+            }
+          } else {
+            // Brief combat idle / spacing while waiting for next attack cooldown
+            monster.state = 'idle';
+            if (Math.abs(sepVx) > 8) {
+              monster.x += sepVx * dt;
             }
           }
         } else {
           monster.state = 'chase';
-          monster.x += Math.sign(dx) * def.speed * dt;
+          const desiredStop = Math.max(38, def.attackRange * 0.78);
+          const chaseVx = Math.abs(dx) > desiredStop ? Math.sign(dx) * def.speed : 0;
+          monster.x += (chaseVx + sepVx) * dt;
         }
       } else {
+        // Out of combat: gradually regenerate HP if undamaged for >5s while returning to spawn
+        if (monster.hp < monster.maxHp && now - monster.lastDamagedAt > 5000) {
+          monster.hp = Math.min(monster.maxHp, monster.hp + Math.ceil(monster.maxHp * 0.05 * dt));
+        }
+        // Flying mob gently returns to cruising altitude during patrol
+        if (isFlyMob) {
+          const cruiseY = WORLD_CONFIG.GROUND_Y - 125 + Math.sin(now * 0.0028 + monster.spawnX) * 20;
+          monster.y += (cruiseY - monster.y) * Math.min(1, dt * 3.0);
+        }
+
         const distFromSpawn = monster.x - monster.spawnX;
-        const maxPatrol = isRaidBoss ? 220 : 95;
+        const maxPatrol = isRaidBoss ? 220 : 110;
         if (Math.abs(distFromSpawn) > maxPatrol) {
           monster.patrolDir = distFromSpawn > 0 ? -1 : 1;
         }
@@ -1883,11 +1983,11 @@ export class GameWorld {
         monster.patrolTimer -= dt * 1000;
         if (monster.patrolTimer <= 0) {
           monster.patrolTimer = 1400 + Math.random() * 2000;
-          if (Math.random() < 0.35) {
+          if (Math.random() < 0.38) {
             monster.state = 'idle';
           } else {
             monster.state = 'walk';
-            if (Math.abs(distFromSpawn) <= 80) {
+            if (Math.abs(distFromSpawn) <= 85) {
               monster.patrolDir = Math.random() < 0.5 ? -1 : 1;
             }
           }
@@ -1896,7 +1996,7 @@ export class GameWorld {
         if (monster.state === 'walk' || Math.abs(distFromSpawn) > maxPatrol) {
           monster.state = 'walk';
           monster.facing = monster.patrolDir;
-          monster.x += monster.patrolDir * def.speed * 0.45 * dt;
+          monster.x += (monster.patrolDir * def.speed * 0.45 + sepVx * 0.35) * dt;
         }
       }
 
