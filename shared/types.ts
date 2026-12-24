@@ -171,16 +171,95 @@ export interface EquipmentItem {
 export interface QuestDefinition {
   id: string;
   order: number;
+  chapter: 1 | 2 | 3 | 4;
   mapId: MapId;
   requiredQuestId?: string;
   unlocksMapId?: MapId;
   title: string;
   description: string;
+  introDialogue: string;
+  completeDialogue: string;
   targetMonster: MonsterTypeId;
   targetCount: number;
   rewardGold: number;
   rewardExp: number;
 }
+
+export interface StoryChapterDefinition {
+  chapter: 1 | 2 | 3 | 4;
+  mapId: MapId;
+  title: string;
+  subtitle: string;
+  bossName: string;
+  questIds: string[];
+  requiredQuestId?: string;
+  summary: string;
+  elderAdvice: string;
+}
+
+export const STORY_PROLOGUE = {
+  title: 'THIÊN MA PHÁ ẤN',
+  subtitle: 'Sử Ký Võ Hiệp Online — Hành Trình Vượt Tứ Giới',
+  paragraphs: [
+    'Ngàn năm trước, Đại Ma Vương dẫn theo vạn yêu xâm chiếm trung nguyên. Tam đại tổ sư của Thiết Quyền, Phong Ảnh và Hỏa Linh đã hợp lực dùng Tứ Đại Linh Bảo (Đào Tiên Ngàn Năm, Long Huyết Đan, Ngọc Bội Tụ Linh, Hồ Hỏa Linh Châu) phong ấn hắn sâu trong Cấm Địa Ma Thú.',
+    'Gần đây, phong ấn ngàn năm bỗng rạn nứt. Ma khí rò rỉ ra ngoài khiến linh thú quanh Làng Linh Thú hóa điên, còn mảnh vỡ Tứ Đại Linh Bảo rơi rải rác trên người yêu quái khắp tứ giới.',
+    'Ngươi là đệ tử trẻ vừa xuất sơn trở về Làng Linh Thú. Hãy gặp Trưởng Làng, rèn thần binh ở Thợ Rèn, lĩnh ngộ Bí Kíp Lv.5 tại Đại Sư Võ Quán và cưỡi Hạc Tiên vượt tứ giới để tái phong ấn Đại Ma Vương!',
+  ],
+} as const;
+
+export const STORY_CHAPTERS: StoryChapterDefinition[] = [
+  {
+    chapter: 1,
+    mapId: 'rung_linh_thu',
+    title: 'Chương 1: Điềm Báo Ngoại Ô',
+    subtitle: 'Rừng Linh Thú • Nhiệm vụ 1 – 3',
+    bossName: 'Đầu Đàn Ma Thú',
+    questIds: ['q1_slime', 'q2_soi', 'q3_mathu'],
+    summary:
+      'Slime, Sói Rừng và Ma Thú vốn hiền hòa nay bỗng phát cuồng vì luồng ma khí rò rỉ từ lòng đất. Khi đánh bại bầy Ma Thú, một mảnh phù văn cổ bay vút lên tầng mây — chỉ dẫn về hòn đảo trên trời: Thần Tiên Đảo.',
+    elderAdvice:
+      '“Con mới xuất sơn, hãy bắt đầu từ Rừng Linh Thú bên phải làng. Đừng quên mua trang bị ở Thợ Rèn và luyện chiêu tại Đại Sư Võ Quán!”',
+  },
+  {
+    chapter: 2,
+    mapId: 'map_thien_tien_dao',
+    title: 'Chương 2: Tiên Giới Nhiễu Loạn',
+    subtitle: 'Thần Tiên Đảo • Nhiệm vụ 4 – 9',
+    bossName: 'Cửu Vĩ Hồ Tiên',
+    questIds: ['q4_tinh_linh', 'q5_ho_ly', 'q6_gau_truc', 'q7_tho_ngoc', 'q8_tien_nu', 'q9_cuu_vi'],
+    requiredQuestId: 'q3_mathu',
+    summary:
+      'Cưỡi Hạc Tiên bay thẳng lên bầu trời Làng Linh Thú để tới Thần Tiên Đảo! Ma khí đã lan lên tầng mây, khiến các tiên thú và cả Cửu Vĩ Hồ Tiên rơi vào ảo ảnh. Hãy đánh thức Cửu Vĩ khỏi ma tâm để nhận dấu ấn mở đường xuống Cấm Địa Vạn Yêu.',
+    elderAdvice:
+      '“Bấm [M] triệu hồi Hạc Tiên rồi giữ Space/W bay vút lên bầu trời ngay tại Làng Linh Thú để lên Thần Tiên Đảo! Cửu Vĩ Hồ Tiên vốn là tiên thú hộ mạch, hãy giúp nàng tỉnh lại!”',
+  },
+  {
+    chapter: 3,
+    mapId: 'cam_dia_van_yeu',
+    title: 'Chương 3: Cánh Cổng U Minh',
+    subtitle: 'Cấm Địa Vạn Yêu • Nhiệm vụ 10 – 13',
+    bossName: 'Ma Tôn Vạn Cốt',
+    questIds: ['q10_lang_ma', 'q11_cu_ma', 'q12_huyet_anh', 'q13_ma_ton'],
+    requiredQuestId: 'q9_cuu_vi',
+    summary:
+      'Dưới ánh trăng tím u ám, đội quân tiên phong của ma giới đã thức tỉnh: Lang Ma U Ảnh, Cự Ma Nham Giáp và Huyết Ảnh Yêu. Trấn giữ cửa ải cuối là đại tướng Ma Tôn Vạn Cốt — vượt qua hắn mới phá được kết giới vào sào huyệt Ma Vương.',
+    elderAdvice:
+      '“Cấm Địa Vạn Yêu vô cùng hiểm ác! Hãy nâng chiêu lên Đột Phá Lv.5, tích lũy Đào Tiên & Long Huyết Đan trong Túi Đồ [B] trước khi đối đầu Ma Tôn Vạn Cốt!”',
+  },
+  {
+    chapter: 4,
+    mapId: 'cam_dia_ma_thu',
+    title: 'Chương 4: Quyết Chiến Đại Ma Vương',
+    subtitle: 'Cấm Địa Ma Thú • Nhiệm vụ 14 (Trận Chiến Cuối)',
+    bossName: 'ĐẠI MA VƯƠNG',
+    questIds: ['q14_dai_ma_vuong'],
+    requiredQuestId: 'q13_ma_ton',
+    summary:
+      'Sâu trong hang cổ giữa hai cánh cổng xanh – đỏ, Đại Ma Vương đã bẻ gãy một nửa xiềng xích ngàn năm. Hãy triệu tập đồng đạo hoặc dùng toàn bộ công lực Tứ Đại Linh Bảo để trảm Ma Vương, khôi phục thái bình cho võ lâm!',
+    elderAdvice:
+      '“Đây là trận chiến quyết định vận mệnh trung nguyên! Hãy dùng Ngọc Bội Tụ Linh nhân đôi công lực và cùng các cao thủ khác hội đồng Đại Ma Vương!”',
+  },
+];
 
 export interface EventItemDefinition {
   id: string;
@@ -970,13 +1049,16 @@ export const EQUIPMENT_DEFINITIONS: Record<string, EquipmentItem> = {
 };
 
 export const QUEST_DEFINITIONS: QuestDefinition[] = [
-  // === MAP 1: RỪNG LINH THÚ (DỄ — Cấp 1–10) ===
+  // === CHƯƠNG 1: RỪNG LINH THÚ (DỄ — Cấp 1–10) ===
   {
     id: 'q1_slime',
     order: 1,
+    chapter: 1,
     mapId: 'rung_linh_thu',
     title: 'NV 1: Dọn Sạch Bãi Slime (Rừng Linh Thú)',
-    description: 'Tiêu diệt 25 con Slime tại Rừng Linh Thú (~5 phút) để rèn căn cơ.',
+    description: '[Chương 1] Ma khí rò rỉ làm đám Slime ngoài cổng làng hóa hung dữ. Tiêu diệt 25 Slime (~5 phút) để rèn căn cơ.',
+    introDialogue: 'Trưởng Làng: “Ma khí đang tràn vào bìa rừng! Con hãy ra Rừng Linh Thú dọn 25 con Slime trước để thử sức.”',
+    completeDialogue: 'Trưởng Làng: “Khá lắm! Nhưng lũ Sói Rừng phía sâu trong rừng còn hung tợn hơn nhiều…”',
     targetMonster: 'slime',
     targetCount: 25,
     rewardGold: 150,
@@ -985,10 +1067,13 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q2_soi',
     order: 2,
+    chapter: 1,
     mapId: 'rung_linh_thu',
     requiredQuestId: 'q1_slime',
     title: 'NV 2: Đánh Đuổi Sói Rừng (Rừng Linh Thú)',
-    description: 'Tiêu diệt 25 con Sói Rừng hung dữ (~6 phút) để tiến sâu vào rừng.',
+    description: '[Chương 1] Đàn Sói Rừng bị ma khí kích động đang chặn đường vào rừng sâu. Hạ 25 Sói Rừng (~6 phút).',
+    introDialogue: 'Trưởng Làng: “Bầy Sói Rừng mắt đỏ ngầu cả rồi! Con hãy dẹp 25 con để mở đường tiến vào Hang Ổ Ma Thú.”',
+    completeDialogue: 'Trưởng Làng: “Đường vào rừng sâu đã thông, nhưng luồng yêu khí mạnh nhất đang phát ra từ lũ Ma Thú!”',
     targetMonster: 'soi_rung',
     targetCount: 25,
     rewardGold: 280,
@@ -997,25 +1082,31 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q3_mathu',
     order: 3,
+    chapter: 1,
     mapId: 'rung_linh_thu',
     requiredQuestId: 'q2_soi',
     unlocksMapId: 'map_thien_tien_dao',
     title: 'NV 3: Chinh Phục Ma Thú [Mở Map 2: Thần Tiên Đảo]',
-    description: 'Tiêu diệt 18 Ma Thú tại Hang Ổ Ma Thú (~7 phút) để mở đường bay lên Thần Tiên Đảo!',
+    description: '[Chương 1 – Kết] Tiêu diệt 18 Ma Thú để đoạt mảnh phù văn cổ chỉ đường bay lên Thần Tiên Đảo (~7 phút)!',
+    introDialogue: 'Trưởng Làng: “Đám Ma Thú đang nuốt giữ mảnh phù văn phong ấn! Hạ 18 con để tìm manh mối về Tiên Giới!”',
+    completeDialogue: 'Trưởng Làng: “Phù văn đã phát sáng hướng lên bầu trời! Con hãy bấm [M] cưỡi Hạc Tiên bay thẳng lên trời tại Làng để tới Thần Tiên Đảo!”',
     targetMonster: 'ma_thu',
     targetCount: 18,
     rewardGold: 520,
     rewardExp: 780,
   },
 
-  // === MAP 2: THẦN TIÊN ĐẢO (TRUNG BÌNH — Cấp 10–25) ===
+  // === CHƯƠNG 2: THẦN TIÊN ĐẢO (TRUNG BÌNH — Cấp 10–25) ===
   {
     id: 'q4_tinh_linh',
     order: 4,
+    chapter: 2,
     mapId: 'map_thien_tien_dao',
     requiredQuestId: 'q3_mathu',
     title: 'NV 4: Mây Nghịch Ngợm (Thần Tiên Đảo)',
-    description: 'Bay lên trời từ Làng Linh Thú → hạ 25 Tinh Linh Mây ở Đồng Cỏ Bồng Bềnh (~6 phút).',
+    description: '[Chương 2] Ma khí đã lan lên đảo tiên! Cưỡi Hạc bay lên Thần Tiên Đảo, đánh tan 25 Tinh Linh Mây đang bị nhiễu loạn (~6 phút).',
+    introDialogue: 'Trưởng Làng: “Tới Thần Tiên Đảo rồi ư? Tinh Linh Mây ở Đồng Cỏ Bồng Bềnh đang mất kiểm soát, hãy hóa giải 25 linh thể!”',
+    completeDialogue: 'Trưởng Làng: “Tốt lắm! Tiếp theo hãy cẩn thận bầy Hồ Ly Tiểu đang ẩn nấp trên đồng cỏ.”',
     targetMonster: 'tinh_linh_may',
     targetCount: 25,
     rewardGold: 680,
@@ -1024,10 +1115,13 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q5_ho_ly',
     order: 5,
+    chapter: 2,
     mapId: 'map_thien_tien_dao',
     requiredQuestId: 'q4_tinh_linh',
     title: 'NV 5: Cáo Tinh Quái (Thần Tiên Đảo)',
-    description: 'Tiêu diệt 25 Hồ Ly Tiểu tinh ranh ở Đồng Cỏ Bồng Bềnh (~6–7 phút).',
+    description: '[Chương 2] Đám Hồ Ly Tiểu bị ảo ảnh ma khí mê hoặc, tấn công mọi khách lạ. Tiêu diệt 25 Hồ Ly Tiểu (~6–7 phút).',
+    introDialogue: 'Trưởng Làng: “Bầy Hồ Ly Tiểu vốn là thị vệ của Cửu Vĩ, nay đã trúng ảo thuật! Hãy chế ngự 25 con.”',
+    completeDialogue: 'Trưởng Làng: “Linh khí vùng đồng cỏ đã dịu bớt. Giờ hãy tiến sang Cầu Hoa Anh Đào!”',
     targetMonster: 'ho_ly_tieu',
     targetCount: 25,
     rewardGold: 820,
@@ -1036,10 +1130,13 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q6_gau_truc',
     order: 6,
+    chapter: 2,
     mapId: 'map_thien_tien_dao',
     requiredQuestId: 'q5_ho_ly',
     title: 'NV 6: Đạo Tặc Cầu Tre (Thần Tiên Đảo)',
-    description: 'Hạ gục 20 Gấu Trúc Đạo Tặc tại Cầu Hoa Anh Đào (~7–8 phút).',
+    description: '[Chương 2] Lũ Gấu Trúc Đạo Tặc nhân lúc đảo tiên hỗn loạn đã chiếm Cầu Hoa Anh Đào. Hạ 20 con (~7–8 phút).',
+    introDialogue: 'Trưởng Làng: “Bọn Gấu Trúc Đạo Tặc đang cướp linh thảo trên Cầu Hoa Anh Đào! Hãy dạy cho 20 tên một bài học!”',
+    completeDialogue: 'Trưởng Làng: “Cầu Hoa Anh Đào đã an toàn hơn, nhưng Thỏ Ngọc hộ nguyệt vẫn đang nổi loạn!”',
     targetMonster: 'gau_truc_dao_tac',
     targetCount: 20,
     rewardGold: 1050,
@@ -1048,10 +1145,13 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q7_tho_ngoc',
     order: 7,
+    chapter: 2,
     mapId: 'map_thien_tien_dao',
     requiredQuestId: 'q6_gau_truc',
     title: 'NV 7: Ánh Trăng Trên Đảo (Thần Tiên Đảo)',
-    description: 'Đánh bại 20 Thỏ Ngọc nhanh nhẹn tại Cầu Hoa Anh Đào (~7 phút).',
+    description: '[Chương 2] Đánh bại 20 Thỏ Ngọc nhanh nhẹn tại Cầu Hoa Anh Đào để thu hồi mảnh ánh trăng thanh tẩy (~7 phút).',
+    introDialogue: 'Trưởng Làng: “Thỏ Ngọc giữ ánh trăng thanh tẩy ma khí. Hãy đánh thức 20 con đang bị ma tâm khống chế!”',
+    completeDialogue: 'Trưởng Làng: “Ánh trăng đã tụ lại! Phía trước là Đình Nguyệt Quế do Tiên Nữ Hoa Đào trấn giữ.”',
     targetMonster: 'tho_ngoc',
     targetCount: 20,
     rewardGold: 1200,
@@ -1060,10 +1160,13 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q8_tien_nu',
     order: 8,
+    chapter: 2,
     mapId: 'map_thien_tien_dao',
     requiredQuestId: 'q7_tho_ngoc',
     title: 'NV 8: Hoa Đào Thức Tỉnh (Thần Tiên Đảo)',
-    description: 'Hạ gục 12 Tiên Nữ Hoa Đào (Tinh Anh) tại Đình Nguyệt Quế (~8 phút).',
+    description: '[Chương 2] Hạ gục 12 Tiên Nữ Hoa Đào (Tinh Anh) tại Đình Nguyệt Quế để mở lối vào Điện Cửu Vĩ (~8 phút).',
+    introDialogue: 'Trưởng Làng: “Tiên Nữ Hoa Đào rất mạnh, phép thuật hoa rơi gây sát thương cao. Hãy cẩn trọng khi đánh bại 12 vị!”',
+    completeDialogue: 'Trưởng Làng: “Cánh cửa Điện Cửu Vĩ đã mở! Hãy chuẩn bị tinh thần đối diện Cửu Vĩ Hồ Tiên!”',
     targetMonster: 'tien_nu_hoa_dao',
     targetCount: 12,
     rewardGold: 1650,
@@ -1072,25 +1175,31 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q9_cuu_vi',
     order: 9,
+    chapter: 2,
     mapId: 'map_thien_tien_dao',
     requiredQuestId: 'q8_tien_nu',
     unlocksMapId: 'cam_dia_van_yeu',
-    title: 'NV 9: Phong Ấn Cửu Vĩ Hồ Tiên [Mở Map 3: Cấm Địa Vạn Yêu]',
-    description: 'Tiến vào Điện Cửu Vĩ và đánh bại Boss Cửu Vĩ Hồ Tiên để mở khóa Cấm Địa Vạn Yêu!',
+    title: 'NV 9: Thức Tỉnh Cửu Vĩ Hồ Tiên [Mở Map 3: Cấm Địa Vạn Yêu]',
+    description: '[Chương 2 – Kết] Đánh bại Boss Cửu Vĩ Hồ Tiên tại Điện Cửu Vĩ để giải trừ ma tâm và nhận dấu ấn mở Cấm Địa Vạn Yêu!',
+    introDialogue: 'Trưởng Làng: “Cửu Vĩ Hồ Tiên đang tự giam mình chống lại ma khí! Hãy dùng võ công đánh thức nàng tại Điện Cửu Vĩ!”',
+    completeDialogue: 'Cửu Vĩ Hồ Tiên: “Đa tạ tiểu hiệp đã giúp ta tỉnh lại! Ta trao dấu ấn mở Cấm Địa Vạn Yêu — Ma Tôn Vạn Cốt đang tập kết dưới đó!”',
     targetMonster: 'cuu_vi_ho_tien',
     targetCount: 1,
     rewardGold: 2800,
     rewardExp: 4500,
   },
 
-  // === MAP 3: CẤM ĐỊA VẠN YÊU (KHÓ — Cấp 25–45) ===
+  // === CHƯƠNG 3: CẤM ĐỊA VẠN YÊU (KHÓ — Cấp 25–45) ===
   {
     id: 'q10_lang_ma',
     order: 10,
+    chapter: 3,
     mapId: 'cam_dia_van_yeu',
     requiredQuestId: 'q9_cuu_vi',
     title: 'NV 10: Diệt Sói U Ảnh (Cấm Địa Vạn Yêu)',
-    description: 'Tiêu diệt 20 Lang Ma U Ảnh trong đêm trăng Cấm Địa Vạn Yêu (~7 phút).',
+    description: '[Chương 3] Dưới ánh trăng tím ma giới, tiêu diệt 20 Lang Ma U Ảnh — đội trinh sát hung bạo của Ma Tôn (~7 phút).',
+    introDialogue: 'Trưởng Làng: “Bước vào Cấm Địa Vạn Yêu là bước vào cửa tử! Hãy quét sạch 20 Lang Ma U Ảnh trước tiên.”',
+    completeDialogue: 'Trưởng Làng: “Tốt lắm! Nhưng phía trước là đội quân đá khổng lồ Cự Ma Nham Giáp.”',
     targetMonster: 'lang_ma_u_anh',
     targetCount: 20,
     rewardGold: 2400,
@@ -1099,10 +1208,13 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q11_cu_ma',
     order: 11,
+    chapter: 3,
     mapId: 'cam_dia_van_yeu',
     requiredQuestId: 'q10_lang_ma',
     title: 'NV 11: Phá Giáp Cự Ma (Cấm Địa Vạn Yêu)',
-    description: 'Đánh bại 18 Cự Ma Nham Giáp khổng lồ (~8 phút).',
+    description: '[Chương 3] Đập tan 18 Cự Ma Nham Giáp khổng lồ — bức tường sống bảo vệ trận địa ma giới (~8 phút).',
+    introDialogue: 'Trưởng Làng: “Cự Ma Nham Giáp máu cực dày và đánh rung chuyển mặt đất! Hãy nâng chiêu Lv.5 rồi đập tan 18 tên!”',
+    completeDialogue: 'Trưởng Làng: “Giáp đá đã vỡ! Chỉ còn bầy dơi yêu trên không là tới trước mặt Ma Tôn!”',
     targetMonster: 'cu_ma_nham_giap',
     targetCount: 18,
     rewardGold: 3000,
@@ -1111,10 +1223,13 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q12_huyet_anh',
     order: 12,
+    chapter: 3,
     mapId: 'cam_dia_van_yeu',
     requiredQuestId: 'q11_cu_ma',
     title: 'NV 12: Săn Huyết Ảnh Yêu (Cấm Địa Vạn Yêu)',
-    description: 'Tiêu diệt 20 Huyết Ảnh Yêu bay lượn trên không (~7 phút).',
+    description: '[Chương 3] Tiêu diệt 20 Huyết Ảnh Yêu đang tuần tra trên bầu trời Cấm Địa Vạn Yêu (~7 phút).',
+    introDialogue: 'Trưởng Làng: “Huyết Ảnh Yêu bay lượn rất khó chịu, hãy kết hợp chưởng tầm xa [K] và Khinh Công để hạ 20 con!”',
+    completeDialogue: 'Trưởng Làng: “Đường tới điện của Ma Tôn Vạn Cốt đã rộng mở! Hãy chuẩn bị cho trận chiến sinh tử!”',
     targetMonster: 'huyet_anh_yeu',
     targetCount: 20,
     rewardGold: 3400,
@@ -1123,25 +1238,31 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
   {
     id: 'q13_ma_ton',
     order: 13,
+    chapter: 3,
     mapId: 'cam_dia_van_yeu',
     requiredQuestId: 'q12_huyet_anh',
     unlocksMapId: 'cam_dia_ma_thu',
     title: 'NV 13: Diệt Trừ Ma Tôn Vạn Cốt [Mở Map 4: Cấm Địa Ma Thú]',
-    description: 'Hạ gục Boss Ma Tôn Vạn Cốt để phá phong ấn vào Cấm Địa Ma Thú!',
+    description: '[Chương 3 – Kết] Hạ gục Boss Ma Tôn Vạn Cốt — đại tướng của Ma Vương — để phá kết giới vào Cấm Địa Ma Thú!',
+    introDialogue: 'Trưởng Làng: “Ma Tôn Vạn Cốt cầm lưỡi hái tử thần và có 3 giai đoạn cuồng nộ! Hãy hạ hắn để mở Cấm Địa Ma Thú!”',
+    completeDialogue: 'Trưởng Làng: “Không ngờ con đã trảm được Ma Tôn Vạn Cốt! Cánh cổng cuối vào Cấm Địa Ma Thú đã mở — Đại Ma Vương đang chờ!”',
     targetMonster: 'ma_ton_van_cot',
     targetCount: 1,
     rewardGold: 5500,
     rewardExp: 8800,
   },
 
-  // === MAP 4: CẤM ĐỊA MA THÚ (SIÊU KHÓ — Cấp 45+) ===
+  // === CHƯƠNG 4: CẤM ĐỊA MA THÚ (SIÊU KHÓ — Cấp 45+) ===
   {
     id: 'q14_dai_ma_vuong',
     order: 14,
+    chapter: 4,
     mapId: 'cam_dia_ma_thu',
     requiredQuestId: 'q13_ma_ton',
-    title: 'NV 14: Trảm ĐẠI MA VƯƠNG (Nhiệm Vụ Tối Thượng)',
-    description: 'Khiêu chiến và tiêu diệt World Boss ĐẠI MA VƯƠNG tại Cấm Địa Ma Thú!',
+    title: 'NV 14: Trảm ĐẠI MA VƯƠNG (Chương Cuối: Thiên Ma Phá Ấn)',
+    description: '[Chương 4 – Trận Chiến Cuối] Khiêu chiến World Boss ĐẠI MA VƯƠNG trong Cấm Địa Ma Thú để tái lập phong ấn ngàn năm!',
+    introDialogue: 'Trưởng Làng: “Vận mệnh toàn võ lâm đặt cả lên vai con! Hãy dùng Tứ Đại Linh Bảo, kích hoạt Ngọc Bội Tụ Linh và tiêu diệt Đại Ma Vương!”',
+    completeDialogue: 'Trưởng Làng: “Huyền thoại đã ra đời! Đại Ma Vương đã bị tái phong ấn, danh tiếng của con sẽ lưu truyền thiên cổ trong Võ Hiệp Online!”',
     targetMonster: 'dai_ma_vuong',
     targetCount: 1,
     rewardGold: 12000,

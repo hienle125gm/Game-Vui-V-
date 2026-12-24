@@ -114,6 +114,7 @@
           </div>
           <div class="hud-quick-bar">
             <button id="btn-open-admin" type="button" class="btn-quick-hud btn-admin-hud hidden">🛡️ Admin</button>
+            <button id="btn-open-story" type="button" class="btn-quick-hud">📖 Cốt Truyện (L)</button>
             <button id="btn-open-mount" type="button" class="btn-quick-hud">🦢 Thú Cưỡi (M)</button>
             <button id="btn-open-costume" type="button" class="btn-quick-hud">🎭 Cải Trang (G)</button>
             <button id="btn-open-bag" type="button" class="btn-quick-hud">🎒 Túi Đồ (B)</button>
@@ -246,11 +247,12 @@
         <div class="upgrade-card">
           <div class="upgrade-header">
             <div>
-              <h2>📜 Nhiệm Vụ Trưởng Làng</h2>
-              <div class="upgrade-subtitle">Hoàn thành nhiệm vụ săn quái tại Rừng Linh Thú để nhận Vàng & EXP!</div>
+              <h2>📜 Nhiệm Vụ Trưởng Làng – Thiên Ma Phá Ấn</h2>
+              <div class="upgrade-subtitle">Hoàn thành từng chương cốt truyện để mở khóa các vùng đất mới & nhận Vàng, EXP!</div>
             </div>
             <button id="btn-close-quest" type="button" class="btn-icon-close">✕</button>
           </div>
+          <div id="quest-elder-dialogue" class="elder-dialogue-box"></div>
           <div id="quest-list" class="modal-vertical-list"></div>
           <div id="quest-feedback" class="upgrade-feedback"></div>
         </div>
@@ -393,6 +395,37 @@
           </div>
           <div id="mount-list" class="upgrade-list"></div>
           <div id="mount-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 9. Nhật Ký Cốt Truyện: Sử Ký Thiên Ma Phá Ấn -->
+      <div id="story-modal" class="overlay hidden">
+        <div class="upgrade-card story-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>📖 Sử Ký: Thiên Ma Phá Ấn</h2>
+              <div id="story-progress-subtitle" class="upgrade-subtitle">Tiến độ chính tuyến: 0/14 nhiệm vụ • Chương 1</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button id="btn-replay-intro" type="button" class="btn-secondary" style="padding:6px 12px;font-size:12px;">🎬 Xem Mở Đầu</button>
+              <button id="btn-close-story" type="button" class="btn-icon-close">✕</button>
+            </div>
+          </div>
+          <div id="story-prologue-box" class="story-prologue-box"></div>
+          <div id="story-chapters-list" class="modal-vertical-list"></div>
+        </div>
+      </div>
+
+      <!-- 10. Màn Hình Dẫn Truyện Mở Đầu (First-Visit Intro Scroll) -->
+      <div id="story-intro-modal" class="overlay hidden">
+        <div class="upgrade-card story-intro-card">
+          <div class="story-intro-badge">⚔️ VÕ HIỆP ONLINE • CHÍNH TUYẾN</div>
+          <h2 id="story-intro-title" class="story-intro-title">THIÊN MA PHÁ ẤN</h2>
+          <div id="story-intro-subtitle" class="story-intro-subtitle">Sử Ký Võ Hiệp Online — Hành Trình Vượt Tứ Giới</div>
+          <div id="story-intro-body" class="story-intro-body"></div>
+          <div class="story-intro-footer">
+            <button id="btn-enter-jianghu" type="button" class="btn-breakthrough story-enter-btn">⚔️ Bước Vào Giang Hồ</button>
+          </div>
         </div>
       </div>
 

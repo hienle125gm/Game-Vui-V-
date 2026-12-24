@@ -21,6 +21,8 @@ import {
   SkillType,
   STAT_UPGRADE_CONFIGS,
   StatUpgradeType,
+  STORY_CHAPTERS,
+  STORY_PROLOGUE,
   VILLAGE_NPCS,
   WorldSnapshot,
 } from '@shared/types';
@@ -44,6 +46,8 @@ let isMasterOpen = false;
 let isCostumeOpen = false;
 let isAdminOpen = false;
 let isMountOpen = false;
+let isStoryOpen = false;
+let isStoryIntroOpen = false;
 let selectedCostumeId = 'ct_kiem_khach';
 let previewPoseMode: 'idle' | 'run' | 'punch' | 'blast' | 'fly' = 'idle';
 let previewAnimTimer: number | null = null;
@@ -59,6 +63,7 @@ let lastChestRenderKey = '';
 let lastMasterRenderKey = '';
 let lastCostumeRenderKey = '';
 let lastMountRenderKey = '';
+let lastStoryRenderKey = '';
 
 // DOM references
 const lobbyOverlay = document.getElementById('lobby-overlay')!;
@@ -97,6 +102,7 @@ const questTracker = document.getElementById('quest-tracker')!;
 const btnOpenBag = document.getElementById('btn-open-bag')!;
 const btnOpenCostume = document.getElementById('btn-open-costume')!;
 const btnOpenMount = document.getElementById('btn-open-mount')!;
+const btnOpenStory = document.getElementById('btn-open-story')!;
 const btnToggleTouch = document.getElementById('btn-toggle-touch')!;
 const mobileControls = document.getElementById('mobile-controls')!;
 const btnOpenAdmin = document.getElementById('btn-open-admin')!;
@@ -269,6 +275,8 @@ function closeAllModals(): void {
   isCostumeOpen = false;
   isAdminOpen = false;
   isMountOpen = false;
+  isStoryOpen = false;
+  isStoryIntroOpen = false;
   if (previewAnimTimer !== null) {
     clearInterval(previewAnimTimer);
     previewAnimTimer = null;
@@ -282,6 +290,8 @@ function closeAllModals(): void {
   costumeModal.classList.add('hidden');
   adminModal.classList.add('hidden');
   mountModal.classList.add('hidden');
+  storyModal.classList.add('hidden');
+  storyIntroModal.classList.add('hidden');
 }
 
 function renderClassSelection(): void {
@@ -591,13 +601,104 @@ function openUpgradeModal(): void {
   upgradeModal.classList.remove('hidden');
 }
 
-// --- 2. Quest Modal ---
+// --- 2. Quest Modal & Story Lore ---
+const questElderDialogue = document.getElementById('quest-elder-dialogue')!;
+const storyModal = document.getElementById('story-modal')!;
+const btnCloseStory = document.getElementById('btn-close-story')!;
+const btnReplayIntro = document.getElementById('btn-replay-intro')!;
+const storyProgressSubtitle = document.getElementById('story-progress-subtitle')!;
+const storyPrologueBox = document.getElementById('story-prologue-box')!;
+const storyChaptersList = document.getElementById('story-chapters-list')!;
+const storyIntroModal = document.getElementById('story-intro-modal')!;
+const storyIntroTitle = document.getElementById('story-intro-title')!;
+const storyIntroSubtitle = document.getElementById('story-intro-subtitle')!;
+const storyIntroBody = document.getElementById('story-intro-body')!;
+const btnEnterJianghu = document.getElementById('btn-enter-jianghu')!;
+
+function getStoryProgress(p: PlayerState): { claimedCount: number; currentChapter: number; allDone: boolean } {
+  const claimedCount = QUEST_DEFINITIONS.filter((q) => p.quests?.[q.id]?.status === 'claimed').length;
+  const nextQuest = QUEST_DEFINITIONS.find((q) => p.quests?.[q.id]?.status !== 'claimed');
+  return {
+    claimedCount,
+    currentChapter: nextQuest ? nextQuest.chapter : 4,
+    allDone: !nextQuest,
+  };
+}
+
+function renderStoryModal(force = false): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const key = JSON.stringify(p.quests);
+  if (!force && key === lastStoryRenderKey) return;
+  lastStoryRenderKey = key;
+
+  const prog = getStoryProgress(p);
+  storyProgressSubtitle.textContent = prog.allDone
+    ? `🏆 Đã hoàn thành toàn bộ chính tuyến (${prog.claimedCount}/${QUEST_DEFINITIONS.length} nhiệm vụ)!`
+    : `Tiến độ chính tuyến: ${prog.claimedCount}/${QUEST_DEFINITIONS.length} nhiệm vụ • Đang ở Chương ${prog.currentChapter}`;
+
+  storyPrologueBox.innerHTML = `<strong style="color:#ffd43b;">📜 Lời Mở Đầu — ${STORY_PROLOGUE.title}:</strong> ${STORY_PROLOGUE.paragraphs[0]} ${STORY_PROLOGUE.paragraphs[1]}`;
+
+  storyChaptersList.innerHTML = '';
+  for (const ch of STORY_CHAPTERS) {
+    const unlocked = !ch.requiredQuestId || p.quests?.[ch.requiredQuestId]?.status === 'claimed' || p.isAdmin;
+    const chClaimed = ch.questIds.filter((qid) => p.quests?.[qid]?.status === 'claimed').length;
+    const chCompleted = chClaimed >= ch.questIds.length;
+    const isCurrent = unlocked && !chCompleted && ch.chapter === prog.currentChapter;
+
+    const card = document.createElement('div');
+    card.className = `story-chapter-card ${chCompleted ? 'completed' : isCurrent ? 'active' : !unlocked ? 'locked' : ''}`;
+    const badgeColor = chCompleted ? '#69db7c' : isCurrent ? '#ffd43b' : '#868e96';
+    const badgeText = chCompleted
+      ? `✅ Hoàn Thành (${chClaimed}/${ch.questIds.length})`
+      : isCurrent
+        ? `⚔️ Đang Hành Hiệp (${chClaimed}/${ch.questIds.length})`
+        : unlocked
+          ? `📖 Đã Mở (${chClaimed}/${ch.questIds.length})`
+          : '🔒 Chưa Mở Khóa';
+
+    card.innerHTML = `
+      <div class="story-chapter-top">
+        <h4>${ch.title}</h4>
+        <span class="story-chapter-badge" style="color:${badgeColor};">${badgeText}</span>
+      </div>
+      <div class="story-chapter-meta">${ch.subtitle} • Trùm Chương: ${ch.bossName}</div>
+      <p class="story-chapter-summary">${unlocked ? ch.summary : 'Hoàn thành chương trước để giải mã chương sử ký này và mở đường tới vùng đất mới.'}</p>
+      ${unlocked ? `<div style="font-size:12px;color:#ffe066;font-style:italic;">💬 Lời Trưởng Làng: ${ch.elderAdvice}</div>` : ''}
+    `;
+    storyChaptersList.appendChild(card);
+  }
+}
+
+function openStoryModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isStoryOpen = true;
+  renderStoryModal(true);
+  storyModal.classList.remove('hidden');
+}
+
+function openStoryIntroModal(): void {
+  closeAllModals();
+  isStoryIntroOpen = true;
+  storyIntroTitle.textContent = STORY_PROLOGUE.title;
+  storyIntroSubtitle.textContent = STORY_PROLOGUE.subtitle;
+  storyIntroBody.innerHTML = STORY_PROLOGUE.paragraphs.map((text) => `<p>${text}</p>`).join('');
+  storyIntroModal.classList.remove('hidden');
+}
+
 function renderQuestModal(force = false): void {
   if (!latestSelfPlayer) return;
   const p = latestSelfPlayer;
   const key = JSON.stringify(p.quests);
   if (!force && key === lastQuestRenderKey) return;
   lastQuestRenderKey = key;
+
+  const prog = getStoryProgress(p);
+  const currentChDef = STORY_CHAPTERS.find((c) => c.chapter === prog.currentChapter) || STORY_CHAPTERS[0];
+  questElderDialogue.innerHTML = prog.allDone
+    ? `<strong>👴 Trưởng Làng (Hoàn Thành Thiên Ma Phá Ấn):</strong> “Tiểu hiệp đã tái phong ấn Đại Ma Vương, danh chấn giang hồ! Con có thể tiếp tục săn Boss thu thập Linh Bảo hoặc cùng đồng đạo tỷ thí!”`
+    : `<strong>👴 Trưởng Làng (${currentChDef.title}):</strong> ${currentChDef.elderAdvice}`;
 
   questList.innerHTML = '';
   for (const qDef of QUEST_DEFINITIONS) {
@@ -629,7 +730,7 @@ function renderQuestModal(force = false): void {
     row.innerHTML = `
       <div class="quest-row-info">
         <h4>${qDef.title}${unlockBadge}</h4>
-        <div style="font-size:11px;color:#74c0fc;margin-bottom:2px;">${tierBadge}</div>
+        <div style="font-size:11px;color:#74c0fc;margin-bottom:2px;">Chương ${qDef.chapter} • ${tierBadge}</div>
         <p>${qDef.description}</p>
         <div class="quest-reward">Thưởng: +${qDef.rewardGold} Vàng 🪙 • +${qDef.rewardExp} EXP</div>
       </div>
@@ -638,8 +739,29 @@ function renderQuestModal(force = false): void {
     const actBtn = row.querySelector('.btn-quest-act') as HTMLButtonElement | null;
     if (actBtn) {
       actBtn.addEventListener('click', () => {
-        if (actBtn.dataset.act === 'accept') gameSocket.acceptQuest(qDef.id);
-        else gameSocket.claimQuest(qDef.id);
+        if (actBtn.dataset.act === 'accept') {
+          gameSocket.acceptQuest(qDef.id);
+          questFeedback.style.color = '#ffe066';
+          questFeedback.textContent = qDef.introDialogue;
+          appendChatMessage({
+            id: `lore_${Date.now()}`,
+            channel: 'Hệ Thống',
+            sender: 'Cốt Truyện',
+            text: qDef.introDialogue,
+            timestamp: Date.now(),
+          });
+        } else {
+          gameSocket.claimQuest(qDef.id);
+          questFeedback.style.color = '#69db7c';
+          questFeedback.textContent = qDef.completeDialogue;
+          appendChatMessage({
+            id: `lore_${Date.now()}`,
+            channel: 'Hệ Thống',
+            sender: 'Cốt Truyện',
+            text: qDef.completeDialogue,
+            timestamp: Date.now(),
+          });
+        }
       });
     }
     questList.appendChild(row);
@@ -1193,6 +1315,7 @@ const hudBridge: HudBridge = {
     if (isMasterOpen) renderMasterModal();
     if (isCostumeOpen) renderCostumeModal();
     if (isMountOpen) renderMountModal();
+    if (isStoryOpen) renderStoryModal();
 
     respawnBanner.classList.toggle('hidden', player.alive);
   },
@@ -1279,6 +1402,8 @@ const hudBridge: HudBridge = {
     isCostumeOpen ||
     isAdminOpen ||
     isMountOpen ||
+    isStoryOpen ||
+    isStoryIntroOpen ||
     isChatFocused,
 };
 
@@ -1387,8 +1512,13 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
       upgradeFeedback.style.color = color;
       upgradeFeedback.textContent = res.ok ? 'Đột phá lên cấp thành công!' : msg;
     } else if (res.action.startsWith('quest_')) {
-      questFeedback.style.color = color;
-      questFeedback.textContent = res.ok ? (res.action === 'quest_claim' ? 'Đã nhận thưởng nhiệm vụ!' : 'Đã nhận nhiệm vụ!') : msg;
+      if (!res.ok) {
+        questFeedback.style.color = color;
+        questFeedback.textContent = msg;
+      } else if (!questFeedback.textContent) {
+        questFeedback.style.color = color;
+        questFeedback.textContent = res.action === 'quest_claim' ? 'Đã nhận thưởng nhiệm vụ!' : 'Đã nhận nhiệm vụ!';
+      }
     } else if (res.action === 'shop_buy' || res.action.startsWith('equip_') || res.action === 'event_use') {
       shopFeedback.style.color = color;
       shopFeedback.textContent = res.ok
@@ -1439,6 +1569,17 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
       });
     } else {
       activeScene?.applyJoinedData(joinedData);
+    }
+
+    // Auto-show Story Intro scroll once for new players
+    try {
+      const seenKey = 'vohiep_story_intro_seen_v1';
+      if (!localStorage.getItem(seenKey)) {
+        localStorage.setItem(seenKey, '1');
+        setTimeout(() => openStoryIntroModal(), 350);
+      }
+    } catch {
+      // ignore
     }
   });
 
@@ -1519,9 +1660,13 @@ btnCloseMaster.addEventListener('click', closeAllModals);
 btnCloseCostume.addEventListener('click', closeAllModals);
 btnCloseAdmin.addEventListener('click', closeAllModals);
 btnCloseMount.addEventListener('click', closeAllModals);
+btnCloseStory.addEventListener('click', closeAllModals);
+btnEnterJianghu.addEventListener('click', closeAllModals);
+btnReplayIntro.addEventListener('click', () => openStoryIntroModal());
 btnOpenBag.addEventListener('click', () => openShopModal('bag'));
 btnOpenCostume.addEventListener('click', () => openCostumeModal());
 btnOpenMount.addEventListener('click', () => openMountModal());
+btnOpenStory.addEventListener('click', () => openStoryModal());
 btnOpenAdmin.addEventListener('click', () => openAdminModal());
 
 // === MOBILE / TOUCH CONTROLS (Multi-Touch Pointer Events + Auto-Detect) ===
@@ -1599,7 +1744,7 @@ tabBag.addEventListener('click', () => {
   renderShopModal(true);
 });
 
-[upgradeModal, questModal, shopModal, chestModal, masterModal, costumeModal, adminModal, mountModal].forEach((modal) => {
+[upgradeModal, questModal, shopModal, chestModal, masterModal, costumeModal, adminModal, mountModal, storyModal, storyIntroModal].forEach((modal) => {
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeAllModals();
   });
@@ -1617,7 +1762,7 @@ window.addEventListener('keydown', (e) => {
       chatInput.blur();
       return;
     }
-    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isMountOpen) {
+    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isMountOpen || isStoryOpen || isStoryIntroOpen) {
       closeAllModals();
       return;
     }
@@ -1637,6 +1782,13 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (isCostumeOpen) closeAllModals();
     else openCostumeModal();
+    return;
+  }
+
+  if (!isChatFocused && (e.key === 'l' || e.key === 'L')) {
+    e.preventDefault();
+    if (isStoryOpen) closeAllModals();
+    else openStoryModal();
     return;
   }
 
