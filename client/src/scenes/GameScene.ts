@@ -1333,6 +1333,12 @@ export class GameScene extends Phaser.Scene {
       vis.targetX = m.x;
       vis.targetY = m.y;
 
+      if (m.type === 'dt_boss_anh_sat' && vis.animCtrl && Math.abs(m.x - vis.animCtrl.curX) > 160 && m.mapId === this.currentMap) {
+        this.spawnBurstParticles(vis.animCtrl.curX, vis.animCtrl.curY - 85, 0xcc5de8, 14);
+        vis.animCtrl.snapTo(m.x, m.y);
+        this.spawnBurstParticles(m.x, m.y - 85, 0xcc5de8, 16);
+      }
+
       // Trigger synchronized 3-phase Punch / Blast sequences for Đại Ma Vương + Ma Tôn Vạn Cốt Skills + natural lunge for normal mobs!
       if (m.type === 'dai_ma_vuong' && vis.bossRig) {
         if (m.state === 'attack' && prevState !== 'attack') {
@@ -3535,7 +3541,7 @@ export class GameScene extends Phaser.Scene {
       vis.hpBar.setPosition(riderX - 28, riderY - 94);
     }
 
-    if (this.currentMap === 'rung_linh_thu' || this.currentMap === 'cam_dia_ma_thu') {
+    if (this.currentMap !== 'lang_linh_thu') {
       for (const vis of this.monsterVisuals.values()) {
         if (!vis.alive || vis.mapId !== this.currentMap) continue;
         const isRaidBoss = vis.type === 'dai_ma_vuong';

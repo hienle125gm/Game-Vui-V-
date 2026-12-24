@@ -2703,23 +2703,32 @@ export class GameWorld {
               }, 380);
               continue;
             }
-            if (dist <= 190 && now - monster.lastAttackAt >= 2600 && Math.random() < 0.45) {
+            if (dist <= 260 && now - monster.lastAttackAt >= 2600 && Math.random() < 0.45) {
               monster.lastAttackAt = now;
               monster.state = 'jump_slam';
+              monster.skillTargetX = Math.round(target.x);
               monster.actionAnimUntil = now + 980;
               const bossRef = monster;
+              const startX = bossRef.x;
               const slamX = Math.max(140, Math.min(mapW - 140, target.x));
-              setTimeout(() => {
-                if (!bossRef.alive) return;
-                bossRef.x = slamX;
-                for (const p of this.players.values()) {
-                  if (!p.alive || p.mapId !== bossRef.mapId) continue;
-                  if (Math.abs(p.x - bossRef.x) <= 165 && p.y >= WORLD_CONFIG.GROUND_Y - 110) {
-                    this.damagePlayer(p, bossRef, Math.round(def.damage * 1.4));
-                    p.x = Math.max(80, Math.min(mapW - 80, p.x + (p.x >= bossRef.x ? 1 : -1) * 95));
+              let step = 0;
+              const leapTimer = setInterval(() => {
+                step++;
+                if (!bossRef.alive || step > 9) {
+                  clearInterval(leapTimer);
+                  return;
+                }
+                bossRef.x = startX + ((slamX - startX) * step) / 9;
+                if (step === 9) {
+                  for (const p of this.players.values()) {
+                    if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                    if (Math.abs(p.x - bossRef.x) <= 165 && p.y >= WORLD_CONFIG.GROUND_Y - 110) {
+                      this.damagePlayer(p, bossRef, Math.round(def.damage * 1.4));
+                      p.x = Math.max(80, Math.min(mapW - 80, p.x + (p.x >= bossRef.x ? 1 : -1) * 95));
+                    }
                   }
                 }
-              }, 460);
+              }, 50);
               continue;
             }
           }
@@ -2852,23 +2861,31 @@ export class GameWorld {
                 }, 380);
                 continue;
               } else if (roll < 0.68) {
-                // Leap Shockwave Slam (3 crimson pillars!)
+                // Leap Shockwave Slam (smooth aerial leap + 3 crimson pillars!)
                 monster.state = 'jump_slam';
                 monster.skillTargetX = Math.round(target.x);
                 monster.actionAnimUntil = now + 1250;
                 const bossRef = monster;
-                const cx = monster.skillTargetX;
-                setTimeout(() => {
-                  if (!bossRef.alive) return;
-                  bossRef.x = Math.max(160, Math.min(mapW - 160, cx));
-                  const pillars = [cx - 145, cx, cx + 145];
-                  for (const p of this.players.values()) {
-                    if (!p.alive || p.mapId !== bossRef.mapId) continue;
-                    if (pillars.some((px) => Math.abs(p.x - px) <= 68) && p.y >= WORLD_CONFIG.GROUND_Y - 150) {
-                      this.damagePlayer(p, bossRef, Math.round(def.damage * 1.38));
+                const startX = bossRef.x;
+                const cx = Math.max(160, Math.min(mapW - 160, monster.skillTargetX));
+                let step = 0;
+                const leapTimer = setInterval(() => {
+                  step++;
+                  if (!bossRef.alive || step > 10) {
+                    clearInterval(leapTimer);
+                    return;
+                  }
+                  bossRef.x = startX + ((cx - startX) * step) / 10;
+                  if (step === 10) {
+                    const pillars = [cx - 145, cx, cx + 145];
+                    for (const p of this.players.values()) {
+                      if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                      if (pillars.some((px) => Math.abs(p.x - px) <= 68) && p.y >= WORLD_CONFIG.GROUND_Y - 150) {
+                        this.damagePlayer(p, bossRef, Math.round(def.damage * 1.38));
+                      }
                     }
                   }
-                }, 620);
+                }, 55);
                 continue;
               } else {
                 // Crimson Beam Volley (2–3 orbs!)
