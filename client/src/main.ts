@@ -843,9 +843,14 @@ function renderShopModal(force = false): void {
 
   if (shopActiveTab === 'shop') {
     shopContent.innerHTML = '';
-    const classItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => !it.classId || it.classId === p.classId);
-    const otherItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => it.classId && it.classId !== p.classId);
-    const orderedItems = [...classItems, ...otherItems];
+    const newHighTierItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => (it.gearTier || 0) >= 5);
+    const classItems = Object.values(EQUIPMENT_DEFINITIONS).filter(
+      (it) => (it.gearTier || 0) < 5 && (!it.classId || it.classId === p.classId)
+    );
+    const otherItems = Object.values(EQUIPMENT_DEFINITIONS).filter(
+      (it) => (it.gearTier || 0) < 5 && it.classId && it.classId !== p.classId
+    );
+    const orderedItems = [...newHighTierItems, ...classItems, ...otherItems];
     for (const item of orderedItems) {
       const canBuy = p.gold >= item.price;
       const isOwnClass = !item.classId || item.classId === p.classId;
