@@ -396,47 +396,80 @@ function drawMinimap(snapshot: WorldSnapshot, selfId: string, currentMap: MapId)
   minimapCtx.fillStyle =
     currentMap === 'lang_linh_thu'
       ? '#1c3b34'
-      : currentMap === 'cam_dia_van_yeu'
-        ? '#1b1230'
-        : currentMap === 'cam_dia_ma_thu'
-          ? '#24101f'
-          : '#1b4332';
+      : currentMap === 'map_thien_tien_dao'
+        ? '#1c6ea4'
+        : currentMap === 'cam_dia_van_yeu'
+          ? '#1b1230'
+          : currentMap === 'cam_dia_ma_thu'
+            ? '#24101f'
+            : '#1b4332';
   minimapCtx.fillRect(0, 0, W, H - 14);
   minimapCtx.fillStyle =
     currentMap === 'lang_linh_thu'
       ? '#8d99ae'
-      : currentMap === 'cam_dia_van_yeu'
-        ? '#7048e8'
-        : currentMap === 'cam_dia_ma_thu'
-          ? '#a61e4d'
-          : '#40916c';
+      : currentMap === 'map_thien_tien_dao'
+        ? '#69db7c'
+        : currentMap === 'cam_dia_van_yeu'
+          ? '#7048e8'
+          : currentMap === 'cam_dia_ma_thu'
+            ? '#a61e4d'
+            : '#40916c';
   minimapCtx.fillRect(0, H - 14, W, 4);
-  minimapCtx.fillStyle = currentMap === 'cam_dia_van_yeu' ? '#2c1e4a' : '#6f4019';
+  minimapCtx.fillStyle =
+    currentMap === 'cam_dia_van_yeu' ? '#2c1e4a' : currentMap === 'map_thien_tien_dao' ? '#c28b59' : '#6f4019';
   minimapCtx.fillRect(0, H - 10, W, 10);
 
-  if (currentMap === 'rung_linh_thu' || currentMap === 'cam_dia_van_yeu' || currentMap === 'cam_dia_ma_thu') {
+  if (
+    currentMap === 'rung_linh_thu' ||
+    currentMap === 'cam_dia_van_yeu' ||
+    currentMap === 'cam_dia_ma_thu' ||
+    currentMap === 'map_thien_tien_dao'
+  ) {
+    if (currentMap === 'map_thien_tien_dao') {
+      // Safe Zone A (Bến Mây) highlight + NPCs on Minimap
+      minimapCtx.fillStyle = 'rgba(116, 192, 252, 0.28)';
+      minimapCtx.fillRect(0, 0, (680 / mapW) * W, H - 14);
+      minimapCtx.fillStyle = '#339af0';
+      minimapCtx.fillRect((270 / mapW) * W - 1.5, H - 20, 3, 6);
+      minimapCtx.fillRect((500 / mapW) * W - 1.5, H - 20, 3, 6);
+      minimapCtx.fillRect((3060 / mapW) * W - 1.5, H - 20, 3, 6);
+      minimapCtx.fillRect((3840 / mapW) * W - 1.5, H - 20, 3, 6);
+    }
     for (const m of snapshot.monsters) {
       if (!m.alive || m.mapId !== currentMap) continue;
       const mx = (m.x / mapW) * W;
-      const isBoss = m.type === 'dai_ma_vuong' || m.type === 'ma_ton_van_cot';
+      const isBoss = m.type === 'dai_ma_vuong' || m.type === 'ma_ton_van_cot' || m.type === 'cuu_vi_ho_tien';
       minimapCtx.fillStyle =
-        m.type === 'ma_ton_van_cot'
-          ? '#da77f2'
-          : m.type === 'dai_ma_vuong'
-            ? '#ff2a5f'
-            : m.type === 'huyet_anh_yeu'
-              ? '#f06595'
-              : m.type === 'cu_ma_nham_giap'
-                ? '#9775fa'
-                : m.type === 'lang_ma_u_anh'
-                  ? '#b197fc'
-                  : m.type === 'ma_thu'
-                    ? '#cc5de8'
-                    : m.type === 'soi_rung'
-                      ? '#ff922b'
-                      : '#ff595e';
+        m.type === 'cuu_vi_ho_tien'
+          ? '#ff8787'
+          : m.type === 'tien_nu_hoa_dao'
+            ? '#f783ac'
+            : m.type === 'tinh_linh_may'
+              ? '#74c0fc'
+              : m.type === 'ho_ly_tieu' || m.type === 'tho_ngoc'
+                ? '#ffd43b'
+                : m.type === 'gau_truc_dao_tac'
+                  ? '#69db7c'
+                  : m.type === 'ma_ton_van_cot'
+                    ? '#da77f2'
+                    : m.type === 'dai_ma_vuong'
+                      ? '#ff2a5f'
+                      : m.type === 'huyet_anh_yeu'
+                        ? '#f06595'
+                        : m.type === 'cu_ma_nham_giap'
+                          ? '#9775fa'
+                          : m.type === 'lang_ma_u_anh'
+                            ? '#b197fc'
+                            : m.type === 'ma_thu'
+                              ? '#cc5de8'
+                              : m.type === 'soi_rung'
+                                ? '#ff922b'
+                                : '#ff595e';
       const sz = isBoss ? 8 : 4;
-      const my = m.type === 'huyet_anh_yeu' ? H - 30 : H - 20 - (sz - 4) / 2;
+      const my =
+        m.type === 'huyet_anh_yeu' || m.type === 'tinh_linh_may' || m.type === 'tien_nu_hoa_dao'
+          ? H - 30
+          : H - 20 - (sz - 4) / 2;
       minimapCtx.fillRect(mx - sz / 2, my, sz, sz + 1);
     }
   } else {
@@ -1142,6 +1175,19 @@ const hudBridge: HudBridge = {
         channel: 'Hệ Thống',
         sender: 'Hệ Thống',
         text: 'Đã chuyển sang map Làng Linh Thú (Khu an toàn). Gặp Trưởng Làng nhận Nhiệm vụ hoặc Thợ Rèn mua Kiếm/Áo!',
+        timestamp: Date.now(),
+      });
+    } else if (mapId === 'map_thien_tien_dao') {
+      minimapLegend.innerHTML = `
+        <span><i class="dot dot-self"></i>Bạn</span>
+        <span><i class="dot dot-mob"></i>Quái</span>
+        <span><i class="dot dot-ally"></i>NPC</span>
+      `;
+      appendChatMessage({
+        id: `local_${Date.now()}`,
+        channel: 'Hệ Thống',
+        sender: 'Hệ Thống',
+        text: '☁️ Chào mừng đến Thần Tiên Đảo! Khám phá 5 khu: Bến Mây → Đồng Cỏ Bồng Bềnh → Cầu Hoa Anh Đào → Đình Nguyệt Quế → Điện Cửu Vĩ!',
         timestamp: Date.now(),
       });
     } else if (mapId === 'cam_dia_van_yeu') {

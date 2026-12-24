@@ -29,6 +29,14 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('mob_cu_ma_nham_giap', '/assets/vanyeu/mob_cu_ma_nham_giap.png');
   scene.load.image('boss_ma_ton_van_cot', '/assets/vanyeu/boss_ma_ton_van_cot.png');
 
+  // Thần Tiên Đảo — 5 HD Monsters + Boss Cửu Vĩ Hồ Tiên
+  scene.load.image('mob_tinh_linh_may', '/assets/thantiendao/mob_tinh_linh_may.png');
+  scene.load.image('mob_ho_ly_tieu', '/assets/thantiendao/mob_ho_ly_tieu.png');
+  scene.load.image('mob_gau_truc_dao_tac', '/assets/thantiendao/mob_gau_truc_dao_tac.png');
+  scene.load.image('mob_tho_ngoc', '/assets/thantiendao/mob_tho_ngoc.png');
+  scene.load.image('mob_tien_nu_hoa_dao', '/assets/thantiendao/mob_tien_nu_hoa_dao.png');
+  scene.load.image('boss_cuu_vi_ho_tien', '/assets/thantiendao/boss_cuu_vi_ho_tien.png');
+
   scene.load.spritesheet('boss_dai_ma_vuong_sheet', '/assets/boss/boss_dai_ma_vuong_sheet.png', {
     frameWidth: 640,
     frameHeight: 360,
@@ -1467,5 +1475,310 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
       ctx.fill();
     }
     scene.textures.addCanvas('vanyeu_stone_road', c);
+  }
+
+  // === 33. THẦN TIÊN ĐẢO — LAYERED PARALLAX ENVIRONMENT & SKILL VFX ===
+  if (!scene.textures.exists('ttd_far_island')) {
+    const [c, ctx] = createSmoothCanvas(220, 180);
+    // Floating rock cone
+    const rock = ctx.createLinearGradient(110, 80, 110, 175);
+    rock.addColorStop(0, '#6a8ba8');
+    rock.addColorStop(1, '#3d5a73');
+    ctx.fillStyle = rock;
+    ctx.beginPath();
+    ctx.moveTo(35, 84);
+    ctx.lineTo(185, 84);
+    ctx.lineTo(145, 148);
+    ctx.lineTo(110, 174);
+    ctx.lineTo(74, 142);
+    ctx.closePath();
+    ctx.fill();
+    // Mossy green cap
+    ctx.fillStyle = '#69db7c';
+    ctx.beginPath();
+    ctx.ellipse(110, 84, 78, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Tiny celestial pagoda silhouette on island
+    ctx.fillStyle = '#3b5bdb';
+    ctx.fillRect(92, 46, 36, 36);
+    ctx.fillStyle = '#e64980';
+    ctx.beginPath();
+    ctx.moveTo(74, 52);
+    ctx.lineTo(110, 22);
+    ctx.lineTo(146, 52);
+    ctx.closePath();
+    ctx.fill();
+    scene.textures.addCanvas('ttd_far_island', c);
+  }
+
+  if (!scene.textures.exists('ttd_cloud_bank')) {
+    const [c, ctx] = createSmoothCanvas(260, 96);
+    const g = ctx.createLinearGradient(0, 14, 0, 90);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.7, 'rgba(218,240,255,0.88)');
+    g.addColorStop(1, 'rgba(180,220,255,0)');
+    ctx.fillStyle = g;
+    const puffs = [
+      [56, 56, 38], [102, 44, 46], [156, 46, 42], [204, 58, 34], [128, 62, 52],
+    ];
+    for (const [x, y, r] of puffs) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    scene.textures.addCanvas('ttd_cloud_bank', c);
+  }
+
+  if (!scene.textures.exists('ttd_waterfall_strip')) {
+    const [c, ctx] = createSmoothCanvas(72, 128);
+    const g = ctx.createLinearGradient(0, 0, 72, 0);
+    g.addColorStop(0, 'rgba(116, 192, 252, 0.25)');
+    g.addColorStop(0.3, 'rgba(165, 216, 255, 0.85)');
+    g.addColorStop(0.5, 'rgba(255, 255, 255, 0.92)');
+    g.addColorStop(0.7, 'rgba(165, 216, 255, 0.85)');
+    g.addColorStop(1, 'rgba(116, 192, 252, 0.25)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 72, 128);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    for (let y = 8; y < 128; y += 26) {
+      ctx.fillRect(14, y, 8, 16);
+      ctx.fillRect(46, y + 10, 7, 14);
+    }
+    scene.textures.addCanvas('ttd_waterfall_strip', c);
+  }
+
+  if (!scene.textures.exists('ttd_lucky_cat')) {
+    const [c, ctx] = createSmoothCanvas(190, 210);
+    // Stone pedestal
+    ctx.fillStyle = '#adb5bd';
+    ctx.beginPath();
+    ctx.roundRect(22, 178, 146, 26, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#495057';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Plump white lucky cat body
+    ctx.fillStyle = '#fff9f5';
+    ctx.beginPath();
+    ctx.ellipse(95, 132, 62, 54, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#3a241c';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    // Ears
+    ctx.fillStyle = '#fff9f5';
+    ctx.beginPath();
+    ctx.moveTo(46, 66); ctx.lineTo(38, 22); ctx.lineTo(74, 46); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(144, 66); ctx.lineTo(152, 22); ctx.lineTo(116, 46); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff8787';
+    ctx.beginPath(); ctx.moveTo(48, 58); ctx.lineTo(44, 34); ctx.lineTo(66, 48); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(142, 58); ctx.lineTo(146, 34); ctx.lineTo(124, 48); ctx.fill();
+    // Head
+    ctx.fillStyle = '#fff9f5';
+    ctx.beginPath();
+    ctx.ellipse(95, 76, 54, 44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Happy curved eyes & rosy cheeks
+    ctx.strokeStyle = '#2b1b14';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(74, 74, 10, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(116, 74, 10, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 135, 135, 0.55)';
+    ctx.beginPath(); ctx.ellipse(58, 86, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(132, 86, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
+    // Red collar + golden bell
+    ctx.fillStyle = '#e03131';
+    ctx.fillRect(54, 110, 82, 12);
+    ctx.fillStyle = '#ffd43b';
+    ctx.beginPath(); ctx.arc(95, 120, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Giant golden coin (福)
+    ctx.fillStyle = '#fcc419';
+    ctx.beginPath();
+    ctx.arc(124, 150, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9c5a00';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#7a2e00';
+    ctx.font = 'bold 26px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('福', 124, 152);
+    scene.textures.addCanvas('ttd_lucky_cat', c);
+  }
+
+  if (!scene.textures.exists('ttd_cherry_tree')) {
+    const [c, ctx] = createSmoothCanvas(210, 240);
+    // Trunk
+    ctx.fillStyle = '#5c3b28';
+    ctx.beginPath();
+    ctx.moveTo(86, 236); ctx.lineTo(96, 122); ctx.lineTo(114, 122); ctx.lineTo(126, 236); ctx.closePath(); ctx.fill();
+    // Lush pink sakura canopy
+    const puffs = [
+      [105, 86, 62, '#faa2c1'], [62, 106, 46, '#f783ac'], [148, 104, 48, '#f783ac'],
+      [84, 62, 44, '#ffdeeb'], [130, 66, 42, '#ffc9de'], [105, 108, 48, '#faa2c1'],
+    ] as const;
+    for (const [x, y, r, col] of puffs) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    scene.textures.addCanvas('ttd_cherry_tree', c);
+  }
+
+  if (!scene.textures.exists('ttd_lantern')) {
+    const [c, ctx] = createSmoothCanvas(48, 72);
+    const glow = ctx.createRadialGradient(24, 38, 4, 24, 38, 22);
+    glow.addColorStop(0, 'rgba(255, 224, 102, 0.9)');
+    glow.addColorStop(1, 'rgba(255, 146, 43, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 10, 48, 56);
+    ctx.strokeStyle = '#5c3b28';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(24, 18); ctx.stroke();
+    ctx.fillStyle = '#ff922b';
+    ctx.beginPath(); ctx.ellipse(24, 36, 13, 17, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#9c3600'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffd43b';
+    ctx.fillRect(18, 18, 12, 5);
+    ctx.fillRect(18, 51, 12, 5);
+    scene.textures.addCanvas('ttd_lantern', c);
+  }
+
+  if (!scene.textures.exists('ttd_ground_grass')) {
+    const [c, ctx] = createSmoothCanvas(256, 118);
+    // Warm sunlit cliff stone underneath
+    const g = ctx.createLinearGradient(0, 16, 0, 118);
+    g.addColorStop(0, '#8d6e53');
+    g.addColorStop(0.5, '#664d3b');
+    g.addColorStop(1, '#3d2c22');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 16, 256, 102);
+    // Lush emerald top grass cap
+    const gg = ctx.createLinearGradient(0, 0, 0, 26);
+    gg.addColorStop(0, '#8ce99a');
+    gg.addColorStop(0.6, '#40c057');
+    gg.addColorStop(1, '#2b8a3e');
+    ctx.fillStyle = gg;
+    ctx.fillRect(0, 0, 256, 24);
+    // Sunlit cobblestone path inlays & tiny pink petals
+    ctx.fillStyle = '#e9d8a6';
+    for (let x = 10; x < 246; x += 48) {
+      ctx.beginPath(); ctx.roundRect(x, 6, 36, 10, 4); ctx.fill();
+    }
+    scene.textures.addCanvas('ttd_ground_grass', c);
+  }
+
+  if (!scene.textures.exists('ttd_ground_bridge')) {
+    const [c, ctx] = createSmoothCanvas(256, 118);
+    // Crimson-wood cherry bridge planks
+    ctx.fillStyle = '#7c2d12';
+    ctx.fillRect(0, 0, 256, 32);
+    for (let x = 0; x < 256; x += 32) {
+      ctx.fillStyle = x % 64 === 0 ? '#c2410c' : '#9a3412';
+      ctx.fillRect(x + 1, 2, 30, 24);
+    }
+    // Red-gold bridge support beams
+    ctx.fillStyle = '#5c1d0c';
+    ctx.fillRect(24, 30, 18, 88);
+    ctx.fillRect(210, 30, 18, 88);
+    ctx.fillStyle = '#ffd43b';
+    ctx.fillRect(0, 0, 256, 3);
+    scene.textures.addCanvas('ttd_ground_bridge', c);
+  }
+
+  if (!scene.textures.exists('ttd_ground_shrine')) {
+    const [c, ctx] = createSmoothCanvas(256, 118);
+    // Celestial white-gold marble courtyard for Đình Nguyệt Quế & Điện Cửu Vĩ
+    const g = ctx.createLinearGradient(0, 0, 0, 118);
+    g.addColorStop(0, '#fff4e6');
+    g.addColorStop(0.25, '#e6d5c3');
+    g.addColorStop(1, '#8c7264');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 118);
+    ctx.fillStyle = '#fcc419';
+    ctx.fillRect(0, 0, 256, 5);
+    ctx.strokeStyle = '#c9a27e';
+    ctx.lineWidth = 2;
+    for (let x = 0; x < 256; x += 64) {
+      ctx.strokeRect(x, 6, 64, 28);
+    }
+    scene.textures.addCanvas('ttd_ground_shrine', c);
+  }
+
+  // Thần Tiên Đảo Skill Projectiles & Telegraphs
+  if (!scene.textures.exists('vfx_wind_orb')) {
+    const [c, ctx] = createSmoothCanvas(72, 72);
+    const g = ctx.createRadialGradient(36, 36, 4, 36, 36, 30);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.5, '#74c0fc');
+    g.addColorStop(1, 'rgba(51, 154, 240, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(36, 36, 30, 0, Math.PI * 2); ctx.fill();
+    scene.textures.addCanvas('vfx_wind_orb', c);
+  }
+
+  if (!scene.textures.exists('vfx_moon_orb')) {
+    const [c, ctx] = createSmoothCanvas(78, 78);
+    const g = ctx.createRadialGradient(39, 39, 5, 39, 39, 34);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.45, '#ffe066');
+    g.addColorStop(0.8, '#fcc419');
+    g.addColorStop(1, 'rgba(252, 196, 25, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(39, 39, 34, 0, Math.PI * 2); ctx.fill();
+    scene.textures.addCanvas('vfx_moon_orb', c);
+  }
+
+  if (!scene.textures.exists('vfx_petal_fan')) {
+    const [c, ctx] = createSmoothCanvas(72, 52);
+    const g = ctx.createRadialGradient(42, 26, 3, 42, 26, 24);
+    g.addColorStop(0, '#fff0f6');
+    g.addColorStop(0.55, '#f783ac');
+    g.addColorStop(1, 'rgba(230, 73, 128, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(38, 26, 28, 14, 0, 0, Math.PI * 2); ctx.fill();
+    scene.textures.addCanvas('vfx_petal_fan', c);
+  }
+
+  if (!scene.textures.exists('vfx_fox_fire')) {
+    const [c, ctx] = createSmoothCanvas(110, 88);
+    const g = ctx.createRadialGradient(68, 44, 6, 68, 44, 38);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.38, '#ffdeeb');
+    g.addColorStop(0.7, '#f06595');
+    g.addColorStop(1, 'rgba(255, 107, 157, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(58, 44, 48, 30, 0, 0, Math.PI * 2); ctx.fill();
+    scene.textures.addCanvas('vfx_fox_fire', c);
+  }
+
+  if (!scene.textures.exists('vfx_blossom_rune')) {
+    const [c, ctx] = createSmoothCanvas(140, 48);
+    ctx.strokeStyle = '#ff8787';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(70, 24, 62, 18, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(247, 131, 172, 0.36)';
+    ctx.fill();
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(70, 24, 38, 11, 0, 0, Math.PI * 2); ctx.stroke();
+    scene.textures.addCanvas('vfx_blossom_rune', c);
+  }
+
+  if (!scene.textures.exists('vfx_blossom_burst')) {
+    const [c, ctx] = createSmoothCanvas(140, 240);
+    const g = ctx.createLinearGradient(0, 0, 140, 0);
+    g.addColorStop(0, 'rgba(247, 131, 172, 0)');
+    g.addColorStop(0.3, 'rgba(255, 135, 180, 0.85)');
+    g.addColorStop(0.5, 'rgba(255, 245, 250, 0.96)');
+    g.addColorStop(0.7, 'rgba(255, 135, 180, 0.85)');
+    g.addColorStop(1, 'rgba(247, 131, 172, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(6, 0, 128, 240);
+    scene.textures.addCanvas('vfx_blossom_burst', c);
   }
 }

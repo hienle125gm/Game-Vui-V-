@@ -25,6 +25,13 @@ const SINGLE_IMAGE_MONSTERS: Array<{ srcKey: string; animKey: string; splitRatio
   { srcKey: 'mob_lang_ma_u_anh', animKey: 'anim_mob_lang_ma_u_anh', splitRatio: 0.64, tintGlow: 'rgba(204, 93, 232, 0.55)' },
   { srcKey: 'mob_cu_ma_nham_giap', animKey: 'anim_mob_cu_ma_nham_giap', splitRatio: 0.66, tintGlow: 'rgba(174, 62, 201, 0.55)' },
   { srcKey: 'boss_ma_ton_van_cot', animKey: 'anim_boss_ma_ton_van_cot', splitRatio: 0.65, tintGlow: 'rgba(218, 119, 242, 0.62)' },
+  // Thần Tiên Đảo — 5 Monsters + Boss Cửu Vĩ Hồ Tiên (7-frame articulated!)
+  { srcKey: 'mob_tinh_linh_may', animKey: 'anim_mob_tinh_linh_may', splitRatio: 0.64, tintGlow: 'rgba(116, 192, 252, 0.55)' },
+  { srcKey: 'mob_ho_ly_tieu', animKey: 'anim_mob_ho_ly_tieu', splitRatio: 0.62, tintGlow: 'rgba(255, 146, 43, 0.55)' },
+  { srcKey: 'mob_gau_truc_dao_tac', animKey: 'anim_mob_gau_truc_dao_tac', splitRatio: 0.65, tintGlow: 'rgba(105, 219, 124, 0.5)' },
+  { srcKey: 'mob_tho_ngoc', animKey: 'anim_mob_tho_ngoc', splitRatio: 0.62, tintGlow: 'rgba(255, 224, 102, 0.55)' },
+  { srcKey: 'mob_tien_nu_hoa_dao', animKey: 'anim_mob_tien_nu_hoa_dao', splitRatio: 0.62, tintGlow: 'rgba(247, 131, 172, 0.58)' },
+  { srcKey: 'boss_cuu_vi_ho_tien', animKey: 'anim_boss_cuu_vi_ho_tien', splitRatio: 0.64, tintGlow: 'rgba(255, 135, 180, 0.65)' },
 ];
 
 /**
@@ -313,9 +320,9 @@ export function bakeAnimatedMonsterSheets(scene: Phaser.Scene): void {
 }
 
 export function getMonsterArchetype(type: MonsterTypeId): MonsterArchetype {
-  if (type === 'slime') return 'hopper';
+  if (type === 'slime' || type === 'tho_ngoc') return 'hopper';
   if (type === 'huyet_anh_yeu') return 'flyer';
-  if (type === 'soi_rung' || type === 'lang_ma_u_anh') return 'quadruped';
+  if (type === 'soi_rung' || type === 'lang_ma_u_anh' || type === 'ho_ly_tieu') return 'quadruped';
   return 'heavy';
 }
 

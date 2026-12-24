@@ -22,6 +22,7 @@ import {
   WORLD_CONFIG,
   WorldSnapshot,
 } from '@shared/types';
+import { THAN_TIEN_DAO_CONFIG } from '@shared/thanTienDaoConfig';
 import { generateAllGameTextures, preloadGameAssets } from '../graphics/PixelArtGenerator';
 import { generateAllCostumeTextures, preloadCostumeAssets } from '../graphics/CostumePixelArt';
 import { generateAllMountTextures, MountRig } from '../graphics/MountRenderer';
@@ -156,6 +157,11 @@ export class GameScene extends Phaser.Scene {
   private villageContainer!: Phaser.GameObjects.Container;
   private vanYeuContainer!: Phaser.GameObjects.Container;
   private bossContainer!: Phaser.GameObjects.Container;
+  private thienTienDaoContainer!: Phaser.GameObjects.Container;
+  private ttdWaterfalls: Phaser.GameObjects.TileSprite[] = [];
+  private ttdLanterns: Phaser.GameObjects.Image[] = [];
+  private ttdClouds: Array<{ obj: Phaser.GameObjects.Image; speed: number }> = [];
+  private ttdPlatforms: Array<{ x: number; y: number; width: number }> = [];
   private questMarkerText!: Phaser.GameObjects.Text;
   private interactHintText!: Phaser.GameObjects.Text;
   private portalSprites: Phaser.GameObjects.Image[] = [];
@@ -238,6 +244,7 @@ export class GameScene extends Phaser.Scene {
     this.buildVillageMap();
     this.buildVanYeuMap();
     this.buildBossMap();
+    this.buildThienTienDaoMap();
     this.buildAtmosphericDepth();
     this.setupKeyboard();
     this.setupNetworkListeners();
@@ -570,7 +577,28 @@ export class GameScene extends Phaser.Scene {
         strokeThickness: 2,
       })
       .setOrigin(0.5);
-    this.villageContainer.add([portal, portalLabel]);
+
+    // 6. Sky Cloud Portal at top of Làng Linh Thú -> Fly UP to enter Thần Tiên Đảo!
+    const skyPortal = this.add
+      .image(900, 92, 'portal_vortex')
+      .setTint(0x74c0fc)
+      .setScale(0.96, 0.52)
+      .setAlpha(0.92);
+    this.portalSprites.push(skyPortal);
+    const skyLabel = this.add
+      .text(900, 42, '☁️ Bay lên trời → Thần Tiên Đảo ↑ (Cưỡi Hạc [M] + Space)', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12.5px',
+        fontStyle: 'bold',
+        color: '#a5d8ff',
+        backgroundColor: 'rgba(14, 34, 62, 0.86)',
+        padding: { x: 10, y: 4 },
+        stroke: '#000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+
+    this.villageContainer.add([portal, portalLabel, skyPortal, skyLabel]);
   }
 
   private buildVanYeuMap(): void {
@@ -729,8 +757,166 @@ export class GameScene extends Phaser.Scene {
         .setScale(Phaser.Math.FloatBetween(0.28, 0.55))
         .setAlpha(0.5)
         .setDepth(10);
-      this.bossContainer.add(pR);
+    this.bossContainer.add([pR]);
     }
+  }
+
+  private buildThienTienDaoMap(): void {
+    this.thienTienDaoContainer = this.add.container(0, 0).setDepth(0).setVisible(false);
+    const W = THAN_TIEN_DAO_CONFIG.WIDTH;
+    const H = WORLD_CONFIG.HEIGHT;
+
+    // Layer 0: Bright sunlit azure-cyan celestial sky gradient
+    const sky = this.add.graphics();
+    sky.fillGradientStyle(0x339af0, 0x339af0, 0xd0ebff, 0xd0ebff, 1, 1, 1, 1);
+    sky.fillRect(0, 0, W, H);
+    // Warm celestial sunbeams
+    sky.fillStyle(0xfff9db, 0.14);
+    for (let sx = 240; sx < W; sx += 580) {
+      sky.fillTriangle(sx, 0, sx + 160, 0, sx - 120, H);
+    }
+    this.thienTienDaoContainer.add(sky);
+
+    // Layer 1: Distant floating sky-islands & pagodas + drifting sunlit clouds
+    for (let ix = 260; ix < W; ix += 540) {
+      const isl = this.add
+        .image(ix, 175 + ((ix * 7) % 75), 'ttd_far_island')
+        .setScale(0.75 + ((ix % 3) * 0.14))
+        .setAlpha(0.86);
+      this.thienTienDaoContainer.add(isl);
+    }
+
+    for (let cx = 140; cx < W; cx += 340) {
+      const cloud = this.add
+        .image(cx, 95 + ((cx * 11) % 150), 'ttd_cloud_bank')
+        .setScale(Phaser.Math.FloatBetween(0.75, 1.35))
+        .setAlpha(0.82);
+      this.thienTienDaoContainer.add(cloud);
+      this.ttdClouds.push({ obj: cloud, speed: Phaser.Math.FloatBetween(8, 22) });
+    }
+
+    // Layer 2: Animated cascading waterfalls pouring into the cloud sea!
+    const wfPositions = [420, 1180, 2120, 3260, 4420];
+    for (const wx of wfPositions) {
+      const wf = this.add
+        .tileSprite(wx, WORLD_CONFIG.GROUND_Y + 35, 68, 240, 'ttd_waterfall_strip')
+        .setOrigin(0.5, 0)
+        .setAlpha(0.85);
+      this.thienTienDaoContainer.add(wf);
+      this.ttdWaterfalls.push(wf);
+    }
+
+    // Lower cloud sea beneath the floating islands
+    for (let cx = 80; cx < W; cx += 210) {
+      const lowCloud = this.add
+        .image(cx, WORLD_CONFIG.HEIGHT - 22, 'ttd_cloud_bank')
+        .setScale(1.15, 0.72)
+        .setAlpha(0.78);
+      this.thienTienDaoContainer.add(lowCloud);
+    }
+
+    // Layer 3: Distinct foreground ground per Zone (A: Bến Mây, B: Đồng Cỏ, C: Cầu Anh Đào, D: Đình Nguyệt Quế, E: Điện Cửu Vĩ!)
+    const gA = this.add.tileSprite(340, WORLD_CONFIG.GROUND_Y + 52, 680, 118, 'ttd_ground_shrine');
+    const gB = this.add.tileSprite(1220, WORLD_CONFIG.GROUND_Y + 52, 1080, 118, 'ttd_ground_grass');
+    const gC = this.add.tileSprite(2340, WORLD_CONFIG.GROUND_Y + 52, 1160, 118, 'ttd_ground_bridge');
+    const gD = this.add.tileSprite(3440, WORLD_CONFIG.GROUND_Y + 52, 1040, 118, 'ttd_ground_shrine');
+    const gE = this.add.tileSprite(4580, WORLD_CONFIG.GROUND_Y + 52, 1240, 118, 'ttd_ground_shrine').setTint(0xffdeeb);
+    this.thienTienDaoContainer.add([gA, gB, gC, gD, gE]);
+
+    // Cherry Blossom Trees & Swaying Golden Lanterns across all 5 zones
+    const treeXs = [190, 620, 1050, 1620, 1890, 2460, 2860, 3180, 3780, 4120, 4980];
+    for (const tx of treeXs) {
+      const tree = this.add.image(tx, WORLD_CONFIG.GROUND_Y + 4, 'ttd_cherry_tree').setOrigin(0.5, 1).setScale(0.95);
+      this.thienTienDaoContainer.add(tree);
+    }
+    const lanternXs = [240, 520, 1820, 2180, 2560, 2880, 3100, 3760, 4040, 4920];
+    for (const lx of lanternXs) {
+      const lan = this.add.image(lx, WORLD_CONFIG.GROUND_Y - 126, 'ttd_lantern').setOrigin(0.5, 0);
+      this.thienTienDaoContainer.add(lan);
+      this.ttdLanterns.push(lan);
+    }
+
+    // Giant Lucky Cat Statue (Tượng Mèo Thần Tài) in Khu A — Bến Mây!
+    const luckyCat = this.add
+      .image(THAN_TIEN_DAO_CONFIG.NPCS.LUCKY_CAT_X, WORLD_CONFIG.GROUND_Y + 4, 'ttd_lucky_cat')
+      .setOrigin(0.5, 1)
+      .setScale(1.12);
+    this.thienTienDaoContainer.add(luckyCat);
+
+    // Zone Signs for all 5 Zones
+    for (const z of THAN_TIEN_DAO_CONFIG.ZONES) {
+      const signX = z.id === 'ben_may' ? 385 : z.startX + 180;
+      const sign = this.add
+        .text(signX, WORLD_CONFIG.GROUND_Y - 235, `🌸 ${z.name}`, {
+          fontFamily: '"Segoe UI", sans-serif',
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: z.id === 'dien_cuu_vi' ? '#ff8787' : '#ffe066',
+          backgroundColor: 'rgba(18, 30, 56, 0.84)',
+          padding: { x: 10, y: 4 },
+          stroke: '#000',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5);
+      this.thienTienDaoContainer.add(sign);
+    }
+
+    // Elevated Platforms (Khu B, C, D)
+    this.ttdPlatforms = [...THAN_TIEN_DAO_CONFIG.PLATFORMS];
+    for (const plat of this.ttdPlatforms) {
+      const pImg = this.add.image(plat.x, plat.y + 8, 'platform_tile').setDisplaySize(plat.width, 32);
+      this.thienTienDaoContainer.add(pImg);
+    }
+
+    // Return Portal to Làng Linh Thú (Khu A — Bến Mây)
+    const retPortal = this.add
+      .image(THAN_TIEN_DAO_CONFIG.PORTAL_TO_VILLAGE_X, WORLD_CONFIG.GROUND_Y - 62, 'portal_vortex')
+      .setTint(0x74c0fc)
+      .setScale(0.95);
+    this.portalSprites.push(retPortal);
+    const retLabel = this.add
+      .text(THAN_TIEN_DAO_CONFIG.PORTAL_TO_VILLAGE_X + 24, WORLD_CONFIG.GROUND_Y - 148, '☁️ Về Làng Linh Thú (← Đi trái)', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#a5d8ff',
+        backgroundColor: 'rgba(14, 30, 56, 0.86)',
+        padding: { x: 8, y: 4 },
+        stroke: '#000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+    this.thienTienDaoContainer.add([retPortal, retLabel]);
+
+    // 4 Interactive NPCs + Cloud Chest
+    const addTtdNpc = (x: number, tex: string, label: string, color: string, target: VillageInteractTarget, h = 112) => {
+      const sh = this.add.image(x, WORLD_CONFIG.GROUND_Y - 2, 'shadow_ellipse').setScale(0.85);
+      const sp = this.add
+        .image(x, WORLD_CONFIG.GROUND_Y + 2, tex)
+        .setOrigin(0.5, 0.96)
+        .setInteractive({ useHandCursor: true });
+      sp.setScale(h / Math.max(1, sp.height));
+      sp.on('pointerdown', () => this.hudBridge.onInteractNpc(target));
+      const tx = this.add
+        .text(x, WORLD_CONFIG.GROUND_Y - h - 14, label, {
+          fontFamily: '"Segoe UI", sans-serif',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color,
+          backgroundColor: 'rgba(12, 24, 42, 0.84)',
+          padding: { x: 7, y: 3 },
+          stroke: '#000',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5);
+      this.thienTienDaoContainer.add([sh, sp, tx]);
+    };
+
+    addTtdNpc(THAN_TIEN_DAO_CONFIG.NPCS.TIEN_DONG_X, 'npc_quest', 'Tiên Đồng Bến Mây (Nhiệm Vụ)', '#ffe066', 'quest');
+    addTtdNpc(THAN_TIEN_DAO_CONFIG.NPCS.THO_REN_MAY_X, 'npc_shop', 'Thợ Rèn Mây (Trang Bị)', '#74c0fc', 'shop');
+    addTtdNpc(THAN_TIEN_DAO_CONFIG.NPCS.CHEST_MAY_X, 'prop_chest', 'Rương Mây (Kho Đồ)', '#a5d8ff', 'chest', 68);
+    addTtdNpc(THAN_TIEN_DAO_CONFIG.NPCS.BA_CHU_DAO_VIEN_X, 'npc_shop', 'Bà Chủ Đào Viên (Đổi Đồ)', '#faa2c1', 'shop');
+    addTtdNpc(THAN_TIEN_DAO_CONFIG.NPCS.DAO_SI_TRONG_DEN_X, 'npc_master', 'Đạo Sĩ Trông Đền (Điện Cửu Vĩ)', '#ffd43b', 'quest');
   }
 
   private buildAtmosphericDepth(): void {
@@ -775,15 +961,16 @@ export class GameScene extends Phaser.Scene {
     this.villageContainer.setVisible(mapId === 'lang_linh_thu');
     this.vanYeuContainer.setVisible(mapId === 'cam_dia_van_yeu');
     this.bossContainer.setVisible(mapId === 'cam_dia_ma_thu');
+    this.thienTienDaoContainer.setVisible(mapId === 'map_thien_tien_dao');
     if (this.foregroundGrass) {
       this.foregroundGrass.setVisible(mapId === 'rung_linh_thu');
     }
     for (let i = 0; i < this.fallingLeaves.length; i++) {
       this.fallingLeaves[i].obj.setTint(
-        mapId === 'lang_linh_thu'
+        mapId === 'lang_linh_thu' || mapId === 'map_thien_tien_dao'
           ? i % 2 === 0
             ? 0xffb3c6
-            : 0xffd6e0
+            : 0xffdeeb
           : mapId === 'cam_dia_van_yeu'
             ? i % 3 === 0
               ? 0x38d9ff
@@ -797,7 +984,7 @@ export class GameScene extends Phaser.Scene {
                 : 0x8ce99a
       );
     }
-    soundFX.startBgm(mapId === 'lang_linh_thu' ? 'village' : 'forest');
+    soundFX.startBgm(mapId === 'lang_linh_thu' || mapId === 'map_thien_tien_dao' ? 'village' : 'forest');
 
     this.cameras.main.fadeIn(280, 8, 12, 20);
     const mapTitle = this.add
@@ -1142,6 +1329,68 @@ export class GameScene extends Phaser.Scene {
         } else if (m.state === 'attack' && prevState !== 'attack') {
           vis.animCtrl?.triggerAttack(m.facing);
         }
+      } else if ((m.state === 'blossom_burst' || m.state === 'fox_clone') && prevState !== m.state && m.mapId === this.currentMap && m.alive) {
+        // Telegraphed Blossom Burst / Fox Clone Ground Zones (850ms warning -> blooming sakura pillars!)
+        const cx = m.skillTargetX || this.localX;
+        const xs = m.type === 'cuu_vi_ho_tien' ? [cx - 140, cx, cx + 140] : [cx];
+        if (m.type === 'cuu_vi_ho_tien') {
+          const warnTxt = this.add
+            .text(m.x, m.y - 315, m.state === 'fox_clone' ? '🦊 CỬU VĨ PHÂN THÂN CUỒNG NỘ!' : '🌸 CỬU VĨ KHAI TRẬN HOA ĐÀO!', {
+              fontFamily: '"Segoe UI", sans-serif',
+              fontSize: '14px',
+              fontStyle: 'bold',
+              color: '#ffdeeb',
+              backgroundColor: 'rgba(134, 24, 72, 0.9)',
+              padding: { x: 10, y: 4 },
+              stroke: '#000',
+              strokeThickness: 3,
+            })
+            .setOrigin(0.5)
+            .setDepth(62);
+          this.tweens.add({ targets: warnTxt, y: warnTxt.y - 20, alpha: 0, delay: 650, duration: 320, onComplete: () => warnTxt.destroy() });
+        }
+        for (const px of xs) {
+          const rune = this.add
+            .image(px, WORLD_CONFIG.GROUND_Y - 2, 'vfx_blossom_rune')
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(0.55)
+            .setDepth(18);
+          this.tweens.add({ targets: rune, scale: 1.18, alpha: { from: 0.45, to: 1 }, yoyo: true, repeat: 2, duration: 260, onComplete: () => rune.destroy() });
+        }
+        this.time.delayedCall(820, () => {
+          if (this.currentMap !== 'map_thien_tien_dao') return;
+          this.cameras.main.shake(180, 0.008);
+          for (const px of xs) {
+            const burst = this.add
+              .image(px, WORLD_CONFIG.GROUND_Y + 6, 'vfx_blossom_burst')
+              .setOrigin(0.5, 1)
+              .setBlendMode(Phaser.BlendModes.SCREEN)
+              .setScale(0.35, 0.2)
+              .setDepth(50);
+            this.tweens.add({
+              targets: burst,
+              scaleX: 1.2,
+              scaleY: 1.15,
+              duration: 180,
+              ease: 'Cubic.easeOut',
+              onComplete: () => {
+                this.tweens.add({ targets: burst, alpha: 0, duration: 380, onComplete: () => burst.destroy() });
+              },
+            });
+            this.spawnBurstParticles(px, WORLD_CONFIG.GROUND_Y - 56, 0xf783ac, 14);
+          }
+        });
+      } else if (m.state === 'tail_sweep' && prevState !== 'tail_sweep' && m.mapId === this.currentMap && m.alive) {
+        this.cameras.main.shake(180, 0.009);
+        const ring = this.add
+          .image(m.x, m.y - 105, 'vfx_van_cot_spin')
+          .setTint(0xff8787)
+          .setBlendMode(Phaser.BlendModes.SCREEN)
+          .setScale(0.4)
+          .setDepth(50);
+        this.tweens.add({ targets: ring, scale: 1.75, angle: 360, alpha: 0, duration: 600, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+      } else if (m.state === 'heal' && prevState !== 'heal' && m.mapId === this.currentMap && m.alive) {
+        this.spawnBurstParticles(m.x, m.y - 30, 0x69db7c, 16);
       } else if ((m.state === 'attack' || m.state === 'skill') && prevState !== m.state && m.mapId === this.currentMap && m.alive) {
         vis.animCtrl?.triggerAttack(m.facing);
       }
@@ -1155,7 +1404,7 @@ export class GameScene extends Phaser.Scene {
       vis.hpBar.setVisible(show);
 
       if (show) {
-        const isBigBoss = m.type === 'dai_ma_vuong' || m.type === 'ma_ton_van_cot';
+        const isBigBoss = m.type === 'dai_ma_vuong' || m.type === 'ma_ton_van_cot' || m.type === 'cuu_vi_ho_tien';
         vis.sprite.setFlipX(m.facing === -1);
         const hpRatio = Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
         const newW = (isBigBoss ? 120 : 56) * hpRatio;
@@ -1168,6 +1417,12 @@ export class GameScene extends Phaser.Scene {
         } else if (m.type === 'ma_ton_van_cot') {
           activeBoss = {
             name: `MA TÔN VẠN CỐT – Cấm Địa Vạn Yêu (Giai đoạn ${m.bossPhase || 1}/3)`,
+            hp: m.hp,
+            maxHp: m.maxHp,
+          };
+        } else if (m.type === 'cuu_vi_ho_tien' && this.localX >= THAN_TIEN_DAO_CONFIG.BOSS_ARENA_START_X - 240) {
+          activeBoss = {
+            name: `CỬU VĨ HỒ TIÊN – Điện Cửu Vĩ (Phase ${m.bossPhase || 1}/3)`,
             hp: m.hp,
             maxHp: m.maxHp,
           };
@@ -1214,17 +1469,25 @@ export class GameScene extends Phaser.Scene {
       if (!entry) {
         if (pr.isBossProjectile) {
           const styleTex =
-            pr.projStyle === 'van_yeu_purple'
-              ? 'vfx_vanyeu_orb'
-              : pr.projStyle === 'lang_claw'
-                ? 'vfx_vanyeu_claw'
-                : pr.projStyle === 'nham_wave'
-                  ? 'vfx_vanyeu_wave'
-                  : pr.projStyle === 'huyet_slash'
-                    ? 'vfx_huyet_slash'
-                    : this.textures.exists('vfx_boss_demon_beam')
-                      ? 'vfx_boss_demon_beam'
-                      : 'vfx_boss_blast_orb';
+            pr.projStyle === 'wind_orb'
+              ? 'vfx_wind_orb'
+              : pr.projStyle === 'moon_orb'
+                ? 'vfx_moon_orb'
+                : pr.projStyle === 'petal_fan'
+                  ? 'vfx_petal_fan'
+                  : pr.projStyle === 'fox_fire'
+                    ? 'vfx_fox_fire'
+                    : pr.projStyle === 'van_yeu_purple'
+                      ? 'vfx_vanyeu_orb'
+                      : pr.projStyle === 'lang_claw'
+                        ? 'vfx_vanyeu_claw'
+                        : pr.projStyle === 'nham_wave'
+                          ? 'vfx_vanyeu_wave'
+                          : pr.projStyle === 'huyet_slash'
+                            ? 'vfx_huyet_slash'
+                            : this.textures.exists('vfx_boss_demon_beam')
+                              ? 'vfx_boss_demon_beam'
+                              : 'vfx_boss_blast_orb';
           const targetBossScale =
             pr.projStyle === 'van_yeu_purple'
               ? 1.15
@@ -1427,34 +1690,45 @@ export class GameScene extends Phaser.Scene {
   private createMonsterVisual(m: MonsterState): MonsterVisual {
     const isDaiMaVuong = m.type === 'dai_ma_vuong';
     const isMaTon = m.type === 'ma_ton_van_cot';
-    const isBigBoss = isDaiMaVuong || isMaTon;
+    const isCuuVi = m.type === 'cuu_vi_ho_tien';
+    const isBigBoss = isDaiMaVuong || isMaTon || isCuuVi;
     // Exact 3.0x Player displayed height (~104px * 3 = 312px) for Raid Bosses!
     const targetHeight = isDaiMaVuong
       ? 312
       : isMaTon
         ? 305
-        : m.type === 'cu_ma_nham_giap'
-          ? 196
-          : m.type === 'lang_ma_u_anh'
-            ? 122
-            : m.type === 'huyet_anh_yeu'
-              ? 82
-              : m.type === 'ma_thu'
-                ? 128
-                : m.type === 'soi_rung'
-                  ? 76
-                  : 54;
+        : isCuuVi
+          ? 275
+          : m.type === 'cu_ma_nham_giap'
+            ? 196
+            : m.type === 'tien_nu_hoa_dao'
+              ? 136
+              : m.type === 'gau_truc_dao_tac'
+                ? 116
+                : m.type === 'lang_ma_u_anh'
+                  ? 122
+                  : m.type === 'ho_ly_tieu' || m.type === 'tho_ngoc'
+                    ? 86
+                    : m.type === 'tinh_linh_may'
+                      ? 84
+                      : m.type === 'huyet_anh_yeu'
+                        ? 82
+                        : m.type === 'ma_thu'
+                          ? 128
+                          : m.type === 'soi_rung'
+                            ? 76
+                            : 54;
     const baseShadowScale = isBigBoss
       ? 2.25
       : m.type === 'cu_ma_nham_giap'
         ? 1.55
         : m.type === 'lang_ma_u_anh'
           ? 1.25
-          : m.type === 'ma_thu'
+          : m.type === 'gau_truc_dao_tac' || m.type === 'ma_thu'
             ? 1.05
             : m.type === 'soi_rung'
               ? 0.9
-              : 0.65;
+              : 0.7;
     const shadow = this.add
       .image(m.x, WORLD_CONFIG.GROUND_Y - 4, 'shadow_ellipse')
       .setScale(baseShadowScale, isBigBoss ? 1.5 : baseShadowScale)
@@ -1465,9 +1739,11 @@ export class GameScene extends Phaser.Scene {
       ? 'boss_dai_ma_vuong_sheet'
       : isMaTon
         ? 'boss_ma_ton_van_cot'
-        : m.type === 'huyet_anh_yeu'
-          ? 'mob_huyet_anh_yeu_0'
-          : `mob_${m.type}`;
+        : isCuuVi
+          ? 'boss_cuu_vi_ho_tien'
+          : m.type === 'huyet_anh_yeu'
+            ? 'mob_huyet_anh_yeu_0'
+            : `mob_${m.type}`;
     const animKey = isDaiMaVuong
       ? rawKey
       : m.type === 'huyet_anh_yeu'
@@ -1488,30 +1764,40 @@ export class GameScene extends Phaser.Scene {
     const baseScale = (targetHeight * padComp) / Math.max(1, isDaiMaVuong ? 360 : sprite.height);
     sprite.setScale(baseScale);
 
-    const labelY = isBigBoss ? 324 : m.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
-    const barY = isBigBoss ? 306 : m.type === 'huyet_anh_yeu' ? 46 : targetHeight + 8;
+    const labelY = isBigBoss ? (isCuuVi ? 295 : 324) : m.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
+    const barY = isBigBoss ? (isCuuVi ? 277 : 306) : m.type === 'huyet_anh_yeu' ? 46 : targetHeight + 8;
     const barW = isBigBoss ? 120 : 56;
 
     const nameText = this.add
       .text(
         m.x,
         m.y - labelY,
-        isDaiMaVuong ? '👹 ĐẠI MA VƯƠNG (BOSS)' : isMaTon ? '💀 MA TÔN VẠN CỐT (BOSS)' : m.name,
+        isDaiMaVuong
+          ? '👹 ĐẠI MA VƯƠNG (BOSS)'
+          : isMaTon
+            ? '💀 MA TÔN VẠN CỐT (BOSS)'
+            : isCuuVi
+              ? '🦊 CỬU VĨ HỒ TIÊN (BOSS)'
+              : m.name,
         {
           fontFamily: '"Segoe UI", sans-serif',
           fontSize: isBigBoss ? '15px' : '12.5px',
           fontStyle: 'bold',
           color: isDaiMaVuong
             ? '#ff8787'
-            : isMaTon
-              ? '#e599f7'
-              : m.type === 'huyet_anh_yeu'
-                ? '#faa2c1'
-                : m.type === 'cu_ma_nham_giap' || m.type === 'lang_ma_u_anh' || m.type === 'ma_thu'
-                  ? '#d0bfff'
-                  : m.type === 'soi_rung'
-                    ? '#ffd8a8'
-                    : '#b2f2bb',
+            : isCuuVi
+              ? '#ffdeeb'
+              : isMaTon
+                ? '#e599f7'
+                : m.type === 'tien_nu_hoa_dao' || m.type === 'huyet_anh_yeu'
+                  ? '#faa2c1'
+                  : m.type === 'tinh_linh_may'
+                    ? '#a5d8ff'
+                    : m.type === 'cu_ma_nham_giap' || m.type === 'lang_ma_u_anh' || m.type === 'ma_thu'
+                      ? '#d0bfff'
+                      : m.type === 'soi_rung' || m.type === 'ho_ly_tieu'
+                        ? '#ffd8a8'
+                        : '#b2f2bb',
           stroke: '#000000',
           strokeThickness: isBigBoss ? 4 : 3,
         }
@@ -2482,8 +2768,9 @@ export class GameScene extends Phaser.Scene {
 
     const wasOnGround = this.onGround;
     this.onGround = false;
-    if (this.currentMap === 'rung_linh_thu' && this.localVy >= 0 && !this.isFlying && !this.isMounted) {
-      for (const plat of this.platforms) {
+    const activePlats = this.currentMap === 'rung_linh_thu' ? this.platforms : this.currentMap === 'map_thien_tien_dao' ? this.ttdPlatforms : [];
+    if (activePlats.length > 0 && this.localVy >= 0 && !this.isFlying && !this.isMounted) {
+      for (const plat of activePlats) {
         const withinX = Math.abs(this.localX - plat.x) <= plat.width * 0.5;
         if (withinX && prevY <= plat.y + 4 && this.localY >= plat.y) {
           this.localY = plat.y;
@@ -2525,10 +2812,16 @@ export class GameScene extends Phaser.Scene {
       this.targetArrow.setVisible(false);
     }
 
-    // Map portal transition check (Làng Linh Thú ↔ Rừng Linh Thú ↔ Cấm Địa Vạn Yêu ↔ Cấm Địa Ma Thú)
+    // Map portal transition check (incl. Sky Flight UP from Làng Linh Thú -> Thần Tiên Đảo!)
     const now = this.time.now;
     if (this.selfPlayer.alive && now - this.lastPortalAt > 800) {
-      if (this.currentMap === 'rung_linh_thu' && this.localX <= VILLAGE_NPCS.FOREST_PORTAL_TO_VILLAGE_X + 12) {
+      if (this.currentMap === 'lang_linh_thu' && this.localY <= THAN_TIEN_DAO_CONFIG.VILLAGE_SKY_PORTAL_Y) {
+        this.lastPortalAt = now;
+        gameSocket.changeMap('map_thien_tien_dao');
+      } else if (this.currentMap === 'map_thien_tien_dao' && this.localX <= THAN_TIEN_DAO_CONFIG.PORTAL_TO_VILLAGE_X + 18) {
+        this.lastPortalAt = now;
+        gameSocket.changeMap('lang_linh_thu');
+      } else if (this.currentMap === 'rung_linh_thu' && this.localX <= VILLAGE_NPCS.FOREST_PORTAL_TO_VILLAGE_X + 12) {
         this.lastPortalAt = now;
         gameSocket.changeMap('lang_linh_thu');
       } else if (this.currentMap === 'rung_linh_thu' && this.localX >= VILLAGE_NPCS.FOREST_PORTAL_TO_BOSS_X - 18) {
@@ -2546,6 +2839,20 @@ export class GameScene extends Phaser.Scene {
       } else if (this.currentMap === 'cam_dia_ma_thu' && this.localX <= VILLAGE_NPCS.BOSS_PORTAL_TO_FOREST_X + 14) {
         this.lastPortalAt = now;
         gameSocket.changeMap('cam_dia_van_yeu');
+      }
+    }
+
+    // Animate Thần Tiên Đảo waterfalls, drifting clouds & swaying lanterns at 60 FPS
+    if (this.currentMap === 'map_thien_tien_dao') {
+      for (const wf of this.ttdWaterfalls) {
+        wf.tilePositionY -= 84 * dt;
+      }
+      for (const cl of this.ttdClouds) {
+        cl.obj.x -= cl.speed * dt;
+        if (cl.obj.x < -160) cl.obj.x = THAN_TIEN_DAO_CONFIG.WIDTH + 160;
+      }
+      for (let i = 0; i < this.ttdLanterns.length; i++) {
+        this.ttdLanterns[i].setAngle(Math.sin(this.animClock * 0.0025 + i) * 7);
       }
     }
 
@@ -2891,21 +3198,32 @@ export class GameScene extends Phaser.Scene {
         if (!vis.alive || vis.mapId !== this.currentMap) continue;
         const isRaidBoss = vis.type === 'dai_ma_vuong';
         const isMaTon = vis.type === 'ma_ton_van_cot';
+        const isCuuVi = vis.type === 'cuu_vi_ho_tien';
         const targetHeight = isRaidBoss
           ? 285
           : isMaTon
             ? 305
-            : vis.type === 'cu_ma_nham_giap'
-              ? 196
-              : vis.type === 'lang_ma_u_anh'
-                ? 122
-                : vis.type === 'huyet_anh_yeu'
-                  ? 82
-                  : vis.type === 'ma_thu'
-                    ? 128
-                    : vis.type === 'soi_rung'
-                      ? 76
-                      : 54;
+            : isCuuVi
+              ? 275
+              : vis.type === 'cu_ma_nham_giap'
+                ? 196
+                : vis.type === 'tien_nu_hoa_dao'
+                  ? 136
+                  : vis.type === 'gau_truc_dao_tac'
+                    ? 116
+                    : vis.type === 'lang_ma_u_anh'
+                      ? 122
+                      : vis.type === 'ho_ly_tieu' || vis.type === 'tho_ngoc'
+                        ? 86
+                        : vis.type === 'tinh_linh_may'
+                          ? 84
+                          : vis.type === 'huyet_anh_yeu'
+                            ? 82
+                            : vis.type === 'ma_thu'
+                              ? 128
+                              : vis.type === 'soi_rung'
+                                ? 76
+                                : 54;
         const nx = Phaser.Math.Linear(vis.sprite.x, vis.targetX, Math.min(1, dt * 12));
         const ny = vis.type === 'huyet_anh_yeu' ? Phaser.Math.Linear(vis.sprite.y, vis.targetY, Math.min(1, dt * 10)) : vis.targetY;
         const nowMs = this.time.now;
@@ -3145,9 +3463,9 @@ export class GameScene extends Phaser.Scene {
             });
           }
 
-          const barHalf = isMaTon ? 60 : 28;
-          const labelOff = isMaTon ? 324 : vis.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
-          const barOff = isMaTon ? 306 : vis.type === 'huyet_anh_yeu' ? 46 : targetHeight + 8;
+          const barHalf = isMaTon || isCuuVi ? 60 : 28;
+          const labelOff = isMaTon ? 324 : isCuuVi ? 295 : vis.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
+          const barOff = isMaTon ? 306 : isCuuVi ? 277 : vis.type === 'huyet_anh_yeu' ? 46 : targetHeight + 8;
           vis.nameText.setPosition(tf.x, tf.y - labelOff);
           vis.hpBg.setPosition(tf.x, tf.y - barOff);
           vis.hpTrail.setPosition(tf.x - barHalf, tf.y - barOff);

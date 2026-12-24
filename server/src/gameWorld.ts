@@ -35,6 +35,7 @@ import {
   WORLD_CONFIG,
   WorldSnapshot,
 } from '../../shared/types';
+import { THAN_TIEN_DAO_CONFIG } from '../../shared/thanTienDaoConfig';
 
 import { accountStore, ENABLE_ADMIN_TEST } from './accountStore';
 
@@ -94,7 +95,7 @@ export interface GameWorldCallbacks {
   onChat: (msg: ChatMessage) => void;
 }
 
-const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; mapId: MapId; x: number }> = [
+const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; mapId: MapId; x: number; y?: number }> = [
   // 6 Slime (Rừng Linh Thú)
   { type: 'slime', mapId: 'rung_linh_thu', x: 460 },
   { type: 'slime', mapId: 'rung_linh_thu', x: 600 },
@@ -123,6 +124,13 @@ const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; mapId: MapId; x: number }> = 
   { type: 'ma_ton_van_cot', mapId: 'cam_dia_van_yeu', x: 1840 },
   // WORLD RAID BOSS: ĐẠI MA VƯƠNG (Cấm Địa Ma Thú, xRatio = 0.68 -> 1224)
   { type: 'dai_ma_vuong', mapId: 'cam_dia_ma_thu', x: 1224 },
+  // THẦN TIÊN ĐẢO (Data-driven spawns across Zones B, C, D, E)
+  ...THAN_TIEN_DAO_CONFIG.SPAWNS.map((s) => ({
+    type: s.type,
+    mapId: THAN_TIEN_DAO_CONFIG.MAP_ID as MapId,
+    x: s.x,
+    y: s.y,
+  })),
 ];
 
 export class GameWorld {
@@ -152,14 +160,23 @@ export class GameWorld {
         type: spawn.type,
         name: def.name,
         x: spawn.x,
-        y: spawn.type === 'huyet_anh_yeu' ? WORLD_CONFIG.GROUND_Y - 125 : WORLD_CONFIG.GROUND_Y,
+        y:
+          typeof spawn.y === 'number'
+            ? spawn.y
+            : spawn.type === 'huyet_anh_yeu'
+              ? WORLD_CONFIG.GROUND_Y - 125
+              : spawn.type === 'tinh_linh_may'
+                ? WORLD_CONFIG.GROUND_Y - 150
+                : spawn.type === 'tien_nu_hoa_dao'
+                  ? WORLD_CONFIG.GROUND_Y - 160
+                  : WORLD_CONFIG.GROUND_Y,
         spawnX: spawn.x,
         facing: -1,
         hp: def.maxHp,
         maxHp: def.maxHp,
         alive: true,
         state: 'idle',
-        bossPhase: spawn.type === 'ma_ton_van_cot' ? 1 : undefined,
+        bossPhase: spawn.type === 'ma_ton_van_cot' || spawn.type === 'cuu_vi_ho_tien' ? 1 : undefined,
         patrolDir: index % 2 === 0 ? 1 : -1,
         patrolTimer: 1500 + Math.random() * 2000,
         lastAttackAt: 0,
@@ -545,9 +562,21 @@ export class GameWorld {
     player.vy = 0;
 
     if (targetMap === 'lang_linh_thu') {
-      player.x = VILLAGE_NPCS.PORTAL_TO_FOREST_X - 75;
-      player.facing = -1;
+      if (prevMap === 'map_thien_tien_dao') {
+        player.x = 900;
+        player.y = 260;
+        player.facing = 1;
+      } else {
+        player.x = VILLAGE_NPCS.PORTAL_TO_FOREST_X - 75;
+        player.facing = -1;
+      }
       player.hp = player.maxHp; // Heal on entering safe village
+    } else if (targetMap === 'map_thien_tien_dao') {
+      player.x = THAN_TIEN_DAO_CONFIG.SPAWN_X;
+      player.y = WORLD_CONFIG.GROUND_Y;
+      player.facing = 1;
+      player.hp = player.maxHp;
+      this.pushSystemMessage(`☁️ ${player.name} đã bay lên Thần Tiên Đảo – Bến Mây (Khu An Toàn)!`);
     } else if (targetMap === 'cam_dia_van_yeu') {
       if (prevMap === 'cam_dia_ma_thu') {
         player.x = VILLAGE_NPCS.VANYEU_PORTAL_TO_BOSS_X - 110;
@@ -981,17 +1010,26 @@ export class GameWorld {
         m.alive = true;
         m.hp = def.maxHp;
         m.x = m.spawnX;
-        m.y = WORLD_CONFIG.GROUND_Y;
+        m.y =
+          m.type === 'huyet_anh_yeu'
+            ? WORLD_CONFIG.GROUND_Y - 125
+            : m.type === 'tinh_linh_may'
+              ? WORLD_CONFIG.GROUND_Y - 150
+              : m.type === 'tien_nu_hoa_dao'
+                ? WORLD_CONFIG.GROUND_Y - 160
+                : WORLD_CONFIG.GROUND_Y;
         m.state = 'idle';
         m.respawnAt = undefined;
       }
-      this.pushSystemMessage(`[ADMIN] Đã hồi sinh toàn bộ 15 quái vật tại Rừng Linh Thú!`);
+      this.pushSystemMessage(`[ADMIN] Đã hồi sinh toàn bộ quái vật & Boss trên tất cả các map!`);
     } else if (action === 'teleport_village') {
       this.changeMap(socketId, 'lang_linh_thu');
     } else if (action === 'teleport_forest') {
       this.changeMap(socketId, 'rung_linh_thu');
     } else if (action === 'teleport_van_yeu') {
       this.changeMap(socketId, 'cam_dia_van_yeu');
+    } else if (action === 'teleport_thien_tien_dao') {
+      this.changeMap(socketId, 'map_thien_tien_dao');
     } else if (action === 'teleport_boss') {
       this.changeMap(socketId, 'cam_dia_ma_thu');
     } else if (
@@ -1298,7 +1336,17 @@ export class GameWorld {
   ): void {
     if (!monster.alive) return;
     const now = Date.now();
-    monster.hp = Math.max(0, monster.hp - damage);
+    // Gấu Trúc Đạo Tặc front bamboo-staff guard reduces frontal damage by 30%!
+    let finalDamage = damage;
+    if (
+      monster.type === 'gau_truc_dao_tac' &&
+      now >= monster.hitStunUntil &&
+      Math.sign(attacker.x - monster.x) === monster.facing
+    ) {
+      finalDamage = Math.max(1, Math.round(damage * 0.7));
+    }
+
+    monster.hp = Math.max(0, monster.hp - finalDamage);
     monster.contributors.set(attacker.id, now);
     monster.aggroTargetId = attacker.id;
     monster.aggroExpiresAt = now + 9000;
@@ -1306,11 +1354,15 @@ export class GameWorld {
     attacker.lastCombatAt = now;
 
     // NRO-style hit-stun + physical knockback (Raid Bosses resist hit-stun & heavy knockback)
-    const isBoss = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot';
+    const isBoss =
+      monster.type === 'dai_ma_vuong' ||
+      monster.type === 'ma_ton_van_cot' ||
+      monster.type === 'cuu_vi_ho_tien';
     const pushDir = monster.x >= attacker.x ? 1 : -1;
     const kb = isBoss ? 5 : skill === 'blast' ? 28 : 18;
     const mapW = MAP_CONFIGS[monster.mapId].width;
-    monster.x = Math.max(120, Math.min(mapW - 120, monster.x + pushDir * kb));
+    const minX = monster.mapId === 'map_thien_tien_dao' ? THAN_TIEN_DAO_CONFIG.SAFE_ZONE_MAX_X + 40 : 120;
+    monster.x = Math.max(minX, Math.min(mapW - 120, monster.x + pushDir * kb));
     if (!isBoss) {
       monster.hitStunUntil = now + (skill === 'blast' ? 210 : 160);
       monster.state = 'hit';
@@ -1322,7 +1374,7 @@ export class GameWorld {
       targetType: 'monster',
       targetId: monster.id,
       attackerId: attacker.id,
-      amount: damage,
+      amount: finalDamage,
       x: Math.round(monster.x),
       y: Math.round(monster.y - MONSTER_DEFINITIONS[monster.type].height * 0.85),
       isCrit,
@@ -1353,7 +1405,10 @@ export class GameWorld {
     const def = MONSTER_DEFINITIONS[monster.type];
     monster.alive = false;
     monster.state = 'dead';
-    const isBoss = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot';
+    const isBoss =
+      monster.type === 'dai_ma_vuong' ||
+      monster.type === 'ma_ton_van_cot' ||
+      monster.type === 'cuu_vi_ho_tien';
     monster.respawnAt = now + (isBoss ? 60000 : WORLD_CONFIG.MONSTER_RESPAWN_MS);
 
     this.grantRewards(killer, def.exp, def.gold);
@@ -1365,6 +1420,18 @@ export class GameWorld {
       killer.gems = (killer.gems || 0) + 12;
       this.persistPlayer(killer);
       this.pushSystemMessage(`💀 THẦN TÍCH CẤM ĐỊA! ${killer.name} đã tiêu diệt MA TÔN VẠN CỐT! (+2.200 EXP, +1.000 Vàng, +12 💎)`);
+    } else if (monster.type === 'cuu_vi_ho_tien') {
+      killer.gems = (killer.gems || 0) + 16;
+      this.persistPlayer(killer);
+      this.pushSystemMessage(`🌸 TIÊN GIỚI CHẤN ĐỘNG! ${killer.name} đã phong ấn BOSS CỬU VĨ HỒ TIÊN! (+2.600 EXP, +1.400 Vàng, +16 💎)`);
+    }
+
+    // Data-driven material drops for Thần Tiên Đảo
+    const dropEntry = THAN_TIEN_DAO_CONFIG.DROPS[monster.type];
+    if (dropEntry && Math.random() <= dropEntry.chance) {
+      killer.gold += dropEntry.goldValue;
+      this.persistPlayer(killer);
+      this.pushSystemMessage(`✨ [Thần Tiên Đảo] ${killer.name} nhận được [${dropEntry.itemName}] (+${dropEntry.goldValue} Vàng)!`);
     }
     this.updateQuestProgressForKill(killer, monster.type);
 
@@ -1608,7 +1675,14 @@ export class GameWorld {
           monster.alive = true;
           monster.hp = def.maxHp;
           monster.x = monster.spawnX;
-          monster.y = monster.type === 'huyet_anh_yeu' ? WORLD_CONFIG.GROUND_Y - 125 : WORLD_CONFIG.GROUND_Y;
+          monster.y =
+            monster.type === 'huyet_anh_yeu'
+              ? WORLD_CONFIG.GROUND_Y - 125
+              : monster.type === 'tinh_linh_may'
+                ? WORLD_CONFIG.GROUND_Y - 150
+                : monster.type === 'tien_nu_hoa_dao'
+                  ? WORLD_CONFIG.GROUND_Y - 160
+                  : WORLD_CONFIG.GROUND_Y;
           monster.state = 'idle';
           monster.respawnAt = undefined;
           monster.hitStunUntil = 0;
@@ -1634,14 +1708,32 @@ export class GameWorld {
       }
 
       const def = MONSTER_DEFINITIONS[monster.type];
-      const mapPlayers = activePlayers.filter((p) => p.mapId === monster.mapId);
-      const isRaidBoss = monster.type === 'dai_ma_vuong' || monster.type === 'ma_ton_van_cot';
-      const isFlyMob = monster.type === 'huyet_anh_yeu';
+      const mapPlayers = activePlayers.filter(
+        (p) =>
+          p.mapId === monster.mapId &&
+          !(p.mapId === 'map_thien_tien_dao' && p.x < THAN_TIEN_DAO_CONFIG.SAFE_ZONE_MAX_X)
+      );
+      const isRaidBoss =
+        monster.type === 'dai_ma_vuong' ||
+        monster.type === 'ma_ton_van_cot' ||
+        monster.type === 'cuu_vi_ho_tien';
+      const isFlyMob =
+        monster.type === 'huyet_anh_yeu' ||
+        monster.type === 'tinh_linh_may' ||
+        monster.type === 'tien_nu_hoa_dao';
 
-      // Compute 3-phase state for Ma Tôn Vạn Cốt
+      // Compute 3-phase state for Ma Tôn Vạn Cốt & Cửu Vĩ Hồ Tiên
       if (monster.type === 'ma_ton_van_cot') {
         const ratio = monster.hp / Math.max(1, monster.maxHp);
         monster.bossPhase = ratio <= 0.3 ? 3 : ratio <= 0.7 ? 2 : 1;
+      } else if (monster.type === 'cuu_vi_ho_tien') {
+        const ratio = monster.hp / Math.max(1, monster.maxHp);
+        monster.bossPhase =
+          ratio <= THAN_TIEN_DAO_CONFIG.BOSS_PHASES.PHASE_3_HP_RATIO
+            ? 3
+            : ratio <= THAN_TIEN_DAO_CONFIG.BOSS_PHASES.PHASE_2_HP_RATIO
+              ? 2
+              : 1;
       }
 
       // NRO Hit-stun pause: briefly flinch on impact before resuming movement/counterattack
@@ -1700,6 +1792,319 @@ export class GameWorld {
         }
 
         if (now < monster.actionAnimUntil) {
+          continue;
+        }
+
+        // === BOSS CỬU VĨ HỒ TIÊN (3-PHASE AI — Điện Cửu Vĩ!) ===
+        if (monster.type === 'cuu_vi_ho_tien') {
+          const phase = monster.bossPhase || 1;
+          const speedMult = phase === 3 ? 1.38 : phase === 2 ? 1.18 : 1.0;
+
+          // Phase 3 (<30% HP): Telegraphed Fox-Blink + Phantom Clone Burst!
+          if (phase >= 3 && now - monster.lastBlastAt >= 6400) {
+            monster.lastBlastAt = now;
+            monster.state = 'fox_clone';
+            monster.skillTargetX = Math.round(target.x);
+            monster.actionAnimUntil = now + 1500;
+            const bossRef = monster;
+            const cx = monster.skillTargetX;
+            setTimeout(() => {
+              if (!bossRef.alive) return;
+              const blinkX = Math.max(THAN_TIEN_DAO_CONFIG.BOSS_ARENA_START_X + 140, Math.min(5020, cx + (bossRef.x > cx ? -160 : 160)));
+              bossRef.x = blinkX;
+              const zones = [cx - 150, cx, cx + 150];
+              for (const p of this.players.values()) {
+                if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                if (zones.some((zx) => Math.abs(p.x - zx) <= 62)) {
+                  this.damagePlayer(p, bossRef, THAN_TIEN_DAO_CONFIG.BOSS_PHASES.CLONE_BURST_DAMAGE);
+                }
+              }
+            }, THAN_TIEN_DAO_CONFIG.BOSS_PHASES.BLOSSOM_WARNING_MS);
+            continue;
+          }
+
+          // Phase 2+ (<65% HP): 3 Sequential Peach Blossom Explosion Zones!
+          if (phase >= 2 && now - monster.lastBlastAt >= 5200) {
+            monster.lastBlastAt = now;
+            monster.state = 'blossom_burst';
+            monster.skillTargetX = Math.round(target.x);
+            monster.actionAnimUntil = now + 1350;
+            const bossRef = monster;
+            const cx = monster.skillTargetX;
+            setTimeout(() => {
+              if (!bossRef.alive) return;
+              const zones = [cx - 135, cx, cx + 135];
+              for (const p of this.players.values()) {
+                if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                if (zones.some((zx) => Math.abs(p.x - zx) <= 60)) {
+                  this.damagePlayer(p, bossRef, THAN_TIEN_DAO_CONFIG.BOSS_PHASES.BLOSSOM_DAMAGE);
+                }
+              }
+            }, THAN_TIEN_DAO_CONFIG.BOSS_PHASES.BLOSSOM_WARNING_MS);
+            continue;
+          }
+
+          // Phase 2+ close range: Nine-Tail Wide Sweep with Knockback!
+          if (phase >= 2 && Math.abs(dx) <= 220 && now - monster.lastAttackAt >= 2600) {
+            monster.lastAttackAt = now;
+            monster.state = 'tail_sweep';
+            monster.actionAnimUntil = now + 950;
+            const bossRef = monster;
+            const sweepDir = monster.facing;
+            setTimeout(() => {
+              if (!bossRef.alive) return;
+              for (const p of this.players.values()) {
+                if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                if (Math.abs(p.x - bossRef.x) <= 235 && Math.abs(p.y - bossRef.y) <= 130) {
+                  this.damagePlayer(p, bossRef, THAN_TIEN_DAO_CONFIG.BOSS_PHASES.TAIL_SWEEP_DAMAGE);
+                  p.x = Math.max(THAN_TIEN_DAO_CONFIG.BOSS_ARENA_START_X + 60, Math.min(5120, p.x + sweepDir * 85));
+                }
+              }
+            }, 340);
+            continue;
+          }
+
+          // Phase 1+ Ranged: 3-way Fox Fire Orb Spread!
+          if (Math.abs(dx) >= 175 && Math.abs(dx) <= 620 && now - monster.lastBlastAt >= 3900) {
+            monster.lastBlastAt = now;
+            monster.state = 'blast';
+            monster.actionAnimUntil = now + 960;
+            const bossRef = monster;
+            const castFacing = monster.facing;
+            const angles = [-0.22, 0, 0.22];
+            setTimeout(() => {
+              if (!bossRef.alive) return;
+              const startX = bossRef.x + castFacing * 72;
+              const startY = bossRef.y - 135;
+              const speed = 350;
+              for (const a of angles) {
+                const id = `proj_${this.nextProjectileId++}`;
+                this.projectiles.set(id, {
+                  id,
+                  ownerId: bossRef.id,
+                  isBossProjectile: true,
+                  projStyle: 'fox_fire',
+                  mapId: bossRef.mapId,
+                  classId: 'hoa_linh',
+                  skillLevel: 5,
+                  x: startX,
+                  y: startY,
+                  vx: Math.cos(a) * castFacing * speed,
+                  vy: Math.sin(a) * speed,
+                  facing: castFacing,
+                  color: '#ff6b9d',
+                  damage: THAN_TIEN_DAO_CONFIG.BOSS_PHASES.FOX_FIRE_DAMAGE,
+                  maxDistance: 740,
+                  traveled: 0,
+                  splashRadius: 0,
+                  hitIds: new Set(),
+                });
+              }
+            }, 340);
+            continue;
+          }
+
+          if (Math.abs(dx) <= def.attackRange) {
+            if (now - monster.lastAttackAt >= def.attackCooldownMs) {
+              monster.lastAttackAt = now;
+              monster.state = 'attack';
+              monster.actionAnimUntil = now + 620;
+              const bossRef = monster;
+              const targetId = target.id;
+              setTimeout(() => {
+                if (!bossRef.alive) return;
+                const liveTarget = this.players.get(targetId);
+                if (liveTarget && liveTarget.alive && liveTarget.mapId === bossRef.mapId && Math.abs(liveTarget.x - bossRef.x) <= def.attackRange + 50) {
+                  this.damagePlayer(liveTarget, bossRef, def.damage);
+                }
+              }, 240);
+            }
+          } else {
+            monster.state = 'chase';
+            monster.x += Math.sign(dx) * def.speed * speedMult * dt;
+          }
+          monster.x = Math.max(THAN_TIEN_DAO_CONFIG.BOSS_ARENA_START_X + 100, Math.min(5080, monster.x));
+          continue;
+        }
+
+        // === THẦN TIÊN ĐẢO — 5 DISTINCT MONSTER AIs ===
+        if (monster.type === 'tinh_linh_may') {
+          const desiredY = WORLD_CONFIG.GROUND_Y - 145 + Math.sin(now * 0.004 + monster.spawnX) * 26;
+          monster.y += (desiredY - monster.y) * Math.min(1, dt * 4);
+          if (Math.abs(dx) <= def.attackRange && now - monster.lastAttackAt >= def.attackCooldownMs) {
+            monster.lastAttackAt = now;
+            monster.state = 'skill';
+            monster.actionAnimUntil = now + 620;
+            const mobRef = monster;
+            const tx = target.x;
+            const ty = target.y - 45;
+            setTimeout(() => {
+              if (!mobRef.alive || Date.now() < mobRef.hitStunUntil) return;
+              const id = `proj_${this.nextProjectileId++}`;
+              const sx = mobRef.x + mobRef.facing * 32;
+              const sy = mobRef.y;
+              const dist = Math.max(10, Math.hypot(tx - sx, ty - sy));
+              this.projectiles.set(id, {
+                id,
+                ownerId: mobRef.id,
+                isBossProjectile: true,
+                projStyle: 'wind_orb',
+                mapId: mobRef.mapId,
+                classId: 'phong_anh',
+                skillLevel: 2,
+                x: sx,
+                y: sy,
+                vx: ((tx - sx) / dist) * 295,
+                vy: ((ty - sy) / dist) * 295,
+                facing: mobRef.facing,
+                color: '#74c0fc',
+                damage: def.damage,
+                maxDistance: 440,
+                traveled: 0,
+                splashRadius: 0,
+                hitIds: new Set(),
+              });
+            }, 280);
+          } else {
+            monster.state = 'chase';
+            const moveDir = Math.abs(dx) < 110 ? -Math.sign(dx) : Math.abs(dx) > 175 ? Math.sign(dx) : 0;
+            monster.x += (moveDir * def.speed + sepVx) * dt;
+          }
+          monster.x = Math.max(THAN_TIEN_DAO_CONFIG.SAFE_ZONE_MAX_X + 40, Math.min(5080, monster.x));
+          continue;
+        }
+
+        if (monster.type === 'tho_ngoc') {
+          if (Math.abs(dx) < 130) {
+            monster.state = 'chase';
+            monster.x += (-Math.sign(dx || 1) * def.speed * 1.15 + sepVx) * dt;
+          } else if (Math.abs(dx) <= def.attackRange && now - monster.lastAttackAt >= def.attackCooldownMs) {
+            monster.lastAttackAt = now;
+            monster.state = 'skill';
+            monster.actionAnimUntil = now + 580;
+            const mobRef = monster;
+            const tx = target.x;
+            const ty = target.y - 44;
+            setTimeout(() => {
+              if (!mobRef.alive || Date.now() < mobRef.hitStunUntil) return;
+              const id = `proj_${this.nextProjectileId++}`;
+              const sx = mobRef.x + mobRef.facing * 28;
+              const sy = mobRef.y - 36;
+              const dist = Math.max(10, Math.hypot(tx - sx, ty - sy));
+              this.projectiles.set(id, {
+                id,
+                ownerId: mobRef.id,
+                isBossProjectile: true,
+                projStyle: 'moon_orb',
+                mapId: mobRef.mapId,
+                classId: 'phong_anh',
+                skillLevel: 3,
+                x: sx,
+                y: sy,
+                vx: ((tx - sx) / dist) * 320,
+                vy: ((ty - sy) / dist) * 320 - 30,
+                facing: mobRef.facing,
+                color: '#ffe066',
+                damage: def.damage,
+                maxDistance: 460,
+                traveled: 0,
+                splashRadius: 0,
+                hitIds: new Set(),
+              });
+            }, 240);
+          } else {
+            monster.state = 'chase';
+            monster.x += (Math.sign(dx) * def.speed * 0.85 + sepVx) * dt;
+          }
+          monster.x = Math.max(THAN_TIEN_DAO_CONFIG.SAFE_ZONE_MAX_X + 40, Math.min(5080, monster.x));
+          continue;
+        }
+
+        if (monster.type === 'tien_nu_hoa_dao') {
+          const desiredY = WORLD_CONFIG.GROUND_Y - 155 + Math.sin(now * 0.0032 + monster.spawnX) * 20;
+          monster.y += (desiredY - monster.y) * Math.min(1, dt * 3.5);
+
+          if (now - monster.lastBlastAt >= 9000) {
+            let injuredAlly: ServerMonster | null = null;
+            for (const other of this.monsters.values()) {
+              if (
+                other.id !== monster.id &&
+                other.alive &&
+                other.mapId === monster.mapId &&
+                other.type !== 'cuu_vi_ho_tien' &&
+                other.hp < other.maxHp * 0.75 &&
+                Math.abs(other.x - monster.x) <= 340
+              ) {
+                injuredAlly = other;
+                break;
+              }
+            }
+            if (injuredAlly) {
+              monster.lastBlastAt = now;
+              monster.state = 'heal';
+              monster.actionAnimUntil = now + 750;
+              injuredAlly.hp = Math.min(injuredAlly.maxHp, injuredAlly.hp + Math.round(injuredAlly.maxHp * 0.18));
+              continue;
+            }
+          }
+
+          if (Math.abs(dx) <= 360 && now - monster.lastBlastAt >= 5400) {
+            monster.lastBlastAt = now;
+            monster.state = 'blossom_burst';
+            monster.skillTargetX = Math.round(target.x);
+            monster.actionAnimUntil = now + 1100;
+            const mobRef = monster;
+            const markX = monster.skillTargetX;
+            setTimeout(() => {
+              if (!mobRef.alive) return;
+              for (const p of this.players.values()) {
+                if (!p.alive || p.mapId !== mobRef.mapId) continue;
+                if (Math.abs(p.x - markX) <= 64 && p.y >= WORLD_CONFIG.GROUND_Y - 140) {
+                  this.damagePlayer(p, mobRef, Math.round(def.damage * 1.25));
+                }
+              }
+            }, 800);
+            continue;
+          }
+
+          if (Math.abs(dx) <= def.attackRange && now - monster.lastAttackAt >= def.attackCooldownMs) {
+            monster.lastAttackAt = now;
+            monster.state = 'skill';
+            monster.actionAnimUntil = now + 680;
+            const mobRef = monster;
+            const castFacing = monster.facing;
+            setTimeout(() => {
+              if (!mobRef.alive || Date.now() < mobRef.hitStunUntil) return;
+              for (const a of [-0.26, 0, 0.26]) {
+                const id = `proj_${this.nextProjectileId++}`;
+                this.projectiles.set(id, {
+                  id,
+                  ownerId: mobRef.id,
+                  isBossProjectile: true,
+                  projStyle: 'petal_fan',
+                  mapId: mobRef.mapId,
+                  classId: 'hoa_linh',
+                  skillLevel: 3,
+                  x: mobRef.x + castFacing * 36,
+                  y: mobRef.y - 10,
+                  vx: Math.cos(a) * castFacing * 315,
+                  vy: Math.sin(a) * 315 + 42,
+                  facing: castFacing,
+                  color: '#f783ac',
+                  damage: def.damage,
+                  maxDistance: 460,
+                  traveled: 0,
+                  splashRadius: 0,
+                  hitIds: new Set(),
+                });
+              }
+            }, 260);
+          } else {
+            monster.state = 'chase';
+            const moveDir = Math.abs(dx) < 150 ? -Math.sign(dx) : Math.abs(dx) > 250 ? Math.sign(dx) : 0;
+            monster.x += (moveDir * def.speed + sepVx) * dt;
+          }
+          monster.x = Math.max(THAN_TIEN_DAO_CONFIG.SAFE_ZONE_MAX_X + 40, Math.min(THAN_TIEN_DAO_CONFIG.BOSS_ARENA_START_X - 80, monster.x));
           continue;
         }
 
@@ -2001,7 +2406,12 @@ export class GameWorld {
       }
 
       const mapW = MAP_CONFIGS[monster.mapId].width;
-      monster.x = Math.max(120, Math.min(mapW - 120, monster.x));
+      const minX = monster.mapId === 'map_thien_tien_dao' ? THAN_TIEN_DAO_CONFIG.SAFE_ZONE_MAX_X + 40 : 120;
+      const maxX =
+        monster.mapId === 'map_thien_tien_dao' && monster.type !== 'cuu_vi_ho_tien'
+          ? THAN_TIEN_DAO_CONFIG.BOSS_ARENA_START_X - 60
+          : mapW - 120;
+      monster.x = Math.max(minX, Math.min(maxX, monster.x));
     }
   }
 

@@ -8,13 +8,19 @@ export type MonsterTypeId =
   | 'lang_ma_u_anh'
   | 'cu_ma_nham_giap'
   | 'huyet_anh_yeu'
-  | 'ma_ton_van_cot';
+  | 'ma_ton_van_cot'
+  | 'tinh_linh_may'
+  | 'ho_ly_tieu'
+  | 'gau_truc_dao_tac'
+  | 'tho_ngoc'
+  | 'tien_nu_hoa_dao'
+  | 'cuu_vi_ho_tien';
 
 export type SkillType = 'punch' | 'blast';
 
 export type StatUpgradeType = 'hp' | 'punch' | 'blast' | 'speed';
 
-export type MapId = 'lang_linh_thu' | 'rung_linh_thu' | 'cam_dia_van_yeu' | 'cam_dia_ma_thu';
+export type MapId = 'lang_linh_thu' | 'rung_linh_thu' | 'cam_dia_van_yeu' | 'cam_dia_ma_thu' | 'map_thien_tien_dao';
 
 export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
 
@@ -138,6 +144,7 @@ export type AdminActionType =
   | 'teleport_forest'
   | 'teleport_van_yeu'
   | 'teleport_boss'
+  | 'teleport_thien_tien_dao'
   | 'switch_class_thiet_quyen'
   | 'switch_class_phong_anh'
   | 'switch_class_hoa_linh';
@@ -218,6 +225,12 @@ export const MAP_CONFIGS: Record<MapId, { id: MapId; name: string; width: number
     id: 'cam_dia_ma_thu',
     name: 'Cấm Địa Ma Thú (Boss)',
     width: 1800,
+    safeZone: false,
+  },
+  map_thien_tien_dao: {
+    id: 'map_thien_tien_dao',
+    name: 'Thần Tiên Đảo',
+    width: 5200,
     safeZone: false,
   },
 };
@@ -892,6 +905,60 @@ export const QUEST_DEFINITIONS: QuestDefinition[] = [
     rewardGold: 180,
     rewardExp: 260,
   },
+  {
+    id: 'q_ttd_may',
+    title: '[Thần Tiên Đảo] Mây Nghịch Ngợm',
+    description: 'Bay lên trời từ Làng Linh Thú → hạ 4 Tinh Linh Mây ở Đồng Cỏ Bồng Bềnh.',
+    targetMonster: 'tinh_linh_may',
+    targetCount: 4,
+    rewardGold: 120,
+    rewardExp: 180,
+  },
+  {
+    id: 'q_ttd_ho_ly',
+    title: '[Thần Tiên Đảo] Cáo Tinh Quái',
+    description: 'Tiêu diệt 4 Hồ Ly Tiểu ở Đồng Cỏ Bồng Bềnh.',
+    targetMonster: 'ho_ly_tieu',
+    targetCount: 4,
+    rewardGold: 150,
+    rewardExp: 220,
+  },
+  {
+    id: 'q_ttd_gau_truc',
+    title: '[Thần Tiên Đảo] Đạo Tặc Cầu Tre',
+    description: 'Hạ gục 4 Gấu Trúc Đạo Tặc tại Cầu Hoa Anh Đào.',
+    targetMonster: 'gau_truc_dao_tac',
+    targetCount: 4,
+    rewardGold: 220,
+    rewardExp: 320,
+  },
+  {
+    id: 'q_ttd_tho_ngoc',
+    title: '[Thần Tiên Đảo] Ánh Trăng Trên Đảo',
+    description: 'Đánh bại 4 Thỏ Ngọc tại Cầu Hoa Anh Đào để thu Ngọc Trăng.',
+    targetMonster: 'tho_ngoc',
+    targetCount: 4,
+    rewardGold: 250,
+    rewardExp: 360,
+  },
+  {
+    id: 'q_ttd_tien_nu',
+    title: '[Thần Tiên Đảo] Hoa Đào Thức Tỉnh',
+    description: 'Hạ 2 Tiên Nữ Hoa Đào (Tinh Anh) tại Đình Nguyệt Quế.',
+    targetMonster: 'tien_nu_hoa_dao',
+    targetCount: 2,
+    rewardGold: 400,
+    rewardExp: 580,
+  },
+  {
+    id: 'q_ttd_cuu_vi',
+    title: '[Thần Tiên Đảo] Phong Ấn Cửu Vĩ',
+    description: 'Tiến vào Điện Cửu Vĩ và đánh bại Boss Cửu Vĩ Hồ Tiên!',
+    targetMonster: 'cuu_vi_ho_tien',
+    targetCount: 1,
+    rewardGold: 1500,
+    rewardExp: 2600,
+  },
 ];
 
 export const STAT_UPGRADE_CONFIGS: Record<StatUpgradeType, StatUpgradeConfig> = {
@@ -1208,6 +1275,91 @@ export const MONSTER_DEFINITIONS: Record<MonsterTypeId, MonsterDefinition> = {
     width: 175,
     height: 295,
   },
+  // === THẦN TIÊN ĐẢO (5 Quái AI riêng + Boss 3 Phase) ===
+  tinh_linh_may: {
+    id: 'tinh_linh_may',
+    name: 'Tinh Linh Mây',
+    maxHp: 180,
+    damage: 14,
+    exp: 42,
+    gold: 14,
+    speed: 88,
+    aggroRange: 380,
+    attackRange: 280,
+    attackCooldownMs: 2200,
+    width: 68,
+    height: 58,
+  },
+  ho_ly_tieu: {
+    id: 'ho_ly_tieu',
+    name: 'Hồ Ly Tiểu',
+    maxHp: 240,
+    damage: 18,
+    exp: 52,
+    gold: 18,
+    speed: 148,
+    aggroRange: 340,
+    attackRange: 76,
+    attackCooldownMs: 1150,
+    width: 74,
+    height: 62,
+  },
+  gau_truc_dao_tac: {
+    id: 'gau_truc_dao_tac',
+    name: 'Gấu Trúc Đạo Tặc',
+    maxHp: 540,
+    damage: 26,
+    exp: 98,
+    gold: 30,
+    speed: 78,
+    aggroRange: 330,
+    attackRange: 96,
+    attackCooldownMs: 1650,
+    width: 92,
+    height: 112,
+  },
+  tho_ngoc: {
+    id: 'tho_ngoc',
+    name: 'Thỏ Ngọc',
+    maxHp: 320,
+    damage: 22,
+    exp: 78,
+    gold: 26,
+    speed: 132,
+    aggroRange: 390,
+    attackRange: 270,
+    attackCooldownMs: 1900,
+    width: 66,
+    height: 76,
+  },
+  tien_nu_hoa_dao: {
+    id: 'tien_nu_hoa_dao',
+    name: 'Tiên Nữ Hoa Đào (Tinh Anh)',
+    maxHp: 1250,
+    damage: 32,
+    exp: 220,
+    gold: 68,
+    speed: 96,
+    aggroRange: 440,
+    attackRange: 330,
+    attackCooldownMs: 2400,
+    width: 96,
+    height: 124,
+  },
+  cuu_vi_ho_tien: {
+    id: 'cuu_vi_ho_tien',
+    name: 'Cửu Vĩ Hồ Tiên',
+    maxHp: 22000,
+    damage: 44,
+    exp: 2600,
+    gold: 1400,
+    speed: 108,
+    aggroRange: 640,
+    attackRange: 155,
+    attackCooldownMs: 1600,
+    width: 195,
+    height: 265,
+  },
 };
 
 export interface PlayerState {
@@ -1264,7 +1416,7 @@ export interface MonsterState {
   hp: number;
   maxHp: number;
   alive: boolean;
-  state: 'idle' | 'walk' | 'chase' | 'attack' | 'blast' | 'skill' | 'spin' | 'ma_vuc' | 'hit' | 'dead';
+  state: 'idle' | 'walk' | 'chase' | 'attack' | 'blast' | 'skill' | 'spin' | 'ma_vuc' | 'heal' | 'blossom_burst' | 'tail_sweep' | 'fox_clone' | 'hit' | 'dead';
   bossPhase?: 1 | 2 | 3;
   skillTargetX?: number;
   respawnAt?: number;
@@ -1283,7 +1435,7 @@ export interface ProjectileState {
   id: string;
   ownerId: string;
   isBossProjectile?: boolean;
-  projStyle?: 'boss_crimson' | 'van_yeu_purple' | 'huyet_slash' | 'nham_wave' | 'lang_claw';
+  projStyle?: 'boss_crimson' | 'van_yeu_purple' | 'huyet_slash' | 'nham_wave' | 'lang_claw' | 'wind_orb' | 'moon_orb' | 'petal_fan' | 'fox_fire';
   mapId: MapId;
   classId: MartialClassId;
   skillLevel: number;
