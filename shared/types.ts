@@ -1946,7 +1946,26 @@ export interface MonsterState {
   hp: number;
   maxHp: number;
   alive: boolean;
-  state: 'idle' | 'walk' | 'chase' | 'attack' | 'blast' | 'skill' | 'spin' | 'ma_vuc' | 'heal' | 'blossom_burst' | 'tail_sweep' | 'fox_clone' | 'hit' | 'dead';
+  state:
+    | 'idle'
+    | 'walk'
+    | 'chase'
+    | 'attack'
+    | 'blast'
+    | 'skill'
+    | 'spin'
+    | 'ma_vuc'
+    | 'heal'
+    | 'blossom_burst'
+    | 'tail_sweep'
+    | 'fox_clone'
+    | 'windup'
+    | 'dash_rush'
+    | 'jump_slam'
+    | 'teleport_strike'
+    | 'guard'
+    | 'hit'
+    | 'dead';
   bossPhase?: 1 | 2 | 3;
   skillTargetX?: number;
   respawnAt?: number;

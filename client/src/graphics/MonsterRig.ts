@@ -394,6 +394,8 @@ export class MonsterAnimController {
   public archetype: MonsterArchetype;
   public monsterType: MonsterTypeId;
   public exactSheet: boolean;
+  public boss10Sheet: boolean;
+  private jumpSlamElapsed = 0;
 
   private baseScale: number;
   private baseShadowScale: number;
@@ -418,11 +420,13 @@ export class MonsterAnimController {
     startY: number,
     baseScale: number,
     baseShadowScale: number,
-    exactSheet = false
+    exactSheet = false,
+    boss10Sheet = false
   ) {
     this.monsterType = type;
     this.archetype = getMonsterArchetype(type);
     this.exactSheet = exactSheet;
+    this.boss10Sheet = boss10Sheet;
     this.curX = startX;
     this.curY = startY;
     this.baseScale = baseScale;
@@ -543,6 +547,129 @@ export class MonsterAnimController {
         shadowScaleX: Math.max(0.32, this.baseShadowScale * (1 - alt / 340)),
         shadowAlpha: Math.max(0.18, 0.46 - alt / 550),
         triggerStepDust: false,
+        triggerStrikeVfx,
+        triggerWindupGlint,
+      };
+    }
+
+    // 1A. Doanh Trại 10-Pose Multi-Action Boss Spritesheets
+    // (0=Idle, 1=WalkA, 2=WalkB, 3=Windup, 4=DashRush, 5=HeavySlash, 6=JumpSlam, 7=UltimateCast, 8=GuardAura, 9=Hurt)
+    if (this.boss10Sheet) {
+      if (serverState === 'jump_slam') {
+        this.jumpSlamElapsed += dt;
+      } else {
+        this.jumpSlamElapsed = 0;
+      }
+
+      if (this.hitElapsed < 0.24 || serverState === 'hit') {
+        frameIndex = 9;
+        const hp = Math.max(0.25, 1 - this.hitElapsed / 0.24);
+        sx = this.baseScale * (1 - 0.08 * hp);
+        sy = this.baseScale * (1 + 0.09 * hp);
+        angleDeg = -facing * 9 * hp;
+      } else if (serverState === 'guard') {
+        frameIndex = 8;
+        this.strideClock += dt * 6;
+        sx = this.baseScale * (1 + Math.sin(this.strideClock) * 0.03);
+        sy = this.baseScale * (1 - Math.sin(this.strideClock) * 0.02);
+      } else if (serverState === 'windup') {
+        frameIndex = 3;
+        this.strideClock += dt * 26;
+        offX += Math.sin(this.strideClock) * 5;
+        sx = this.baseScale * 1.07;
+        sy = this.baseScale * 0.92;
+        if (!this.attackWindupFired) {
+          this.attackWindupFired = true;
+          triggerWindupGlint = true;
+        }
+      } else if (serverState === 'dash_rush') {
+        frameIndex = 4;
+        this.attackWindupFired = false;
+        this.strideClock += dt * 18;
+        offY = -Math.abs(Math.sin(this.strideClock)) * 10;
+        angleDeg = facing * 8;
+        sx = this.baseScale * 1.08;
+        sy = this.baseScale * 0.94;
+        triggerStepDust = true;
+      } else if (serverState === 'jump_slam') {
+        frameIndex = 6;
+        const p = Math.min(1, this.jumpSlamElapsed / 0.55);
+        offY = -Math.sin(p * Math.PI) * 128;
+        angleDeg = facing * (p < 0.5 ? -8 : 12);
+        sx = this.baseScale * (p > 0.85 ? 1.14 : 1.02);
+        sy = this.baseScale * (p > 0.85 ? 0.86 : 1.04);
+      } else if (serverState === 'teleport_strike') {
+        frameIndex = 7;
+        this.strideClock += dt * 20;
+        offX += Math.sin(this.strideClock) * 6;
+        sx = this.baseScale * 1.05;
+        sy = this.baseScale * 1.05;
+      } else if (serverState === 'blast') {
+        frameIndex = 7;
+        this.strideClock += dt * 10;
+        offY = -8 + Math.sin(this.strideClock) * 4;
+        sx = this.baseScale * 1.06;
+        sy = this.baseScale * 1.02;
+      } else if (this.attackActive) {
+        this.attackElapsed += dt;
+        if (this.attackElapsed < 0.16) {
+          frameIndex = 3;
+          if (!this.attackWindupFired) {
+            this.attackWindupFired = true;
+            triggerWindupGlint = true;
+          }
+          offX -= this.attackFacing * 16 * (this.attackElapsed / 0.16);
+        } else if (this.attackElapsed < 0.56) {
+          frameIndex = 5;
+          if (!this.attackStrikeFired) {
+            this.attackStrikeFired = true;
+            triggerStrikeVfx = true;
+            triggerStepDust = true;
+          }
+          const p = Math.min(1, (this.attackElapsed - 0.16) / 0.16);
+          offX += this.attackFacing * Phaser.Math.Linear(-16, 48, p);
+          angleDeg = this.attackFacing * 6;
+        } else if (this.attackElapsed < 0.72) {
+          frameIndex = 0;
+          const p = (this.attackElapsed - 0.56) / 0.16;
+          offX += this.attackFacing * Phaser.Math.Linear(48, 0, p);
+        } else {
+          this.attackActive = false;
+        }
+      } else if (isMoving) {
+        this.attackWindupFired = false;
+        this.strideClock += dt * (isChasing ? 9.5 : 6.5);
+        const stepIdx = Math.floor(this.strideClock);
+        frameIndex = stepIdx % 2 === 0 ? 1 : 2; // True 2-frame stride cycle!
+        const arc = Math.sin((this.strideClock - stepIdx) * Math.PI);
+        offY = -arc * (isChasing ? 16 : 10);
+        angleDeg = facing * (arc * 5.5 - 1.5);
+        if (stepIdx !== this.lastStepIndex) {
+          this.lastStepIndex = stepIdx;
+          triggerStepDust = true;
+        }
+      } else {
+        this.attackWindupFired = false;
+        frameIndex = 0;
+        this.strideClock += dt * 3.0;
+        const b = Math.sin(this.strideClock + this.phase);
+        offY = -Math.max(0, b) * 4;
+        sx = this.baseScale * (1 - b * 0.022);
+        sy = this.baseScale * (1 + b * 0.032);
+      }
+
+      const lift = Math.max(0, -offY);
+      return {
+        frameIndex,
+        x: this.curX + offX,
+        y: this.curY + offY,
+        scaleX: sx,
+        scaleY: sy,
+        angleDeg,
+        shadowX: this.curX + offX * 0.35,
+        shadowScaleX: Math.max(0.45, this.baseShadowScale * (1 - lift / 260)),
+        shadowAlpha: Math.max(0.2, 0.5 - lift / 360),
+        triggerStepDust,
         triggerStrikeVfx,
         triggerWindupGlint,
       };

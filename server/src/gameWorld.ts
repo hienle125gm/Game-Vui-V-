@@ -2650,6 +2650,265 @@ export class GameWorld {
           continue;
         }
 
+        // === 4 DOANH TRẠI BOSSES: AGGRESSIVE NRO-STYLE RUSH / JUMP-SLAM / TELEPORT-BACKSTAB / GUARD AI ===
+        if (
+          monster.type === 'dt_boss_thiet_khoi' ||
+          monster.type === 'dt_boss_thanh_phong' ||
+          monster.type === 'dt_boss_anh_sat' ||
+          monster.type === 'dt_boss_chien_than'
+        ) {
+          const mapW = MAP_CONFIGS[monster.mapId].width;
+          const dist = Math.abs(dx);
+          const rushDir: 1 | -1 = dx >= 0 ? 1 : -1;
+
+          // 1) BOSS 1: HỘ VỆ THIẾT KHÔI — Thiết Ngưu Lao Húc + Nhảy Đập Đất + Kim Cang Hộ Thể
+          if (monster.type === 'dt_boss_thiet_khoi') {
+            if (monster.hp < monster.maxHp * 0.55 && now - monster.lastBlastAt >= 8500) {
+              monster.lastBlastAt = now;
+              monster.state = 'guard';
+              monster.actionAnimUntil = now + 2600;
+              monster.hp = Math.min(monster.maxHp, monster.hp + Math.round(monster.maxHp * 0.04));
+              this.pushSystemMessage('🛡️ Hộ Vệ Thiết Khôi kích hoạt [KIM CANG HỘ THỂ]!');
+              continue;
+            }
+            if (dist >= 110 && dist <= 520 && now - monster.lastBlastAt >= 3600) {
+              monster.lastBlastAt = now;
+              monster.state = 'windup';
+              monster.actionAnimUntil = now + 1150;
+              const bossRef = monster;
+              const dashDir = rushDir;
+              // 380ms telegraph crouch -> 420ms high-speed bull charge rush across map!
+              setTimeout(() => {
+                if (!bossRef.alive) return;
+                bossRef.state = 'dash_rush';
+                bossRef.facing = dashDir;
+                const steps = 8;
+                const stepDist = 42;
+                let stepIdx = 0;
+                const rushTimer = setInterval(() => {
+                  stepIdx++;
+                  if (!bossRef.alive || stepIdx > steps) {
+                    clearInterval(rushTimer);
+                    return;
+                  }
+                  bossRef.x = Math.max(130, Math.min(mapW - 130, bossRef.x + dashDir * stepDist));
+                  for (const p of this.players.values()) {
+                    if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                    if (Math.abs(p.x - bossRef.x) <= 78 && Math.abs(p.y - bossRef.y) <= 105) {
+                      this.damagePlayer(p, bossRef, Math.round(def.damage * 1.25));
+                      p.x = Math.max(80, Math.min(mapW - 80, p.x + dashDir * 85));
+                    }
+                  }
+                }, 48);
+              }, 380);
+              continue;
+            }
+            if (dist <= 190 && now - monster.lastAttackAt >= 2600 && Math.random() < 0.45) {
+              monster.lastAttackAt = now;
+              monster.state = 'jump_slam';
+              monster.actionAnimUntil = now + 980;
+              const bossRef = monster;
+              const slamX = Math.max(140, Math.min(mapW - 140, target.x));
+              setTimeout(() => {
+                if (!bossRef.alive) return;
+                bossRef.x = slamX;
+                for (const p of this.players.values()) {
+                  if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                  if (Math.abs(p.x - bossRef.x) <= 165 && p.y >= WORLD_CONFIG.GROUND_Y - 110) {
+                    this.damagePlayer(p, bossRef, Math.round(def.damage * 1.4));
+                    p.x = Math.max(80, Math.min(mapW - 80, p.x + (p.x >= bossRef.x ? 1 : -1) * 95));
+                  }
+                }
+              }, 460);
+              continue;
+            }
+          }
+
+          // 2) BOSS 2: THỐNG LĨNH THANH PHONG — Tật Phong Lao Chém + Quạt 3 Kiếm Khí
+          if (monster.type === 'dt_boss_thanh_phong') {
+            if (dist >= 130 && dist <= 560 && now - monster.lastBlastAt >= 3200) {
+              monster.lastBlastAt = now;
+              const doDash = Math.random() < 0.58;
+              if (doDash) {
+                monster.state = 'windup';
+                monster.actionAnimUntil = now + 980;
+                const bossRef = monster;
+                const dashDir = rushDir;
+                setTimeout(() => {
+                  if (!bossRef.alive) return;
+                  bossRef.state = 'dash_rush';
+                  bossRef.facing = dashDir;
+                  let s = 0;
+                  const tmr = setInterval(() => {
+                    s++;
+                    if (!bossRef.alive || s > 7) {
+                      clearInterval(tmr);
+                      return;
+                    }
+                    bossRef.x = Math.max(130, Math.min(mapW - 130, bossRef.x + dashDir * 52));
+                    for (const p of this.players.values()) {
+                      if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                      if (Math.abs(p.x - bossRef.x) <= 84 && Math.abs(p.y - bossRef.y) <= 105) {
+                        this.damagePlayer(p, bossRef, Math.round(def.damage * 1.18));
+                      }
+                    }
+                  }, 42);
+                }, 280);
+                continue;
+              } else {
+                monster.state = 'blast';
+                monster.actionAnimUntil = now + 720;
+                const bossRef = monster;
+                const castDir = rushDir;
+                setTimeout(() => {
+                  if (!bossRef.alive) return;
+                  for (const spreadVy of [-70, 0, 70]) {
+                    const pid = `dtproj_${this.nextProjectileId++}`;
+                    this.projectiles.set(pid, {
+                      id: pid,
+                      ownerId: bossRef.id,
+                      isBossProjectile: true,
+                      projStyle: 'petal_fan',
+                      mapId: bossRef.mapId,
+                      classId: 'phong_anh',
+                      skillLevel: 4,
+                      x: bossRef.x + castDir * 52,
+                      y: bossRef.y - 95,
+                      vx: castDir * 520,
+                      vy: spreadVy,
+                      facing: castDir,
+                      color: '#38d9ff',
+                      damage: def.damage,
+                      maxDistance: 720,
+                      traveled: 0,
+                      splashRadius: 28,
+                      hitIds: new Set(),
+                    });
+                  }
+                }, 220);
+                continue;
+              }
+            }
+          }
+
+          // 3) BOSS 3: ẢNH SÁT MA ĐAO — Thuấn Bộ Dịch Chuyển Ám Sát Sau Lưng + Loạn Đao Lao Chém
+          if (monster.type === 'dt_boss_anh_sat') {
+            if (dist >= 120 && dist <= 650 && now - monster.lastBlastAt >= 3300) {
+              monster.lastBlastAt = now;
+              monster.state = 'teleport_strike';
+              monster.actionAnimUntil = now + 960;
+              const bossRef = monster;
+              const targetId = target.id;
+              setTimeout(() => {
+                if (!bossRef.alive) return;
+                const live = this.players.get(targetId);
+                if (!live || !live.alive || live.mapId !== bossRef.mapId) return;
+                // Teleport directly behind the player's back like Ninja Áo Tím!
+                const behindX = Math.max(130, Math.min(mapW - 130, live.x - live.facing * 72));
+                bossRef.x = behindX;
+                bossRef.facing = live.x >= behindX ? 1 : -1;
+                bossRef.state = 'attack';
+                if (Math.abs(live.x - bossRef.x) <= 135 && Math.abs(live.y - bossRef.y) <= 110) {
+                  this.damagePlayer(live, bossRef, Math.round(def.damage * 1.32));
+                }
+              }, 340);
+              continue;
+            }
+          }
+
+          // 4) BOSS 4: CHIẾN THẦN THIẾT MA — Trọng Giáp Lao Húc + Nhảy Dậm 3 Cột Lửa + Pháo Hủy Diệt
+          if (monster.type === 'dt_boss_chien_than') {
+            const phase = monster.bossPhase || 1;
+            const cd = phase >= 3 ? 3000 : phase === 2 ? 3600 : 4200;
+            if (dist <= 760 && now - monster.lastBlastAt >= cd) {
+              monster.lastBlastAt = now;
+              const roll = Math.random();
+              if (roll < 0.36 && dist >= 120) {
+                // Juggernaut Bull Rush!
+                monster.state = 'windup';
+                monster.actionAnimUntil = now + 1150;
+                const bossRef = monster;
+                const dashDir = rushDir;
+                setTimeout(() => {
+                  if (!bossRef.alive) return;
+                  bossRef.state = 'dash_rush';
+                  bossRef.facing = dashDir;
+                  let s = 0;
+                  const tmr = setInterval(() => {
+                    s++;
+                    if (!bossRef.alive || s > 8) {
+                      clearInterval(tmr);
+                      return;
+                    }
+                    bossRef.x = Math.max(140, Math.min(mapW - 140, bossRef.x + dashDir * 48));
+                    for (const p of this.players.values()) {
+                      if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                      if (Math.abs(p.x - bossRef.x) <= 95 && Math.abs(p.y - bossRef.y) <= 130) {
+                        this.damagePlayer(p, bossRef, Math.round(def.damage * 1.3));
+                        p.x = Math.max(80, Math.min(mapW - 80, p.x + dashDir * 95));
+                      }
+                    }
+                  }, 48);
+                }, 380);
+                continue;
+              } else if (roll < 0.68) {
+                // Leap Shockwave Slam (3 crimson pillars!)
+                monster.state = 'jump_slam';
+                monster.skillTargetX = Math.round(target.x);
+                monster.actionAnimUntil = now + 1250;
+                const bossRef = monster;
+                const cx = monster.skillTargetX;
+                setTimeout(() => {
+                  if (!bossRef.alive) return;
+                  bossRef.x = Math.max(160, Math.min(mapW - 160, cx));
+                  const pillars = [cx - 145, cx, cx + 145];
+                  for (const p of this.players.values()) {
+                    if (!p.alive || p.mapId !== bossRef.mapId) continue;
+                    if (pillars.some((px) => Math.abs(p.x - px) <= 68) && p.y >= WORLD_CONFIG.GROUND_Y - 150) {
+                      this.damagePlayer(p, bossRef, Math.round(def.damage * 1.38));
+                    }
+                  }
+                }, 620);
+                continue;
+              } else {
+                // Crimson Beam Volley (2–3 orbs!)
+                monster.state = 'blast';
+                monster.actionAnimUntil = now + 820;
+                const bossRef = monster;
+                const castDir = rushDir;
+                const count = phase >= 3 ? 3 : 2;
+                setTimeout(() => {
+                  if (!bossRef.alive) return;
+                  for (let k = 0; k < count; k++) {
+                    const pid = `dtproj_${this.nextProjectileId++}`;
+                    this.projectiles.set(pid, {
+                      id: pid,
+                      ownerId: bossRef.id,
+                      isBossProjectile: true,
+                      projStyle: 'boss_crimson',
+                      mapId: bossRef.mapId,
+                      classId: 'hoa_linh',
+                      skillLevel: 5,
+                      x: bossRef.x + castDir * 60,
+                      y: bossRef.y - 115,
+                      vx: castDir * (440 + k * 55),
+                      vy: count === 3 ? (k - 1) * 48 : (k === 0 ? -24 : 24),
+                      facing: castDir,
+                      color: '#ff3b5c',
+                      damage: def.damage,
+                      maxDistance: 780,
+                      traveled: 0,
+                      splashRadius: 85,
+                      hitIds: new Set(),
+                    });
+                  }
+                }, 260);
+                continue;
+              }
+            }
+          }
+        }
+
         // === MA TÔN VẠN CỐT (3-PHASE BOSS AI: Ma Vực, Vạn Cốt Ma Trảm, Chưởng Yêu Khí, Chém Lưỡi Hái!) ===
         if (monster.type === 'ma_ton_van_cot') {
           const phase = monster.bossPhase || 1;

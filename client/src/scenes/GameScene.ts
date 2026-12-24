@@ -256,6 +256,7 @@ export class GameScene extends Phaser.Scene {
     const dtBossSheets = ['dt_boss_thiet_khoi', 'dt_boss_thanh_phong', 'dt_boss_anh_sat', 'dt_boss_chien_than'];
     for (const k of dtBossSheets) {
       this.load.spritesheet(`sheet_${k}`, `/assets/doanhtrai/sheet_${k}.png`, { frameWidth: 320, frameHeight: 320 });
+      this.load.spritesheet(`sheet10_${k}`, `/assets/doanhtrai/sheet10_${k}.png`, { frameWidth: 320, frameHeight: 320 });
     }
   }
 
@@ -1517,6 +1518,47 @@ export class GameScene extends Phaser.Scene {
           });
         }
       } else if (
+        (m.state === 'windup' || m.state === 'dash_rush' || m.state === 'jump_slam' || m.state === 'teleport_strike' || m.state === 'guard') &&
+        prevState !== m.state &&
+        m.mapId === this.currentMap &&
+        m.alive
+      ) {
+        const calloutMap: Record<string, { text: string; color: string; bg: string }> = {
+          windup: { text: '⚠ BOSS ĐANG GỒNG LAO HÚC!', color: '#ffe066', bg: 'rgba(130, 30, 10, 0.92)' },
+          dash_rush: { text: '💨 LAO HÚC TỐC ĐỘ CAO!', color: '#ff8787', bg: 'rgba(150, 20, 20, 0.92)' },
+          jump_slam: { text: '💥 THIÊN ĐỊA CHẤN ĐỘNG!', color: '#ffd43b', bg: 'rgba(120, 40, 10, 0.92)' },
+          teleport_strike: { text: '🥷 THUẤN BỘ ÁM SÁT!', color: '#e599f7', bg: 'rgba(75, 16, 110, 0.92)' },
+          guard: { text: '🛡️ KIM CANG HỘ THỂ!', color: '#fff3bf', bg: 'rgba(110, 82, 12, 0.92)' },
+        };
+        const info = calloutMap[m.state];
+        if (info) {
+          const banner = this.add
+            .text(m.x, m.y - 230, info.text, {
+              fontFamily: '"Segoe UI", sans-serif',
+              fontSize: '13px',
+              fontStyle: 'bold',
+              color: info.color,
+              backgroundColor: info.bg,
+              padding: { x: 9, y: 3 },
+              stroke: '#000',
+              strokeThickness: 3,
+            })
+            .setOrigin(0.5)
+            .setDepth(64);
+          this.tweens.add({ targets: banner, y: banner.y - 24, alpha: 0, delay: 480, duration: 320, onComplete: () => banner.destroy() });
+        }
+        if (m.state === 'teleport_strike') {
+          this.spawnBurstParticles(vis.sprite.x, vis.sprite.y - 90, 0xcc5de8, 18);
+        } else if (m.state === 'jump_slam') {
+          this.time.delayedCall(460, () => {
+            if (this.currentMap !== m.mapId) return;
+            this.cameras.main.shake(220, 0.01);
+            this.spawnBurstParticles(m.skillTargetX || m.x, WORLD_CONFIG.GROUND_Y - 24, 0xff922b, 22);
+          });
+        } else if (m.state === 'dash_rush') {
+          this.cameras.main.shake(140, 0.006);
+        }
+      } else if (
         (m.state === 'attack' || m.state === 'skill' || m.state === 'blast') &&
         prevState !== m.state &&
         m.mapId === this.currentMap &&
@@ -1910,15 +1952,15 @@ export class GameScene extends Phaser.Scene {
       cuu_vi_ho_tien: 'wixel_sheet_cuu_vi_ho_tien',
       dt_linh_giap: 'sheet_dt_linh_giap',
       dt_cung_thu: 'sheet_dt_cung_thu',
-      dt_boss_thiet_khoi: 'sheet_dt_boss_thiet_khoi',
+      dt_boss_thiet_khoi: 'sheet10_dt_boss_thiet_khoi',
       dt_kiem_si: 'sheet_dt_kiem_si',
       dt_phap_su: 'sheet_dt_phap_su',
-      dt_boss_thanh_phong: 'sheet_dt_boss_thanh_phong',
+      dt_boss_thanh_phong: 'sheet10_dt_boss_thanh_phong',
       dt_thich_khach: 'sheet_dt_thich_khach',
-      dt_boss_anh_sat: 'sheet_dt_boss_anh_sat',
+      dt_boss_anh_sat: 'sheet10_dt_boss_anh_sat',
       dt_phan_than: 'sheet_dt_boss_anh_sat',
       dt_ve_binh: 'sheet_dt_ve_binh',
-      dt_boss_chien_than: 'sheet_dt_boss_chien_than',
+      dt_boss_chien_than: 'sheet10_dt_boss_chien_than',
     };
     const wixelKey = wixelLivingMap[m.type];
     const useWixelLiving = Boolean(wixelKey && this.textures.exists(wixelKey));
@@ -2025,7 +2067,9 @@ export class GameScene extends Phaser.Scene {
       baseShadowScale,
       phaseOffset: Math.random() * Math.PI * 2,
       bossRig: isDaiMaVuong ? new BossAnimationRig(baseScale) : undefined,
-      animCtrl: !isDaiMaVuong ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, useWixelLiving) : undefined,
+      animCtrl: !isDaiMaVuong
+        ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, useWixelLiving && !isDtBoss, isDtBoss)
+        : undefined,
       bossActionKind: 'none',
       bossActionStartedAt: 0,
       bossStrikeShakeDone: false,
@@ -2371,7 +2415,15 @@ export class GameScene extends Phaser.Scene {
     const mVis = this.monsterVisuals.get(data.monsterId);
     if (mVis) {
       const flyDir = data.x >= this.localX ? 1 : -1;
-      const ghostFrame = mVis.animCtrl ? (mVis.animCtrl.exactSheet ? 3 : mVis.type !== 'huyet_anh_yeu' ? 9 : 0) : 0;
+      const ghostFrame = mVis.animCtrl
+        ? mVis.animCtrl.boss10Sheet
+          ? 9
+          : mVis.animCtrl.exactSheet
+            ? 3
+            : mVis.type !== 'huyet_anh_yeu'
+              ? 9
+              : 0
+        : 0;
       const ghost = this.add
         .sprite(data.x, data.y, mVis.sprite.texture.key, ghostFrame)
         .setOrigin(0.5, 0.85)
@@ -3682,6 +3734,28 @@ export class GameScene extends Phaser.Scene {
           if (tf.triggerStepDust && nowMs - (vis.lastStepDustAt || 0) > 220) {
             vis.lastStepDustAt = nowMs;
             this.spawnDustCloud(tf.x - vis.facing * 16, WORLD_CONFIG.GROUND_Y, -vis.facing);
+          }
+
+          // Live high-speed ghost afterimages during Boss Dash Rush!
+          if (vis.state === 'dash_rush' && nowMs - (vis.lastAuraAt || 0) > 65) {
+            vis.lastAuraAt = nowMs;
+            const ghostTint =
+              vis.type === 'dt_boss_thanh_phong'
+                ? 0x38d9ff
+                : vis.type === 'dt_boss_anh_sat'
+                  ? 0xcc5de8
+                  : vis.type === 'dt_boss_chien_than'
+                    ? 0xff3b5c
+                    : 0xffa94d;
+            const after = this.add
+              .sprite(tf.x, tf.y, vis.sprite.texture.key, tf.frameIndex)
+              .setOrigin(vis.sprite.originX, vis.sprite.originY)
+              .setFlipX(vis.sprite.flipX)
+              .setScale(tf.scaleX, tf.scaleY)
+              .setTint(ghostTint)
+              .setAlpha(0.48)
+              .setDepth(27);
+            this.tweens.add({ targets: after, alpha: 0, duration: 220, onComplete: () => after.destroy() });
           }
 
           if (tf.triggerWindupGlint) {
