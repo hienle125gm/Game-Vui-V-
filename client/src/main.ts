@@ -58,6 +58,7 @@ let lbTab: 'speed' | 'power' = 'speed';
 let latestDoanhTraiInfo: DoanhTraiLobbyInfo | null = null;
 let latestLeaderboard: LeaderboardPayload | null = null;
 let contextTargetPlayer: PlayerState | null = null;
+let contextMenuOpenedAt = 0;
 let pendingInvite: SocialInvitePayload | null = null;
 let activeTradeView: TradeSessionView | null = null;
 let selectedTradeItemIndices = new Set<number>();
@@ -1402,6 +1403,7 @@ function hidePlayerContextMenu(): void {
 function showPlayerContextMenu(target: PlayerState, screenX: number, screenY: number): void {
   if (!latestSelfPlayer || target.id === latestSelfPlayer.id) return;
   contextTargetPlayer = target;
+  contextMenuOpenedAt = performance.now();
   pcmName.textContent = target.name;
   const clsName = CLASS_DEFINITIONS[target.classId]?.name || target.classId;
   pcmMeta.textContent = `Lv.${target.level} • ${clsName}`;
@@ -1987,6 +1989,7 @@ btnInviteDecline.addEventListener('click', () => {
   socialInviteToast.classList.add('hidden');
 });
 document.addEventListener('mousedown', (e) => {
+  if (performance.now() - contextMenuOpenedAt < 220) return;
   if (!playerContextMenu.classList.contains('hidden') && !playerContextMenu.contains(e.target as Node)) {
     hidePlayerContextMenu();
   }

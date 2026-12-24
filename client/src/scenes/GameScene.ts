@@ -1902,9 +1902,9 @@ export class GameScene extends Phaser.Scene {
         const scaleY = rect.height / Math.max(1, this.scale.height);
         this.hudBridge.onPlayerClick?.(vis.latestState, rect.left + pointer.x * scaleX, rect.top + pointer.y * scaleY);
       };
-      hitZone = this.add.zone(p.x, p.y - 52, 74, 114).setDepth(58).setInteractive({ useHandCursor: true });
+      hitZone = this.add.zone(p.x, p.y - 52, 84, 124).setDepth(65).setInteractive({ useHandCursor: true });
       hitZone.on('pointerdown', openMenu);
-      nameText.setInteractive({ useHandCursor: true }).on('pointerdown', openMenu);
+      nameText.setDepth(66).setInteractive({ useHandCursor: true }).on('pointerdown', openMenu);
       vis.hitZone = hitZone;
     }
 
