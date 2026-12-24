@@ -1360,7 +1360,12 @@ export class GameScene extends Phaser.Scene {
             onComplete: () => healRing.destroy(),
           });
         }
-      } else if ((m.state === 'attack' || m.state === 'skill') && prevState !== m.state && m.mapId === this.currentMap && m.alive) {
+      } else if (
+        (m.state === 'attack' || m.state === 'skill' || m.state === 'blast') &&
+        prevState !== m.state &&
+        m.mapId === this.currentMap &&
+        m.alive
+      ) {
         vis.animCtrl?.triggerAttack(m.facing);
       }
 
@@ -2166,20 +2171,22 @@ export class GameScene extends Phaser.Scene {
         .setScale(mVis.baseScale)
         .setTint(0xffcccc)
         .setDepth(28);
-      // NRO-style parabolic knockback tumble + smoke poof!
+      // NRO-style hurt freeze + parabolic knockback tumble (so Wixel Hurt face is clearly visible even on 1-shot!)
       this.tweens.add({
         targets: ghost,
-        x: data.x + flyDir * 95,
+        x: data.x + flyDir * 110,
         angle: flyDir * 115,
         alpha: 0,
-        duration: 480,
+        delay: 110,
+        duration: 540,
         ease: 'Cubic.easeOut',
         onComplete: () => ghost.destroy(),
       });
       this.tweens.add({
         targets: ghost,
-        y: data.y - 54,
-        duration: 210,
+        y: data.y - 58,
+        delay: 110,
+        duration: 240,
         ease: 'Quad.easeOut',
         yoyo: true,
       });

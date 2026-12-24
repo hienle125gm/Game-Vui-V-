@@ -51,7 +51,15 @@ const clientDistCandidates = [
 ];
 const clientDist = clientDistCandidates.find((p) => fs.existsSync(p));
 if (clientDist) {
-  app.use(express.static(clientDist));
+  app.use(
+    express.static(clientDist, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        }
+      },
+    })
+  );
 }
 
 app.get('/health', (_req, res) => {
@@ -60,6 +68,7 @@ app.get('/health', (_req, res) => {
 
 if (clientDist) {
   app.get('*', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.sendFile(path.join(clientDist, 'index.html'));
   });
 }

@@ -557,59 +557,62 @@ export class MonsterAnimController {
         sy = this.baseScale * (1 - Math.sin(this.strideClock) * 0.02);
       } else if (this.attackActive) {
         this.attackElapsed += dt;
-        if (this.attackElapsed < 0.18) {
+        if (this.attackElapsed < 0.16) {
           // Windup coil before strike
           frameIndex = 0;
           if (!this.attackWindupFired) {
             this.attackWindupFired = true;
             triggerWindupGlint = true;
           }
-          const p = this.attackElapsed / 0.18;
-          offX -= this.attackFacing * 15 * p;
-          sx = this.baseScale * (1 + 0.05 * p);
-          sy = this.baseScale * (1 - 0.05 * p);
-        } else if (this.attackElapsed < 0.46) {
-          // Exact hand-drawn Attack strike pose (Frame 2)!
+          const p = this.attackElapsed / 0.16;
+          offX -= this.attackFacing * 18 * p;
+          sx = this.baseScale * (1 + 0.06 * p);
+          sy = this.baseScale * (1 - 0.06 * p);
+        } else if (this.attackElapsed < 0.58) {
+          // Hold exact hand-drawn Wixel Attack pose (Frame 2) cleanly for 420ms so player clearly sees claw arc / staff smash / Moon Orb / Fox Fire!
           frameIndex = 2;
           if (!this.attackStrikeFired) {
             this.attackStrikeFired = true;
             triggerStepDust = !isBoss;
           }
-          const p = (this.attackElapsed - 0.18) / 0.28;
-          const ease = 1 - Math.pow(1 - Math.min(1, p * 1.6), 3);
-          offX += this.attackFacing * Phaser.Math.Linear(-15, isBoss ? 26 : 38, ease);
-          offY = -Math.sin(Math.min(1, p * 1.4) * Math.PI) * (isQuad ? 16 : isHop ? 12 : 6);
-        } else if (this.attackElapsed < 0.62) {
+          const p = (this.attackElapsed - 0.16) / 0.42;
+          const ease = 1 - Math.pow(1 - Math.min(1, p * 2.2), 3);
+          offX += this.attackFacing * Phaser.Math.Linear(-18, isBoss ? 30 : 44, ease);
+          offY = -Math.sin(Math.min(1, p * 1.4) * Math.PI) * (isQuad ? 18 : isHop ? 14 : 6);
+        } else if (this.attackElapsed < 0.74) {
           frameIndex = 0;
-          const p = (this.attackElapsed - 0.46) / 0.16;
-          offX += this.attackFacing * Phaser.Math.Linear(isBoss ? 26 : 38, 0, p);
+          const p = (this.attackElapsed - 0.58) / 0.16;
+          offX += this.attackFacing * Phaser.Math.Linear(isBoss ? 30 : 44, 0, p);
         } else {
           this.attackActive = false;
         }
       } else if (isMoving) {
-        const rate = isQuad ? (isChasing ? 8.5 : 6.0) : isHop ? (isChasing ? 7.6 : 5.4) : isBoss ? 4.4 : 5.6;
+        // Clear, unmistakable living stride/hop cadence (3.4-4.4 cycles/sec so every pose reads cleanly!)
+        const rate = isQuad ? (isChasing ? 4.8 : 3.6) : isHop ? (isChasing ? 4.4 : 3.4) : isBoss ? 3.2 : 3.6;
         this.strideClock += dt * rate;
         const stepIdx = Math.floor(this.strideClock);
-        // Smoothly alternate Idle (0) <-> Move/Run/Hop/Glide (1) with real spring arc!
+        const frac = this.strideClock - stepIdx;
+        // Frame 1 (mid-air hop / running lunge / marching step / boss glide) clearly shown on every stride!
         frameIndex = isBoss ? 1 : stepIdx % 2 === 0 ? 1 : 0;
-        const arc = Math.sin((this.strideClock - stepIdx) * Math.PI);
-        if (stepIdx !== this.lastStepIndex && !isBoss) {
+        const arc = Math.sin(frac * Math.PI);
+        if (stepIdx % 2 === 0 && stepIdx !== this.lastStepIndex && !isBoss) {
           this.lastStepIndex = stepIdx;
           triggerStepDust = true;
         }
         if (isBoss) {
-          offY = -10 + Math.sin(this.strideClock * 1.3 + this.phase) * 9;
-          angleDeg = facing * 4.5;
+          offY = -12 + Math.sin(this.strideClock * 1.4 + this.phase) * 11;
+          angleDeg = facing * 5.5;
         } else if (isHop) {
-          offY = -arc * (isChasing ? 28 : 20);
-          sx = this.baseScale * (1 + (0.45 - arc) * 0.12);
-          sy = this.baseScale * (1 - (0.45 - arc) * 0.12);
+          // Thỏ Ngọc: big unmistakable hop when in Frame 1 (mid-air pose), crouched land in Frame 0!
+          offY = frameIndex === 1 ? -arc * (isChasing ? 36 : 28) : 0;
+          sx = this.baseScale * (frameIndex === 1 ? 0.96 : 1.06);
+          sy = this.baseScale * (frameIndex === 1 ? 1.05 : 0.94);
         } else if (isQuad) {
-          offY = -arc * (isChasing ? 15 : 10);
-          angleDeg = facing * (arc * 5 - 1.5);
+          offY = frameIndex === 1 ? -arc * (isChasing ? 18 : 12) : 0;
+          angleDeg = frameIndex === 1 ? facing * (arc * 7) : 0;
         } else {
-          offY = -arc * 8;
-          angleDeg = facing * (stepIdx % 2 === 0 ? 3.5 : -2);
+          offY = frameIndex === 1 ? -arc * 10 : 0;
+          angleDeg = facing * (frameIndex === 1 ? 4.5 : -2.5);
         }
       } else {
         // Lively breathing Idle (Frame 0)
