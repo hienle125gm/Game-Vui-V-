@@ -103,6 +103,36 @@
           <button id="btn-dt-exit-hud" type="button" class="btn-secondary" style="padding:3px 9px;font-size:11.5px;">🚪 Rời Doanh Trại</button>
         </div>
 
+        <!-- Thanh trạng thái Solo 1v1 PvP -->
+        <div id="duel-hud-banner" class="hud-panel hidden" style="position:absolute;top:110px;left:50%;transform:translateX(-50%);z-index:27;padding:6px 14px;border-color:#ff4d4f;background:rgba(48,10,14,0.94);color:#ffe066;font-size:13px;font-weight:800;">
+          ⚔️ ĐANG SOLO 1v1! Dùng [J] / [K] để so tài!
+        </div>
+
+        <!-- Menu nổi khi ấn vào người chơi khác (Kết bạn / Solo / Giao dịch) -->
+        <div id="player-context-menu" class="player-context-menu hidden">
+          <div class="pcm-header">
+            <div>
+              <div id="pcm-name" class="pcm-name">Người Chơi</div>
+              <div id="pcm-meta" class="pcm-meta">Lv.1 • Thiết Quyền</div>
+            </div>
+            <button id="btn-pcm-close" type="button" class="pcm-close">✕</button>
+          </div>
+          <div class="pcm-actions">
+            <button id="btn-pcm-friend" type="button" class="pcm-btn pcm-btn-friend">🤝 Kết Bạn</button>
+            <button id="btn-pcm-duel" type="button" class="pcm-btn pcm-btn-duel">⚔️ Solo (1v1)</button>
+            <button id="btn-pcm-trade" type="button" class="pcm-btn pcm-btn-trade">💱 Giao Dịch</button>
+          </div>
+        </div>
+
+        <!-- Thông báo lời mời Kết Bạn / Solo / Giao Dịch đến -->
+        <div id="social-invite-toast" class="social-invite-toast hidden">
+          <div id="social-invite-text" class="social-invite-text">Người chơi muốn kết bạn!</div>
+          <div class="social-invite-actions">
+            <button id="btn-invite-accept" type="button" class="btn-breakthrough" style="padding:5px 14px;font-size:12px;">✅ Đồng Ý</button>
+            <button id="btn-invite-decline" type="button" class="btn-secondary" style="padding:5px 12px;font-size:12px;">✕ Từ Chối</button>
+          </div>
+        </div>
+
         <!-- Bộ đếm Combo HITS! -->
         <div id="combo-counter" class="combo-counter hidden">
           <span id="combo-count-num">3</span>
@@ -479,6 +509,41 @@
           </div>
 
           <div id="tower-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 12. Bảng Giao Dịch Người Chơi (Player-to-Player Trade) -->
+      <div id="trade-modal" class="overlay hidden">
+        <div class="upgrade-card story-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>💱 Giao Dịch Với <span id="trade-partner-name">Người Chơi</span></h2>
+              <div class="upgrade-subtitle">Nhập số Vàng hoặc chọn trang bị trong Túi Đồ muốn trao đổi, sau đó cả hai bấm Xác Nhận!</div>
+            </div>
+            <button id="btn-close-trade" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div class="trade-columns">
+            <div class="trade-col">
+              <div class="trade-col-title">🎒 Của Bạn (<span id="trade-my-status" style="color:#ffd43b;">Đang chọn</span>)</div>
+              <label style="font-size:12px;color:#ced4da;display:flex;align-items:center;gap:6px;">
+                🪙 Vàng đưa:
+                <input id="trade-my-gold" type="number" min="0" value="0" style="width:110px;padding:4px 8px;border-radius:6px;border:1px solid #4d6b8a;background:#0b1420;color:#ffd43b;font-weight:700;" />
+              </label>
+              <div style="font-size:11.5px;color:#74c0fc;margin-top:6px;">Chọn trang bị từ Túi Đồ (tối đa 6 món):</div>
+              <div id="trade-my-bag" class="trade-item-list"></div>
+            </div>
+            <div class="trade-col">
+              <div class="trade-col-title">🤝 Của Đối Tác (<span id="trade-their-status" style="color:#adb5bd;">Đang chọn</span>)</div>
+              <div style="font-size:13px;color:#ffd43b;font-weight:700;padding:6px 0;">🪙 Vàng nhận: <span id="trade-their-gold">0</span></div>
+              <div style="font-size:11.5px;color:#74c0fc;margin-top:2px;">Trang bị đối tác đưa:</div>
+              <div id="trade-their-items" class="trade-item-list"></div>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:4px;">
+            <button id="btn-trade-cancel" type="button" class="btn-secondary">Hủy Giao Dịch</button>
+            <button id="btn-trade-confirm" type="button" class="btn-breakthrough">✅ Khóa & Xác Nhận Giao Dịch</button>
+          </div>
+          <div id="trade-feedback" class="upgrade-feedback"></div>
         </div>
       </div>
 

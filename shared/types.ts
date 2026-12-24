@@ -1929,6 +1929,8 @@ export interface PlayerState {
   bestDoanhTraiSec?: number;
   doanhTraiClears?: number;
   combatPower?: number;
+  friends?: string[];
+  duelOpponentId?: string | null;
   quests: Record<string, PlayerQuestProgress>;
   alive: boolean;
   anim: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
@@ -2042,6 +2044,27 @@ export interface LeaderboardPayload {
   topSpeedrun: LeaderboardEntry[];
   topPower: LeaderboardEntry[];
   todayDate: string;
+}
+
+export interface SocialInvitePayload {
+  type: 'friend' | 'duel' | 'trade';
+  fromId: string;
+  fromName: string;
+  fromLevel: number;
+  fromClass: MartialClassId;
+}
+
+export interface TradeSessionView {
+  tradeId: string;
+  partnerId: string;
+  partnerName: string;
+  myGold: number;
+  myItems: string[];
+  myItemIndices: number[];
+  myConfirmed: boolean;
+  theirGold: number;
+  theirItems: string[];
+  theirConfirmed: boolean;
 }
 
 export interface WorldSnapshot {

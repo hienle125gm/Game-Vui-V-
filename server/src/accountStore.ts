@@ -41,6 +41,7 @@ export interface SavedCharacterData {
   bestDoanhTraiSec?: number;
   doanhTraiClears?: number;
   combatPower?: number;
+  friends?: string[];
   quests: Record<string, PlayerQuestProgress>;
 }
 

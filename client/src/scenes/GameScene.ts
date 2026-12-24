@@ -40,6 +40,8 @@ interface PlayerVisual {
   nameText: Phaser.GameObjects.Text;
   hpBg: Phaser.GameObjects.Rectangle;
   hpBar: Phaser.GameObjects.Rectangle;
+  hitZone?: Phaser.GameObjects.Zone;
+  latestState: PlayerState;
   curX: number;
   curY: number;
   targetX: number;
@@ -117,6 +119,7 @@ export interface HudBridge {
   onComboHit: () => void;
   onBossUpdate: (boss: { name: string; hp: number; maxHp: number } | null) => void;
   onDoanhTraiUpdate?: (info: DoanhTraiLobbyInfo) => void;
+  onPlayerClick?: (player: PlayerState, screenX: number, screenY: number) => void;
   isInputBlocked: () => boolean;
 }
 
@@ -1246,6 +1249,7 @@ export class GameScene extends Phaser.Scene {
       );
 
       vis.mapId = p.mapId;
+      vis.latestState = p;
       vis.alive = p.alive;
       vis.isMounted = Boolean(p.isMounted && p.equippedMount);
       vis.mountId = p.equippedMount || null;
@@ -1279,6 +1283,7 @@ export class GameScene extends Phaser.Scene {
         vis.nameText.destroy();
         vis.hpBg.destroy();
         vis.hpBar.destroy();
+        vis.hitZone?.destroy();
         this.playerVisuals.delete(id);
       }
     }
@@ -1863,13 +1868,16 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setDepth(61);
 
-    return {
+    let hitZone: Phaser.GameObjects.Zone | undefined;
+    const vis: PlayerVisual = {
       rig,
       mountRig,
       shadow,
       nameText,
       hpBg,
       hpBar,
+      hitZone,
+      latestState: p,
       curX: p.x,
       curY: p.y,
       targetX: p.x,
@@ -1886,6 +1894,21 @@ export class GameScene extends Phaser.Scene {
       attackUntil: 0,
       alive: p.alive,
     };
+
+    if (!isSelf) {
+      const openMenu = (pointer: Phaser.Input.Pointer) => {
+        const rect = this.game.canvas.getBoundingClientRect();
+        const scaleX = rect.width / Math.max(1, this.scale.width);
+        const scaleY = rect.height / Math.max(1, this.scale.height);
+        this.hudBridge.onPlayerClick?.(vis.latestState, rect.left + pointer.x * scaleX, rect.top + pointer.y * scaleY);
+      };
+      hitZone = this.add.zone(p.x, p.y - 52, 74, 114).setDepth(58).setInteractive({ useHandCursor: true });
+      hitZone.on('pointerdown', openMenu);
+      nameText.setInteractive({ useHandCursor: true }).on('pointerdown', openMenu);
+      vis.hitZone = hitZone;
+    }
+
+    return vis;
   }
 
   private createMonsterVisual(m: MonsterState): MonsterVisual {
@@ -3539,6 +3562,7 @@ export class GameScene extends Phaser.Scene {
       vis.nameText.setPosition(riderX, riderY - 110);
       vis.hpBg.setPosition(riderX, riderY - 94);
       vis.hpBar.setPosition(riderX - 28, riderY - 94);
+      vis.hitZone?.setPosition(riderX, riderY - 52).setVisible(vis.mapId === this.currentMap && vis.alive);
     }
 
     if (this.currentMap !== 'lang_linh_thu') {

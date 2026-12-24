@@ -14,7 +14,9 @@ import {
   MovePayload,
   PlayerState,
   SkillType,
+  SocialInvitePayload,
   StatUpgradeType,
+  TradeSessionView,
   WorldSnapshot,
 } from '@shared/types';
 
@@ -124,6 +126,41 @@ export class GameSocket {
   public onLeaderboard(cb: (data: LeaderboardPayload) => void): void {
     this.socket?.off('leaderboard:data');
     this.socket?.on('leaderboard:data', cb);
+  }
+
+  public sendSocialInvite(targetId: string, type: 'friend' | 'duel' | 'trade'): void {
+    this.socket?.emit('social:invite', { targetId, type });
+  }
+
+  public respondSocialInvite(fromId: string, type: 'friend' | 'duel' | 'trade', accept: boolean): void {
+    this.socket?.emit('social:respond', { fromId, type, accept });
+  }
+
+  public updateTradeOffer(gold: number, itemIndices: number[]): void {
+    this.socket?.emit('trade:update_offer', { gold, itemIndices });
+  }
+
+  public confirmTrade(): void {
+    this.socket?.emit('trade:confirm');
+  }
+
+  public cancelTrade(): void {
+    this.socket?.emit('trade:cancel');
+  }
+
+  public onSocialInvite(cb: (invite: SocialInvitePayload) => void): void {
+    this.socket?.off('social:incoming_invite');
+    this.socket?.on('social:incoming_invite', cb);
+  }
+
+  public onTradeUpdate(cb: (view: TradeSessionView) => void): void {
+    this.socket?.off('trade:state');
+    this.socket?.on('trade:state', cb);
+  }
+
+  public onTradeClosed(cb: (data: { reason: string }) => void): void {
+    this.socket?.off('trade:closed');
+    this.socket?.on('trade:closed', cb);
   }
 
   public buyCostume(costumeId: string): void {

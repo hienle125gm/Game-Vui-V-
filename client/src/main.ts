@@ -21,10 +21,12 @@ import {
   SKILL_BOOK_COSTS,
   SKILL_MAX_LEVEL,
   SkillType,
+  SocialInvitePayload,
   STAT_UPGRADE_CONFIGS,
   StatUpgradeType,
   STORY_CHAPTERS,
   STORY_PROLOGUE,
+  TradeSessionView,
   VILLAGE_NPCS,
   WorldSnapshot,
 } from '@shared/types';
@@ -51,9 +53,14 @@ let isMountOpen = false;
 let isStoryOpen = false;
 let isStoryIntroOpen = false;
 let isTowerOpen = false;
+let isTradeOpen = false;
 let lbTab: 'speed' | 'power' = 'speed';
 let latestDoanhTraiInfo: DoanhTraiLobbyInfo | null = null;
 let latestLeaderboard: LeaderboardPayload | null = null;
+let contextTargetPlayer: PlayerState | null = null;
+let pendingInvite: SocialInvitePayload | null = null;
+let activeTradeView: TradeSessionView | null = null;
+let selectedTradeItemIndices = new Set<number>();
 let selectedCostumeId = 'ct_kiem_khach';
 let previewPoseMode: 'idle' | 'run' | 'punch' | 'blast' | 'fly' = 'idle';
 let previewAnimTimer: number | null = null;
@@ -284,6 +291,7 @@ function closeAllModals(): void {
   isStoryOpen = false;
   isStoryIntroOpen = false;
   isTowerOpen = false;
+  isTradeOpen = false;
   if (previewAnimTimer !== null) {
     clearInterval(previewAnimTimer);
     previewAnimTimer = null;
@@ -300,6 +308,8 @@ function closeAllModals(): void {
   storyModal.classList.add('hidden');
   storyIntroModal.classList.add('hidden');
   towerModal.classList.add('hidden');
+  tradeModal.classList.add('hidden');
+  hidePlayerContextMenu();
 }
 
 function renderClassSelection(): void {
@@ -1358,6 +1368,113 @@ function updateDoanhTraiHudBanner(info: DoanhTraiLobbyInfo): void {
   dtHudTimer.textContent = `⏱️ ${mm}:${ss}`;
 }
 
+// --- 12. Player Context Popup (Kết Bạn / Solo 1v1 / Giao Dịch) & Trade Modal ---
+const playerContextMenu = document.getElementById('player-context-menu')!;
+const pcmName = document.getElementById('pcm-name')!;
+const pcmMeta = document.getElementById('pcm-meta')!;
+const btnPcmClose = document.getElementById('btn-pcm-close')!;
+const btnPcmFriend = document.getElementById('btn-pcm-friend') as HTMLButtonElement;
+const btnPcmDuel = document.getElementById('btn-pcm-duel') as HTMLButtonElement;
+const btnPcmTrade = document.getElementById('btn-pcm-trade') as HTMLButtonElement;
+const socialInviteToast = document.getElementById('social-invite-toast')!;
+const socialInviteText = document.getElementById('social-invite-text')!;
+const btnInviteAccept = document.getElementById('btn-invite-accept')!;
+const btnInviteDecline = document.getElementById('btn-invite-decline')!;
+const duelHudBanner = document.getElementById('duel-hud-banner')!;
+const tradeModal = document.getElementById('trade-modal')!;
+const btnCloseTrade = document.getElementById('btn-close-trade')!;
+const tradePartnerName = document.getElementById('trade-partner-name')!;
+const tradeMyStatus = document.getElementById('trade-my-status')!;
+const tradeTheirStatus = document.getElementById('trade-their-status')!;
+const tradeMyGoldInput = document.getElementById('trade-my-gold') as HTMLInputElement;
+const tradeMyBag = document.getElementById('trade-my-bag')!;
+const tradeTheirGold = document.getElementById('trade-their-gold')!;
+const tradeTheirItems = document.getElementById('trade-their-items')!;
+const btnTradeCancel = document.getElementById('btn-trade-cancel')!;
+const btnTradeConfirm = document.getElementById('btn-trade-confirm') as HTMLButtonElement;
+const tradeFeedback = document.getElementById('trade-feedback')!;
+
+function hidePlayerContextMenu(): void {
+  contextTargetPlayer = null;
+  playerContextMenu.classList.add('hidden');
+}
+
+function showPlayerContextMenu(target: PlayerState, screenX: number, screenY: number): void {
+  if (!latestSelfPlayer || target.id === latestSelfPlayer.id) return;
+  contextTargetPlayer = target;
+  pcmName.textContent = target.name;
+  const clsName = CLASS_DEFINITIONS[target.classId]?.name || target.classId;
+  pcmMeta.textContent = `Lv.${target.level} • ${clsName}`;
+
+  const isFriend = (latestSelfPlayer.friends || []).includes(target.name);
+  btnPcmFriend.textContent = isFriend ? '✅ Đã Là Bạn Bè' : '🤝 Kết Bạn';
+  btnPcmFriend.disabled = isFriend;
+  btnPcmDuel.disabled = Boolean(latestSelfPlayer.duelOpponentId);
+
+  const left = Math.max(12, Math.min(window.innerWidth - 228, screenX + 12));
+  const top = Math.max(12, Math.min(window.innerHeight - 190, screenY - 40));
+  playerContextMenu.style.left = `${left}px`;
+  playerContextMenu.style.top = `${top}px`;
+  playerContextMenu.classList.remove('hidden');
+}
+
+function showIncomingInvite(invite: SocialInvitePayload): void {
+  pendingInvite = invite;
+  const label =
+    invite.type === 'friend'
+      ? '🤝 muốn Kết Bạn với bạn!'
+      : invite.type === 'duel'
+        ? '⚔️ thách đấu Solo 1v1 với bạn!'
+        : '💱 mời bạn Giao Dịch (Vàng / Trang bị)!';
+  socialInviteText.textContent = `${invite.fromName} (Lv.${invite.fromLevel}) ${label}`;
+  socialInviteToast.classList.remove('hidden');
+}
+
+function renderTradeModal(): void {
+  if (!activeTradeView || !latestSelfPlayer) return;
+  const v = activeTradeView;
+  tradePartnerName.textContent = v.partnerName;
+  tradeMyStatus.textContent = v.myConfirmed ? '✅ Đã xác nhận' : 'Đang chọn';
+  tradeMyStatus.style.color = v.myConfirmed ? '#69db7c' : '#ffd43b';
+  tradeTheirStatus.textContent = v.theirConfirmed ? '✅ Đã xác nhận' : 'Đang chọn';
+  tradeTheirStatus.style.color = v.theirConfirmed ? '#69db7c' : '#adb5bd';
+  tradeTheirGold.textContent = v.theirGold.toLocaleString('vi-VN');
+  btnTradeConfirm.disabled = v.myConfirmed;
+  btnTradeConfirm.textContent = v.myConfirmed ? '⏳ Đang chờ đối tác...' : '✅ Khóa & Xác Nhận Giao Dịch';
+
+  selectedTradeItemIndices = new Set(v.myItemIndices);
+  tradeMyBag.innerHTML = '';
+  const inv = latestSelfPlayer.inventory || [];
+  if (inv.length === 0) {
+    tradeMyBag.innerHTML = '<div style="font-size:11.5px;color:#868e96;">Túi đồ đang trống.</div>';
+  } else {
+    inv.forEach((eqId, idx) => {
+      const eq = EQUIPMENT_DEFINITIONS[eqId];
+      if (!eq) return;
+      const sel = selectedTradeItemIndices.has(idx);
+      const chip = document.createElement('div');
+      chip.className = `trade-item-chip ${sel ? 'selected' : ''}`;
+      chip.innerHTML = `<span style="color:${eq.color}">${eq.name}</span><span>${sel ? '✔ Đưa lên' : '+ Chọn'}</span>`;
+      chip.addEventListener('click', () => {
+        if (selectedTradeItemIndices.has(idx)) selectedTradeItemIndices.delete(idx);
+        else if (selectedTradeItemIndices.size < 6) selectedTradeItemIndices.add(idx);
+        gameSocket.updateTradeOffer(Number(tradeMyGoldInput.value) || 0, Array.from(selectedTradeItemIndices));
+      });
+      tradeMyBag.appendChild(chip);
+    });
+  }
+
+  tradeTheirItems.innerHTML =
+    v.theirItems.length === 0
+      ? '<div style="font-size:11.5px;color:#868e96;">Chưa có trang bị nào.</div>'
+      : v.theirItems
+          .map((eqId) => {
+            const eq = EQUIPMENT_DEFINITIONS[eqId];
+            return `<div class="trade-item-chip"><span style="color:${eq?.color || '#fff'}">${eq?.name || eqId}</span></div>`;
+          })
+          .join('');
+}
+
 function openMountModal(): void {
   if (!latestSelfPlayer) return;
   closeAllModals();
@@ -1439,6 +1556,8 @@ const hudBridge: HudBridge = {
     if (isCostumeOpen) renderCostumeModal();
     if (isMountOpen) renderMountModal();
     if (isStoryOpen) renderStoryModal();
+    if (isTradeOpen) renderTradeModal();
+    duelHudBanner.classList.toggle('hidden', !player.duelOpponentId);
 
     respawnBanner.classList.toggle('hidden', player.alive);
   },
@@ -1517,6 +1636,7 @@ const hudBridge: HudBridge = {
     else if (target === 'tower') openTowerModal();
   },
   onDoanhTraiUpdate: (info) => updateDoanhTraiHudBanner(info),
+  onPlayerClick: (player, sx, sy) => showPlayerContextMenu(player, sx, sy),
   isInputBlocked: () =>
     isMenuOpen ||
     isUpgradeOpen ||
@@ -1530,6 +1650,7 @@ const hudBridge: HudBridge = {
     isStoryOpen ||
     isStoryIntroOpen ||
     isTowerOpen ||
+    isTradeOpen ||
     isChatFocused,
 };
 
@@ -1616,6 +1737,30 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
     latestLeaderboard = data;
     if (isTowerOpen) renderTowerModal();
   });
+  gameSocket.onSocialInvite((invite) => showIncomingInvite(invite));
+  gameSocket.onTradeUpdate((view) => {
+    activeTradeView = view;
+    if (!isTradeOpen) {
+      closeAllModals();
+      isTradeOpen = true;
+      tradeMyGoldInput.value = String(view.myGold || 0);
+      tradeFeedback.textContent = '';
+      tradeModal.classList.remove('hidden');
+    }
+    renderTradeModal();
+  });
+  gameSocket.onTradeClosed((data) => {
+    activeTradeView = null;
+    isTradeOpen = false;
+    tradeModal.classList.add('hidden');
+    appendChatMessage({
+      id: `trade_${Date.now()}`,
+      channel: 'Hệ Thống',
+      sender: 'Giao Dịch',
+      text: data.reason,
+      timestamp: Date.now(),
+    });
+  });
 
   gameSocket.onUpgradeResult((res) => {
     if (res.ok && res.player) {
@@ -1681,6 +1826,14 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
         if (res.player.mapId === 'dt_map1') closeAllModals();
       }
       if (isTowerOpen) renderTowerModal();
+    } else if (res.action === 'social_invite') {
+      appendChatMessage({
+        id: `soc_${Date.now()}`,
+        channel: 'Hệ Thống',
+        sender: 'Tương Tác',
+        text: res.ok ? '📨 Đã gửi lời mời tới người chơi!' : res.reason || 'Không thể gửi lời mời!',
+        timestamp: Date.now(),
+      });
     }
   });
 
@@ -1799,6 +1952,45 @@ btnCloseAdmin.addEventListener('click', closeAllModals);
 btnCloseMount.addEventListener('click', closeAllModals);
 btnCloseStory.addEventListener('click', closeAllModals);
 btnCloseTower.addEventListener('click', closeAllModals);
+btnCloseTrade.addEventListener('click', () => gameSocket.cancelTrade());
+btnTradeCancel.addEventListener('click', () => gameSocket.cancelTrade());
+btnTradeConfirm.addEventListener('click', () => gameSocket.confirmTrade());
+tradeMyGoldInput.addEventListener('change', () => {
+  gameSocket.updateTradeOffer(Number(tradeMyGoldInput.value) || 0, Array.from(selectedTradeItemIndices));
+});
+btnPcmClose.addEventListener('click', hidePlayerContextMenu);
+btnPcmFriend.addEventListener('click', () => {
+  if (!contextTargetPlayer) return;
+  gameSocket.sendSocialInvite(contextTargetPlayer.id, 'friend');
+  hidePlayerContextMenu();
+});
+btnPcmDuel.addEventListener('click', () => {
+  if (!contextTargetPlayer) return;
+  gameSocket.sendSocialInvite(contextTargetPlayer.id, 'duel');
+  hidePlayerContextMenu();
+});
+btnPcmTrade.addEventListener('click', () => {
+  if (!contextTargetPlayer) return;
+  gameSocket.sendSocialInvite(contextTargetPlayer.id, 'trade');
+  hidePlayerContextMenu();
+});
+btnInviteAccept.addEventListener('click', () => {
+  if (!pendingInvite) return;
+  gameSocket.respondSocialInvite(pendingInvite.fromId, pendingInvite.type, true);
+  pendingInvite = null;
+  socialInviteToast.classList.add('hidden');
+});
+btnInviteDecline.addEventListener('click', () => {
+  if (!pendingInvite) return;
+  gameSocket.respondSocialInvite(pendingInvite.fromId, pendingInvite.type, false);
+  pendingInvite = null;
+  socialInviteToast.classList.add('hidden');
+});
+document.addEventListener('mousedown', (e) => {
+  if (!playerContextMenu.classList.contains('hidden') && !playerContextMenu.contains(e.target as Node)) {
+    hidePlayerContextMenu();
+  }
+});
 btnDtJoin.addEventListener('click', () => gameSocket.sendDoanhTraiAction('join'));
 btnDtLeave.addEventListener('click', () => gameSocket.sendDoanhTraiAction('leave'));
 btnDtStart.addEventListener('click', () => gameSocket.sendDoanhTraiAction('start'));
@@ -1912,7 +2104,8 @@ window.addEventListener('keydown', (e) => {
       chatInput.blur();
       return;
     }
-    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isMountOpen || isStoryOpen || isStoryIntroOpen || isTowerOpen) {
+    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isMountOpen || isStoryOpen || isStoryIntroOpen || isTowerOpen || isTradeOpen) {
+      if (isTradeOpen) gameSocket.cancelTrade();
       closeAllModals();
       return;
     }

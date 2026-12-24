@@ -33,8 +33,10 @@ import {
   SKILL_BOOK_COSTS,
   SKILL_MAX_LEVEL,
   SkillType,
+  SocialInvitePayload,
   STAT_UPGRADE_CONFIGS,
   StatUpgradeType,
+  TradeSessionView,
   VILLAGE_NPCS,
   WORLD_CONFIG,
   WorldSnapshot,
@@ -97,6 +99,21 @@ export interface GameWorldCallbacks {
   onPlayerLevelUp: (data: { playerId: string; mapId: MapId; name: string; level: number; x: number; y: number }) => void;
   onSkillUpgraded: (data: { playerId: string; mapId: MapId; skillName: string; skillLevel: number; x: number; y: number }) => void;
   onChat: (msg: ChatMessage) => void;
+  onSocialInvite?: (targetSocketId: string, invite: SocialInvitePayload) => void;
+  onTradeUpdate?: (targetSocketId: string, view: TradeSessionView) => void;
+  onTradeClosed?: (targetSocketId: string, reason: string) => void;
+}
+
+interface ActiveTrade {
+  id: string;
+  aId: string;
+  bId: string;
+  aGold: number;
+  bGold: number;
+  aItemIndices: number[];
+  bItemIndices: number[];
+  aConfirmed: boolean;
+  bConfirmed: boolean;
 }
 
 const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; mapId: MapId; x: number; y?: number }> = [
@@ -157,6 +174,9 @@ export class GameWorld {
   private dtBoss3ClonesSpawned = new Set<number>();
   private dtStageCleared = new Set<string>();
   private dtNextMobSeq = 1;
+  private activeTrades = new Map<string, ActiveTrade>();
+  private playerTradeId = new Map<string, string>();
+  private nextTradeSeq = 1;
 
   constructor(private callbacks: GameWorldCallbacks) {
     this.initMonsters();
@@ -282,6 +302,8 @@ export class GameWorld {
       bestDoanhTraiSec: p.bestDoanhTraiSec,
       doanhTraiClears: p.doanhTraiClears || 0,
       combatPower: this.computeCombatPower(p),
+      friends: [...(p.friends || [])],
+      duelOpponentId: p.duelOpponentId || null,
       quests: JSON.parse(JSON.stringify(p.quests)),
       alive: p.alive,
       anim: p.anim,
@@ -486,6 +508,7 @@ export class GameWorld {
       bestDoanhTraiSec: p.bestDoanhTraiSec,
       doanhTraiClears: p.doanhTraiClears || 0,
       combatPower: this.computeCombatPower(p),
+      friends: [...(p.friends || [])],
       quests: JSON.parse(JSON.stringify(p.quests)),
     });
   }
@@ -643,6 +666,8 @@ export class GameWorld {
       lastDoanhTraiDate: accountData?.lastDoanhTraiDate,
       bestDoanhTraiSec: accountData?.bestDoanhTraiSec,
       doanhTraiClears: accountData?.doanhTraiClears || 0,
+      friends: accountData?.friends ? [...accountData.friends] : [],
+      duelOpponentId: null,
       quests: initialQuests,
       alive: true,
       anim: 'idle',
@@ -669,11 +694,275 @@ export class GameWorld {
   public removePlayer(socketId: string): void {
     const existing = this.players.get(socketId);
     if (!existing) return;
+    this.endDuelIfActive(socketId, `${existing.name} đã rời trận Solo.`);
+    this.cancelTrade(socketId, `${existing.name} đã ngắt kết nối.`);
     this.dtLobbyMembers = this.dtLobbyMembers.filter((id) => id !== socketId);
     this.dtRunMembers.delete(socketId);
     this.persistPlayer(existing);
     this.players.delete(socketId);
     this.pushSystemMessage(`${existing.name} đã rời khỏi trò chơi.`);
+  }
+
+  // === SOCIAL INTERACTION: KẾT BẠN, SOLO 1v1 (PvP), GIAO DỊCH (TRADE) ===
+  public sendSocialInvite(
+    fromId: string,
+    targetId: string,
+    type: 'friend' | 'duel' | 'trade'
+  ): { ok: boolean; reason?: string } {
+    const from = this.players.get(fromId);
+    const target = this.players.get(targetId);
+    if (!from || !target || fromId === targetId) {
+      return { ok: false, reason: 'Không tìm thấy người chơi này!' };
+    }
+    if (type === 'friend') {
+      if ((from.friends || []).includes(target.name)) {
+        return { ok: false, reason: `Bạn và ${target.name} đã là bạn bè rồi!` };
+      }
+    } else if (type === 'duel') {
+      if (from.mapId !== target.mapId) {
+        return { ok: false, reason: 'Cả hai phải ở cùng một bản đồ mới có thể Solo!' };
+      }
+      if (from.duelOpponentId || target.duelOpponentId) {
+        return { ok: false, reason: 'Một trong hai người đang trong trận Solo khác!' };
+      }
+    } else if (type === 'trade') {
+      if (from.mapId !== target.mapId) {
+        return { ok: false, reason: 'Cả hai phải đứng cùng bản đồ để Giao Dịch!' };
+      }
+      if (this.playerTradeId.has(fromId) || this.playerTradeId.has(targetId)) {
+        return { ok: false, reason: 'Một trong hai người đang giao dịch với người khác!' };
+      }
+    }
+    this.callbacks.onSocialInvite?.(targetId, {
+      type,
+      fromId: from.id,
+      fromName: from.name,
+      fromLevel: from.level,
+      fromClass: from.classId,
+    });
+    return { ok: true };
+  }
+
+  public respondSocialInvite(
+    socketId: string,
+    fromId: string,
+    type: 'friend' | 'duel' | 'trade',
+    accept: boolean
+  ): { ok: boolean; reason?: string; player?: PlayerState } {
+    const me = this.players.get(socketId);
+    const other = this.players.get(fromId);
+    if (!me || !other) return { ok: false, reason: 'Người chơi kia không còn trực tuyến.' };
+
+    if (!accept) {
+      const label = type === 'friend' ? 'kết bạn' : type === 'duel' ? 'thách đấu Solo' : 'giao dịch';
+      this.pushSystemMessage(`${me.name} đã từ chối lời mời ${label} từ ${other.name}.`);
+      return { ok: true, player: this.serializePlayer(me) };
+    }
+
+    if (type === 'friend') {
+      me.friends = me.friends || [];
+      other.friends = other.friends || [];
+      if (!me.friends.includes(other.name)) me.friends.push(other.name);
+      if (!other.friends.includes(me.name)) other.friends.push(me.name);
+      this.persistPlayer(me);
+      this.persistPlayer(other);
+      this.pushSystemMessage(`🤝 ${me.name} và ${other.name} đã chính thức trở thành Bạn Bè!`);
+      return { ok: true, player: this.serializePlayer(me) };
+    }
+
+    if (type === 'duel') {
+      if (me.mapId !== other.mapId) return { ok: false, reason: 'Cả hai không còn ở cùng bản đồ!' };
+      me.duelOpponentId = other.id;
+      other.duelOpponentId = me.id;
+      me.alive = true;
+      other.alive = true;
+      me.hp = me.maxHp;
+      me.mp = me.maxMp;
+      other.hp = other.maxHp;
+      other.mp = other.maxMp;
+      this.pushSystemMessage(`⚔️ [SOLO 1v1] Trận tỷ thí giữa ${other.name} và ${me.name} BẮT ĐẦU! Dùng [J]/[K] để so tài!`);
+      return { ok: true, player: this.serializePlayer(me) };
+    }
+
+    if (type === 'trade') {
+      if (me.mapId !== other.mapId) return { ok: false, reason: 'Cả hai không còn ở cùng bản đồ!' };
+      if (this.playerTradeId.has(me.id) || this.playerTradeId.has(other.id)) {
+        return { ok: false, reason: 'Đang có phiên giao dịch khác!' };
+      }
+      const tradeId = `tr_${this.nextTradeSeq++}`;
+      const trade: ActiveTrade = {
+        id: tradeId,
+        aId: other.id,
+        bId: me.id,
+        aGold: 0,
+        bGold: 0,
+        aItemIndices: [],
+        bItemIndices: [],
+        aConfirmed: false,
+        bConfirmed: false,
+      };
+      this.activeTrades.set(tradeId, trade);
+      this.playerTradeId.set(other.id, tradeId);
+      this.playerTradeId.set(me.id, tradeId);
+      this.emitTradeState(trade);
+      return { ok: true, player: this.serializePlayer(me) };
+    }
+
+    return { ok: false, reason: 'Yêu cầu không hợp lệ.' };
+  }
+
+  private emitTradeState(trade: ActiveTrade): void {
+    const a = this.players.get(trade.aId);
+    const b = this.players.get(trade.bId);
+    if (!a || !b) return;
+    const aItems = trade.aItemIndices.map((i) => a.inventory[i]).filter(Boolean);
+    const bItems = trade.bItemIndices.map((i) => b.inventory[i]).filter(Boolean);
+    this.callbacks.onTradeUpdate?.(a.id, {
+      tradeId: trade.id,
+      partnerId: b.id,
+      partnerName: b.name,
+      myGold: trade.aGold,
+      myItems: aItems,
+      myItemIndices: [...trade.aItemIndices],
+      myConfirmed: trade.aConfirmed,
+      theirGold: trade.bGold,
+      theirItems: bItems,
+      theirConfirmed: trade.bConfirmed,
+    });
+    this.callbacks.onTradeUpdate?.(b.id, {
+      tradeId: trade.id,
+      partnerId: a.id,
+      partnerName: a.name,
+      myGold: trade.bGold,
+      myItems: bItems,
+      myItemIndices: [...trade.bItemIndices],
+      myConfirmed: trade.bConfirmed,
+      theirGold: trade.aGold,
+      theirItems: aItems,
+      theirConfirmed: trade.aConfirmed,
+    });
+  }
+
+  public updateTradeOffer(socketId: string, gold: number, itemIndices: number[]): { ok: boolean; reason?: string } {
+    const tid = this.playerTradeId.get(socketId);
+    const trade = tid ? this.activeTrades.get(tid) : null;
+    const player = this.players.get(socketId);
+    if (!trade || !player) return { ok: false, reason: 'Không có phiên giao dịch.' };
+
+    const cleanGold = Math.max(0, Math.min(player.gold, Math.floor(Number(gold) || 0)));
+    const uniqueIdx = Array.from(new Set((itemIndices || []).map((n) => Math.floor(Number(n)))))
+      .filter((i) => i >= 0 && i < player.inventory.length)
+      .slice(0, 6);
+
+    if (trade.aId === socketId) {
+      trade.aGold = cleanGold;
+      trade.aItemIndices = uniqueIdx;
+    } else {
+      trade.bGold = cleanGold;
+      trade.bItemIndices = uniqueIdx;
+    }
+    trade.aConfirmed = false;
+    trade.bConfirmed = false;
+    this.emitTradeState(trade);
+    return { ok: true };
+  }
+
+  public confirmTrade(socketId: string): { ok: boolean; reason?: string } {
+    const tid = this.playerTradeId.get(socketId);
+    const trade = tid ? this.activeTrades.get(tid) : null;
+    if (!trade) return { ok: false, reason: 'Không có phiên giao dịch.' };
+    if (trade.aId === socketId) trade.aConfirmed = true;
+    else trade.bConfirmed = true;
+
+    if (!trade.aConfirmed || !trade.bConfirmed) {
+      this.emitTradeState(trade);
+      return { ok: true };
+    }
+
+    const a = this.players.get(trade.aId);
+    const b = this.players.get(trade.bId);
+    if (!a || !b || a.gold < trade.aGold || b.gold < trade.bGold) {
+      this.cancelTrade(socketId, 'Giao dịch thất bại: không đủ Vàng hoặc vật phẩm!');
+      return { ok: false, reason: 'Không đủ Vàng hoặc vật phẩm!' };
+    }
+
+    const aGiveItems = trade.aItemIndices.map((i) => a.inventory[i]).filter(Boolean);
+    const bGiveItems = trade.bItemIndices.map((i) => b.inventory[i]).filter(Boolean);
+    const aRemove = new Set(trade.aItemIndices);
+    const bRemove = new Set(trade.bItemIndices);
+    a.inventory = a.inventory.filter((_, idx) => !aRemove.has(idx));
+    b.inventory = b.inventory.filter((_, idx) => !bRemove.has(idx));
+    a.inventory.push(...bGiveItems);
+    b.inventory.push(...aGiveItems);
+    a.gold = a.gold - trade.aGold + trade.bGold;
+    b.gold = b.gold - trade.bGold + trade.aGold;
+    this.persistPlayer(a);
+    this.persistPlayer(b);
+
+    this.activeTrades.delete(trade.id);
+    this.playerTradeId.delete(a.id);
+    this.playerTradeId.delete(b.id);
+    this.callbacks.onTradeClosed?.(a.id, `✅ Giao dịch thành công với ${b.name}!`);
+    this.callbacks.onTradeClosed?.(b.id, `✅ Giao dịch thành công với ${a.name}!`);
+    this.pushSystemMessage(`💱 ${a.name} và ${b.name} đã hoàn tất giao dịch!`);
+    return { ok: true };
+  }
+
+  public cancelTrade(socketId: string, reason = 'Giao dịch đã bị hủy.'): void {
+    const tid = this.playerTradeId.get(socketId);
+    if (!tid) return;
+    const trade = this.activeTrades.get(tid);
+    this.activeTrades.delete(tid);
+    if (!trade) return;
+    this.playerTradeId.delete(trade.aId);
+    this.playerTradeId.delete(trade.bId);
+    this.callbacks.onTradeClosed?.(trade.aId, reason);
+    this.callbacks.onTradeClosed?.(trade.bId, reason);
+  }
+
+  private endDuelIfActive(socketId: string, msg?: string): void {
+    const p = this.players.get(socketId);
+    if (!p || !p.duelOpponentId) return;
+    const opp = this.players.get(p.duelOpponentId);
+    p.duelOpponentId = null;
+    if (opp) opp.duelOpponentId = null;
+    if (msg) this.pushSystemMessage(msg);
+  }
+
+  private damagePvpPlayer(
+    victim: ServerPlayer,
+    attacker: ServerPlayer,
+    damage: number,
+    skill: 'punch' | 'blast',
+    skillLevel: number
+  ): void {
+    if (!victim.alive || victim.duelOpponentId !== attacker.id) return;
+    const now = Date.now();
+    if (now < victim.invulnUntil) return;
+    const def = this.computeDefense(victim);
+    const mitigated = Math.max(5, Math.round(damage * 0.45 - def * 0.3));
+    victim.hp = Math.max(0, victim.hp - mitigated);
+    victim.lastCombatAt = now;
+    this.callbacks.onDamage({
+      mapId: victim.mapId,
+      targetType: 'player',
+      targetId: victim.id,
+      attackerId: attacker.id,
+      amount: mitigated,
+      x: Math.round(victim.x),
+      y: Math.round(victim.y - 54),
+      skill,
+      skillLevel,
+    });
+    if (victim.hp <= 0) {
+      victim.duelOpponentId = null;
+      attacker.duelOpponentId = null;
+      victim.hp = victim.maxHp;
+      victim.mp = victim.maxMp;
+      attacker.hp = attacker.maxHp;
+      attacker.mp = attacker.maxMp;
+      this.pushSystemMessage(`🏆 [KẾT QUẢ SOLO 1v1] ${attacker.name} đã đánh bại ${victim.name} trong trận tỷ thí!`);
+    }
   }
 
   public handleDoanhTraiAction(
@@ -1660,6 +1949,21 @@ export class GameWorld {
         }
       }
     }
+
+    // Solo 1v1 PvP melee hit check!
+    if (player.duelOpponentId) {
+      const opp = this.players.get(player.duelOpponentId);
+      if (opp && opp.alive && opp.mapId === player.mapId) {
+        const dx = opp.x - player.x;
+        const dy = Math.abs(opp.y - player.y);
+        const effectiveRange = range + 42;
+        const inFront = player.facing === 1 ? dx >= -28 && dx <= effectiveRange : dx <= 28 && dx >= -effectiveRange;
+        if (inFront && dy <= yTolerance) {
+          hitAny = true;
+          this.damagePvpPlayer(opp, player, damage, 'punch', skillLv);
+        }
+      }
+    }
     return hitAny;
   }
 
@@ -2141,6 +2445,17 @@ export class GameWorld {
                 this.damageDummy(dummy, owner, proj.damage, 'blast', proj.skillLevel);
               }
               break;
+            }
+          }
+        }
+        // Solo 1v1 PvP projectile hit check!
+        if (!collided && owner.duelOpponentId) {
+          const opp = this.players.get(owner.duelOpponentId);
+          if (opp && opp.alive && opp.mapId === proj.mapId && !proj.hitIds.has(opp.id)) {
+            if (Math.abs(proj.x - opp.x) <= 44 + hitPadX * 0.5 && Math.abs(proj.y - (opp.y - 48)) <= 56 + hitPadY * 0.5) {
+              proj.hitIds.add(opp.id);
+              collided = true;
+              this.damagePvpPlayer(opp, owner, proj.damage, 'blast', proj.skillLevel);
             }
           }
         }

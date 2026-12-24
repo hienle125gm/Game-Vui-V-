@@ -106,6 +106,15 @@ const world = new GameWorld({
   onChat: (msg) => {
     io.emit('chat:message', msg);
   },
+  onSocialInvite: (targetSocketId, invite) => {
+    io.to(targetSocketId).emit('social:incoming_invite', invite);
+  },
+  onTradeUpdate: (targetSocketId, view) => {
+    io.to(targetSocketId).emit('trade:state', view);
+  },
+  onTradeClosed: (targetSocketId, reason) => {
+    io.to(targetSocketId).emit('trade:closed', { reason });
+  },
 });
 
 io.on('connection', (socket) => {
@@ -208,6 +217,28 @@ io.on('connection', (socket) => {
 
   socket.on('leaderboard:request', () => {
     socket.emit('leaderboard:data', world.getLeaderboard());
+  });
+
+  socket.on('social:invite', (payload: { targetId: string; type: 'friend' | 'duel' | 'trade' }) => {
+    const result = world.sendSocialInvite(socket.id, payload?.targetId, payload?.type);
+    socket.emit('player:action_result', { action: 'social_invite', ...result });
+  });
+
+  socket.on('social:respond', (payload: { fromId: string; type: 'friend' | 'duel' | 'trade'; accept: boolean }) => {
+    const result = world.respondSocialInvite(socket.id, payload?.fromId, payload?.type, Boolean(payload?.accept));
+    socket.emit('player:action_result', { action: 'social_respond', ...result });
+  });
+
+  socket.on('trade:update_offer', (payload: { gold: number; itemIndices: number[] }) => {
+    world.updateTradeOffer(socket.id, Number(payload?.gold || 0), Array.isArray(payload?.itemIndices) ? payload.itemIndices : []);
+  });
+
+  socket.on('trade:confirm', () => {
+    world.confirmTrade(socket.id);
+  });
+
+  socket.on('trade:cancel', () => {
+    world.cancelTrade(socket.id, 'Một bên đã hủy giao dịch.');
   });
 
   socket.on('costume:buy', (payload: { costumeId: string }) => {
