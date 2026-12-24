@@ -400,12 +400,13 @@ function drawMinimap(snapshot: WorldSnapshot, selfId: string, currentMap: MapId)
   minimapCtx.fillStyle = '#6f4019';
   minimapCtx.fillRect(0, H - 10, W, 10);
 
-  if (currentMap === 'rung_linh_thu') {
+  if (currentMap === 'rung_linh_thu' || currentMap === 'cam_dia_ma_thu') {
     for (const m of snapshot.monsters) {
-      if (!m.alive) continue;
+      if (!m.alive || m.mapId !== currentMap) continue;
       const mx = (m.x / mapW) * W;
-      minimapCtx.fillStyle = m.type === 'ma_thu' ? '#cc5de8' : m.type === 'soi_rung' ? '#ff922b' : '#ff595e';
-      minimapCtx.fillRect(mx - 2, H - 19, 4, 5);
+      minimapCtx.fillStyle = m.type === 'dai_ma_vuong' ? '#ff2a5f' : m.type === 'ma_thu' ? '#cc5de8' : m.type === 'soi_rung' ? '#ff922b' : '#ff595e';
+      const sz = m.type === 'dai_ma_vuong' ? 8 : 4;
+      minimapCtx.fillRect(mx - sz / 2, H - 20 - (sz - 4) / 2, sz, sz + 1);
     }
   } else {
     // NPCs (blue: Trưởng Làng, Thợ Rèn, Đại Sư Võ Quán), Chest (red), Dummies (yellow)

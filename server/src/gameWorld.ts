@@ -55,6 +55,8 @@ interface ServerMonster extends MonsterState {
   patrolDir: 1 | -1;
   patrolTimer: number;
   lastAttackAt: number;
+  lastBlastAt: number;
+  actionAnimUntil: number;
   contributors: Map<string, number>;
 }
 
@@ -88,25 +90,27 @@ export interface GameWorldCallbacks {
   onChat: (msg: ChatMessage) => void;
 }
 
-const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; x: number }> = [
-  // 6 Slime
-  { type: 'slime', x: 460 },
-  { type: 'slime', x: 600 },
-  { type: 'slime', x: 740 },
-  { type: 'slime', x: 880 },
-  { type: 'slime', x: 1020 },
-  { type: 'slime', x: 1150 },
+const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; mapId: MapId; x: number }> = [
+  // 6 Slime (Rừng Linh Thú)
+  { type: 'slime', mapId: 'rung_linh_thu', x: 460 },
+  { type: 'slime', mapId: 'rung_linh_thu', x: 600 },
+  { type: 'slime', mapId: 'rung_linh_thu', x: 740 },
+  { type: 'slime', mapId: 'rung_linh_thu', x: 880 },
+  { type: 'slime', mapId: 'rung_linh_thu', x: 1020 },
+  { type: 'slime', mapId: 'rung_linh_thu', x: 1150 },
   // 5 Sói Rừng
-  { type: 'soi_rung', x: 1290 },
-  { type: 'soi_rung', x: 1420 },
-  { type: 'soi_rung', x: 1550 },
-  { type: 'soi_rung', x: 1680 },
-  { type: 'soi_rung', x: 1810 },
+  { type: 'soi_rung', mapId: 'rung_linh_thu', x: 1290 },
+  { type: 'soi_rung', mapId: 'rung_linh_thu', x: 1420 },
+  { type: 'soi_rung', mapId: 'rung_linh_thu', x: 1550 },
+  { type: 'soi_rung', mapId: 'rung_linh_thu', x: 1680 },
+  { type: 'soi_rung', mapId: 'rung_linh_thu', x: 1810 },
   // 4 Ma Thú
-  { type: 'ma_thu', x: 1960 },
-  { type: 'ma_thu', x: 2090 },
-  { type: 'ma_thu', x: 2210 },
-  { type: 'ma_thu', x: 2320 },
+  { type: 'ma_thu', mapId: 'rung_linh_thu', x: 1940 },
+  { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2040 },
+  { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2130 },
+  { type: 'ma_thu', mapId: 'rung_linh_thu', x: 2210 },
+  // WORLD RAID BOSS: ĐẠI MA VƯƠNG (Cấm Địa Ma Thú)
+  { type: 'dai_ma_vuong', mapId: 'cam_dia_ma_thu', x: 1220 },
 ];
 
 export class GameWorld {
@@ -132,6 +136,7 @@ export class GameWorld {
       const id = `${spawn.type}_${index + 1}`;
       this.monsters.set(id, {
         id,
+        mapId: spawn.mapId,
         type: spawn.type,
         name: def.name,
         x: spawn.x,
@@ -145,6 +150,8 @@ export class GameWorld {
         patrolDir: index % 2 === 0 ? 1 : -1,
         patrolTimer: 1500 + Math.random() * 2000,
         lastAttackAt: 0,
+        lastBlastAt: 0,
+        actionAnimUntil: 0,
         contributors: new Map(),
       });
     });
@@ -231,6 +238,7 @@ export class GameWorld {
       players: Array.from(this.players.values()).map((p) => this.serializePlayer(p)),
       monsters: Array.from(this.monsters.values()).map((m) => ({
         id: m.id,
+        mapId: m.mapId,
         type: m.type,
         name: m.name,
         x: Math.round(m.x),
@@ -254,6 +262,7 @@ export class GameWorld {
       projectiles: Array.from(this.projectiles.values()).map((pr) => ({
         id: pr.id,
         ownerId: pr.ownerId,
+        isBossProjectile: pr.isBossProjectile,
         mapId: pr.mapId,
         classId: pr.classId,
         skillLevel: pr.skillLevel,
@@ -510,6 +519,7 @@ export class GameWorld {
     if (!player || !player.alive || !MAP_CONFIGS[targetMap]) return null;
     if (player.mapId === targetMap) return this.serializePlayer(player);
 
+    const prevMap = player.mapId;
     player.mapId = targetMap;
     player.y = WORLD_CONFIG.GROUND_Y;
     player.vx = 0;
@@ -519,9 +529,18 @@ export class GameWorld {
       player.x = VILLAGE_NPCS.PORTAL_TO_FOREST_X - 75;
       player.facing = -1;
       player.hp = player.maxHp; // Heal on entering safe village
-    } else {
-      player.x = VILLAGE_NPCS.FOREST_PORTAL_TO_VILLAGE_X + 95;
+    } else if (targetMap === 'cam_dia_ma_thu') {
+      player.x = VILLAGE_NPCS.BOSS_PORTAL_TO_FOREST_X + 115;
       player.facing = 1;
+      this.pushSystemMessage(`⚠️ ${player.name} đã bước vào Cấm Địa Ma Thú khiêu chiến ĐẠI MA VƯƠNG!`);
+    } else {
+      if (prevMap === 'cam_dia_ma_thu') {
+        player.x = VILLAGE_NPCS.FOREST_PORTAL_TO_BOSS_X - 110;
+        player.facing = -1;
+      } else {
+        player.x = VILLAGE_NPCS.FOREST_PORTAL_TO_VILLAGE_X + 95;
+        player.facing = 1;
+      }
     }
 
     return this.serializePlayer(player);
@@ -943,6 +962,8 @@ export class GameWorld {
       this.changeMap(socketId, 'lang_linh_thu');
     } else if (action === 'teleport_forest') {
       this.changeMap(socketId, 'rung_linh_thu');
+    } else if (action === 'teleport_boss') {
+      this.changeMap(socketId, 'cam_dia_ma_thu');
     } else if (
       action === 'switch_class_thiet_quyen' ||
       action === 'switch_class_phong_anh' ||
@@ -1133,24 +1154,20 @@ export class GameWorld {
     let hitAny = false;
     const knockMult = (skillLv >= 5 ? 2.8 : 1) * (comboStep === 3 ? 1.7 : 1);
     const yTolerance = skillLv >= 5 ? 140 : 76;
-    if (player.mapId === 'rung_linh_thu') {
+    if (player.mapId === 'rung_linh_thu' || player.mapId === 'cam_dia_ma_thu') {
+      const mapW = MAP_CONFIGS[player.mapId].width;
       for (const monster of this.monsters.values()) {
-        if (!monster.alive) continue;
+        if (!monster.alive || monster.mapId !== player.mapId) continue;
         const def = MONSTER_DEFINITIONS[monster.type];
         const dx = monster.x - player.x;
         const dy = Math.abs(monster.y - player.y);
         const effectiveRange = range + def.width * 0.5;
-        const inFront = player.facing === 1 ? dx >= -24 && dx <= effectiveRange : dx <= 24 && dx >= -effectiveRange;
-        if (inFront && dy <= yTolerance) {
+        const inFront = player.facing === 1 ? dx >= -30 && dx <= effectiveRange : dx <= 30 && dx >= -effectiveRange;
+        if (inFront && dy <= (monster.type === 'dai_ma_vuong' ? Math.max(yTolerance, 180) : yTolerance)) {
           hitAny = true;
           this.damageMonster(monster, player, damage, 'punch', skillLv, comboStep === 3);
-          monster.x = Math.max(
-            80,
-            Math.min(
-              MAP_CONFIGS.rung_linh_thu.width - 80,
-              monster.x + player.facing * Math.round((monster.type === 'ma_thu' ? 8 : 18) * knockMult)
-            )
-          );
+          const kb = monster.type === 'dai_ma_vuong' ? 2 : monster.type === 'ma_thu' ? 8 : 18;
+          monster.x = Math.max(120, Math.min(mapW - 120, monster.x + player.facing * Math.round(kb * knockMult)));
         }
       }
     } else if (player.mapId === 'lang_linh_thu') {
@@ -1254,13 +1271,13 @@ export class GameWorld {
     attacker.lastCombatAt = now;
 
     this.callbacks.onDamage({
-      mapId: 'rung_linh_thu',
+      mapId: monster.mapId,
       targetType: 'monster',
       targetId: monster.id,
       attackerId: attacker.id,
       amount: damage,
       x: Math.round(monster.x),
-      y: Math.round(monster.y - MONSTER_DEFINITIONS[monster.type].height),
+      y: Math.round(monster.y - MONSTER_DEFINITIONS[monster.type].height * 0.85),
       isCrit,
       skill,
       skillLevel,
@@ -1289,9 +1306,14 @@ export class GameWorld {
     const def = MONSTER_DEFINITIONS[monster.type];
     monster.alive = false;
     monster.state = 'dead';
-    monster.respawnAt = now + WORLD_CONFIG.MONSTER_RESPAWN_MS;
+    monster.respawnAt = now + (monster.type === 'dai_ma_vuong' ? 60000 : WORLD_CONFIG.MONSTER_RESPAWN_MS);
 
     this.grantRewards(killer, def.exp, def.gold);
+    if (monster.type === 'dai_ma_vuong') {
+      killer.gems = (killer.gems || 0) + 15;
+      this.persistPlayer(killer);
+      this.pushSystemMessage(`🏆 CHẤN ĐỘNG VÕ LÂM! ${killer.name} đã hạ gục ĐẠI MA VƯƠNG! (+2.500 EXP, +1.200 Vàng, +15 💎)`);
+    }
     this.updateQuestProgressForKill(killer, monster.type);
 
     for (const [contributorId, hitTime] of monster.contributors.entries()) {
@@ -1448,12 +1470,27 @@ export class GameWorld {
       const owner = this.players.get(proj.ownerId);
       let collided = false;
 
-      if (owner) {
+      if (proj.isBossProjectile) {
+        const boss = this.monsters.get(proj.ownerId);
+        if (boss) {
+          for (const p of this.players.values()) {
+            if (!p.alive || p.mapId !== proj.mapId || proj.hitIds.has(p.id)) continue;
+            const dx = Math.abs(proj.x - p.x);
+            const dy = Math.abs(proj.y - (p.y - 48));
+            if (dx <= 52 && dy <= 62) {
+              proj.hitIds.add(p.id);
+              collided = true;
+              this.damagePlayer(p, boss, proj.damage);
+              break;
+            }
+          }
+        }
+      } else if (owner) {
         const hitPadX = proj.skillLevel >= 5 ? 64 : 16;
         const hitPadY = proj.skillLevel >= 5 ? 90 : 24;
-        if (proj.mapId === 'rung_linh_thu') {
+        if (proj.mapId === 'rung_linh_thu' || proj.mapId === 'cam_dia_ma_thu') {
           for (const monster of this.monsters.values()) {
-            if (!monster.alive || proj.hitIds.has(monster.id)) continue;
+            if (!monster.alive || monster.mapId !== proj.mapId || proj.hitIds.has(monster.id)) continue;
             const def = MONSTER_DEFINITIONS[monster.type];
             const dx = Math.abs(proj.x - monster.x);
             const dy = Math.abs(proj.y - (monster.y - def.height * 0.5));
@@ -1462,7 +1499,7 @@ export class GameWorld {
               collided = true;
               if (proj.splashRadius > 30) {
                 for (const target of this.monsters.values()) {
-                  if (!target.alive) continue;
+                  if (!target.alive || target.mapId !== proj.mapId) continue;
                   if (Math.abs(target.x - proj.x) <= proj.splashRadius && Math.abs(target.y - WORLD_CONFIG.GROUND_Y) < 110) {
                     this.damageMonster(target, owner, proj.damage, 'blast', proj.skillLevel);
                   }
@@ -1510,7 +1547,7 @@ export class GameWorld {
   }
 
   private updateMonsters(now: number, dt: number): void {
-    const forestPlayers = Array.from(this.players.values()).filter((p) => p.alive && p.mapId === 'rung_linh_thu');
+    const activePlayers = Array.from(this.players.values()).filter((p) => p.alive);
 
     for (const monster of this.monsters.values()) {
       if (!monster.alive) {
@@ -1524,6 +1561,7 @@ export class GameWorld {
           monster.respawnAt = undefined;
           this.callbacks.onMonsterRespawn({
             id: monster.id,
+            mapId: monster.mapId,
             type: monster.type,
             name: monster.name,
             x: monster.x,
@@ -1540,13 +1578,15 @@ export class GameWorld {
       }
 
       const def = MONSTER_DEFINITIONS[monster.type];
+      const mapPlayers = activePlayers.filter((p) => p.mapId === monster.mapId);
+      const isRaidBoss = monster.type === 'dai_ma_vuong';
 
       let target: ServerPlayer | null = null;
       let bestDist = Infinity;
-      for (const p of forestPlayers) {
+      for (const p of mapPlayers) {
         const dist = Math.abs(p.x - monster.x);
         const distFromSpawn = Math.abs(p.x - monster.spawnX);
-        if (dist <= def.aggroRange && distFromSpawn <= 420 && dist < bestDist) {
+        if (dist <= def.aggroRange && (isRaidBoss || distFromSpawn <= 420) && dist < bestDist) {
           bestDist = dist;
           target = p;
         }
@@ -1556,10 +1596,50 @@ export class GameWorld {
         const dx = target.x - monster.x;
         monster.facing = dx >= 0 ? 1 : -1;
 
-        if (Math.abs(dx) <= def.attackRange && Math.abs(target.y - monster.y) <= 70) {
+        if (now < monster.actionAnimUntil) {
+          continue;
+        }
+
+        // RAID BOSS RANGED SKILL: Hắc Ma Phá Thiên Chưởng (every 4.5s!)
+        if (isRaidBoss && Math.abs(dx) >= 145 && Math.abs(dx) <= 680 && now - monster.lastBlastAt >= 4500) {
+          monster.lastBlastAt = now;
+          monster.state = 'blast';
+          monster.actionAnimUntil = now + 820;
+
+          const id = `proj_${this.nextProjectileId++}`;
+          const startX = monster.x + monster.facing * 105;
+          const startY = monster.y - 140;
+          const aimX = target.x;
+          const aimY = target.y - 48;
+          const dist = Math.max(10, Math.hypot(aimX - startX, aimY - startY));
+          const speed = 375;
+          this.projectiles.set(id, {
+            id,
+            ownerId: monster.id,
+            isBossProjectile: true,
+            mapId: monster.mapId,
+            classId: 'hoa_linh',
+            skillLevel: 5,
+            x: startX,
+            y: startY,
+            vx: ((aimX - startX) / dist) * speed,
+            vy: ((aimY - startY) / dist) * speed,
+            facing: monster.facing,
+            color: '#c92a2a',
+            damage: 58,
+            maxDistance: 780,
+            traveled: 0,
+            splashRadius: 0,
+            hitIds: new Set(),
+          });
+          continue;
+        }
+
+        if (Math.abs(dx) <= def.attackRange && Math.abs(target.y - monster.y) <= (isRaidBoss ? 140 : 70)) {
           monster.state = 'attack';
           if (now - monster.lastAttackAt >= def.attackCooldownMs) {
             monster.lastAttackAt = now;
+            if (isRaidBoss) monster.actionAnimUntil = now + 520;
             this.damagePlayer(target, monster, def.damage);
           }
         } else {
@@ -1568,7 +1648,8 @@ export class GameWorld {
         }
       } else {
         const distFromSpawn = monster.x - monster.spawnX;
-        if (Math.abs(distFromSpawn) > 95) {
+        const maxPatrol = isRaidBoss ? 220 : 95;
+        if (Math.abs(distFromSpawn) > maxPatrol) {
           monster.patrolDir = distFromSpawn > 0 ? -1 : 1;
         }
 
@@ -1585,14 +1666,15 @@ export class GameWorld {
           }
         }
 
-        if (monster.state === 'walk' || Math.abs(distFromSpawn) > 95) {
+        if (monster.state === 'walk' || Math.abs(distFromSpawn) > maxPatrol) {
           monster.state = 'walk';
           monster.facing = monster.patrolDir;
           monster.x += monster.patrolDir * def.speed * 0.45 * dt;
         }
       }
 
-      monster.x = Math.max(80, Math.min(MAP_CONFIGS.rung_linh_thu.width - 80, monster.x));
+      const mapW = MAP_CONFIGS[monster.mapId].width;
+      monster.x = Math.max(120, Math.min(mapW - 120, monster.x));
     }
   }
 
@@ -1606,7 +1688,7 @@ export class GameWorld {
     player.lastCombatAt = now;
 
     this.callbacks.onDamage({
-      mapId: 'rung_linh_thu',
+      mapId: player.mapId,
       targetType: 'player',
       targetId: player.id,
       attackerId: monster.id,

@@ -22,6 +22,12 @@ export function getSkillIconDataUrl(classId: MartialClassId, skill: SkillType): 
 export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('bg_forest', '/assets/bg_forest.jpg');
   scene.load.image('bg_village', '/assets/bg_village.jpg');
+  scene.load.image('bg_boss', '/assets/bg_boss.jpg');
+
+  scene.load.image('boss_dmv_idle', '/assets/boss/boss_dmv_idle.png');
+  scene.load.image('boss_dmv_walk', '/assets/boss/boss_dmv_walk.png');
+  scene.load.image('boss_dmv_punch', '/assets/boss/boss_dmv_punch.png');
+  scene.load.image('boss_dmv_blast', '/assets/boss/boss_dmv_blast.png');
 
   scene.load.image('char_thiet_quyen', '/assets/char_thiet_quyen.png');
   scene.load.image('char_phong_anh', '/assets/char_phong_anh.png');
@@ -1056,5 +1062,36 @@ export function generateAllGameTextures(scene: Phaser.Scene): void {
       ctx.restore();
     }
     scene.textures.addCanvas('vfx_wings_hoa_linh', c);
+  }
+
+  // 27. Boss Đại Ma Vương Ranged Dark-Crimson Blast Orb
+  if (!scene.textures.exists('vfx_boss_blast_orb')) {
+    const [c, ctx] = createSmoothCanvas(180, 130);
+    // Dark purple-crimson flame tail
+    const tail = ctx.createLinearGradient(8, 65, 138, 65);
+    tail.addColorStop(0, 'rgba(95, 16, 120, 0)');
+    tail.addColorStop(0.45, 'rgba(170, 20, 90, 0.72)');
+    tail.addColorStop(0.85, 'rgba(255, 45, 70, 0.92)');
+    tail.addColorStop(1, '#fff0f6');
+    ctx.fillStyle = tail;
+    ctx.beginPath();
+    ctx.moveTo(6, 65);
+    ctx.quadraticCurveTo(70, 14, 142, 24);
+    ctx.quadraticCurveTo(170, 65, 142, 106);
+    ctx.quadraticCurveTo(70, 116, 6, 65);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing crimson-white demon core
+    const core = ctx.createRadialGradient(132, 65, 6, 132, 65, 42);
+    core.addColorStop(0, '#ffffff');
+    core.addColorStop(0.35, '#ff8787');
+    core.addColorStop(0.7, '#c92a2a');
+    core.addColorStop(1, 'rgba(134, 46, 156, 0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(132, 65, 42, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('vfx_boss_blast_orb', c);
   }
 }

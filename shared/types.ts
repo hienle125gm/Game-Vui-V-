@@ -1,12 +1,12 @@
 export type MartialClassId = 'thiet_quyen' | 'phong_anh' | 'hoa_linh';
 
-export type MonsterTypeId = 'slime' | 'soi_rung' | 'ma_thu';
+export type MonsterTypeId = 'slime' | 'soi_rung' | 'ma_thu' | 'dai_ma_vuong';
 
 export type SkillType = 'punch' | 'blast';
 
 export type StatUpgradeType = 'hp' | 'punch' | 'blast' | 'speed';
 
-export type MapId = 'lang_linh_thu' | 'rung_linh_thu';
+export type MapId = 'lang_linh_thu' | 'rung_linh_thu' | 'cam_dia_ma_thu';
 
 export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
 
@@ -128,6 +128,7 @@ export type AdminActionType =
   | 'respawn_monsters'
   | 'teleport_village'
   | 'teleport_forest'
+  | 'teleport_boss'
   | 'switch_class_thiet_quyen'
   | 'switch_class_phong_anh'
   | 'switch_class_hoa_linh';
@@ -198,6 +199,12 @@ export const MAP_CONFIGS: Record<MapId, { id: MapId; name: string; width: number
     width: 2400,
     safeZone: false,
   },
+  cam_dia_ma_thu: {
+    id: 'cam_dia_ma_thu',
+    name: 'Cấm Địa Ma Thú (Boss)',
+    width: 1800,
+    safeZone: false,
+  },
 };
 
 export const VILLAGE_NPCS = {
@@ -207,6 +214,8 @@ export const VILLAGE_NPCS = {
   MASTER_X: 985,
   PORTAL_TO_FOREST_X: 1710,
   FOREST_PORTAL_TO_VILLAGE_X: 70,
+  FOREST_PORTAL_TO_BOSS_X: 2330,
+  BOSS_PORTAL_TO_FOREST_X: 105,
   DUMMY_POSITIONS: [1130, 1215, 1300, 1385, 1470],
 } as const;
 
@@ -1112,6 +1121,20 @@ export const MONSTER_DEFINITIONS: Record<MonsterTypeId, MonsterDefinition> = {
     width: 78,
     height: 82,
   },
+  dai_ma_vuong: {
+    id: 'dai_ma_vuong',
+    name: 'Đại Ma Vương',
+    maxHp: 25000,
+    damage: 42,
+    exp: 2500,
+    gold: 1200,
+    speed: 78,
+    aggroRange: 760,
+    attackRange: 158,
+    attackCooldownMs: 1750,
+    width: 185,
+    height: 280,
+  },
 };
 
 export interface PlayerState {
@@ -1158,6 +1181,7 @@ export interface PlayerState {
 
 export interface MonsterState {
   id: string;
+  mapId: MapId;
   type: MonsterTypeId;
   name: string;
   x: number;
@@ -1167,7 +1191,7 @@ export interface MonsterState {
   hp: number;
   maxHp: number;
   alive: boolean;
-  state: 'idle' | 'walk' | 'chase' | 'attack' | 'dead';
+  state: 'idle' | 'walk' | 'chase' | 'attack' | 'blast' | 'dead';
   respawnAt?: number;
 }
 
@@ -1183,6 +1207,7 @@ export interface DummyState {
 export interface ProjectileState {
   id: string;
   ownerId: string;
+  isBossProjectile?: boolean;
   mapId: MapId;
   classId: MartialClassId;
   skillLevel: number;
