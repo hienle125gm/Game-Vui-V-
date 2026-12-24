@@ -95,6 +95,8 @@ const questTracker = document.getElementById('quest-tracker')!;
 const btnOpenBag = document.getElementById('btn-open-bag')!;
 const btnOpenCostume = document.getElementById('btn-open-costume')!;
 const btnOpenMount = document.getElementById('btn-open-mount')!;
+const btnToggleTouch = document.getElementById('btn-toggle-touch')!;
+const mobileControls = document.getElementById('mobile-controls')!;
 const btnOpenAdmin = document.getElementById('btn-open-admin')!;
 const btnQuickMute = document.getElementById('btn-quick-mute')!;
 
@@ -1376,6 +1378,56 @@ btnOpenBag.addEventListener('click', () => openShopModal('bag'));
 btnOpenCostume.addEventListener('click', () => openCostumeModal());
 btnOpenMount.addEventListener('click', () => openMountModal());
 btnOpenAdmin.addEventListener('click', () => openAdminModal());
+
+// === MOBILE / TOUCH CONTROLS (Multi-Touch Pointer Events + Auto-Detect) ===
+let isTouchMode = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 960;
+function syncTouchControlsUI(): void {
+  mobileControls.classList.toggle('hidden', !isTouchMode);
+  document.body.classList.toggle('touch-mode', isTouchMode);
+  btnToggleTouch.textContent = isTouchMode ? '📱 Ẩn Phím' : '📱 Phím Ảo';
+}
+btnToggleTouch.addEventListener('click', () => {
+  isTouchMode = !isTouchMode;
+  syncTouchControlsUI();
+});
+syncTouchControlsUI();
+
+document.querySelectorAll<HTMLElement>('[data-touch]').forEach((btn) => {
+  const action = btn.dataset.touch || '';
+  const setPressed = (down: boolean) => {
+    btn.classList.toggle('pressed', down);
+    const v = activeScene?.virtualInput;
+    if (!v) return;
+    if (action === 'left') v.left = down;
+    else if (action === 'right') v.right = down;
+    else if (action === 'up') {
+      if (down && !v.up) v.jumpJustPressed = true;
+      v.up = down;
+    } else if (action === 'down') v.down = down;
+    else if (action === 'charge') v.charge = down;
+    else if (down) {
+      if (action === 'punch') v.punchJustPressed = true;
+      else if (action === 'blast') v.blastJustPressed = true;
+      else if (action === 'dash') v.dashJustPressed = true;
+      else if (action === 'interact') v.interactJustPressed = true;
+      else if (action === 'mount') v.mountJustPressed = true;
+    }
+  };
+
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    btn.setPointerCapture?.(e.pointerId);
+    setPressed(true);
+  });
+  const release = (e: Event) => {
+    e.preventDefault();
+    setPressed(false);
+  };
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
+});
 
 document.querySelectorAll('.btn-pose').forEach((btn) => {
   btn.addEventListener('click', () => {

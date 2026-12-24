@@ -176,6 +176,21 @@ export class GameScene extends Phaser.Scene {
   private mountTakeoffUntil = 0;
   private mountLandingUntil = 0;
 
+  // Mobile / Touch Virtual Controls Bridge (zero conflict with keyboard!)
+  public virtualInput = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    charge: false,
+    jumpJustPressed: false,
+    punchJustPressed: false,
+    blastJustPressed: false,
+    dashJustPressed: false,
+    interactJustPressed: false,
+    mountJustPressed: false,
+  };
+
   private hudBridge!: HudBridge;
   private joinedData: JoinedData | null = null;
 
@@ -1702,8 +1717,8 @@ export class GameScene extends Phaser.Scene {
       costumeSpeedBonus;
 
     if (this.selfPlayer.alive && !blocked) {
-      // M key toggles Flying Mount (summon / dismiss) with zero conflict!
-      if (Phaser.Input.Keyboard.JustDown(this.keys.M)) {
+      // M key or mobile Mount button toggles Flying Mount (summon / dismiss)
+      if (Phaser.Input.Keyboard.JustDown(this.keys.M) || this.virtualInput.mountJustPressed) {
         const hasMount = Boolean(this.selfPlayer.equippedMount || (this.selfPlayer.unlockedMounts?.length || 0) > 0);
         if (hasMount) {
           this.isMounted = !this.isMounted;
@@ -1722,10 +1737,10 @@ export class GameScene extends Phaser.Scene {
       if (this.isMounted) {
         // === UNIFIED FLYING MOUNT PHYSICS & CONTROLS ===
         const mDef = MOUNT_DEFINITIONS[this.selfPlayer.equippedMount || 'mount_hac_tien'] || MOUNT_DEFINITIONS.mount_hac_tien;
-        const left = this.keys.A.isDown || this.keys.LEFT.isDown;
-        const right = this.keys.D.isDown || this.keys.RIGHT.isDown;
-        const upHeld = this.keys.SPACE.isDown || this.keys.W.isDown || this.keys.UP.isDown;
-        const downHeld = this.keys.S.isDown || this.keys.DOWN.isDown;
+        const left = this.keys.A.isDown || this.keys.LEFT.isDown || this.virtualInput.left;
+        const right = this.keys.D.isDown || this.keys.RIGHT.isDown || this.virtualInput.right;
+        const upHeld = this.keys.SPACE.isDown || this.keys.W.isDown || this.keys.UP.isDown || this.virtualInput.up;
+        const downHeld = this.keys.S.isDown || this.keys.DOWN.isDown || this.virtualInput.down;
 
         if (Phaser.Input.Keyboard.JustDown(this.keys.TAB)) {
           this.cycleLockedTarget();
@@ -1788,7 +1803,7 @@ export class GameScene extends Phaser.Scene {
           this.mountState = 'fly';
         }
       } else {
-      const wantCharge = this.keys.C.isDown && this.onGround && !this.isDashing;
+      const wantCharge = (this.keys.C.isDown || this.virtualInput.charge) && this.onGround && !this.isDashing;
       if (wantCharge !== this.isLocalCharging) {
         this.isLocalCharging = wantCharge;
         gameSocket.setCharging(wantCharge);
@@ -1816,14 +1831,15 @@ export class GameScene extends Phaser.Scene {
           });
         }
       } else {
-        const left = this.keys.A.isDown || this.keys.LEFT.isDown;
-        const right = this.keys.D.isDown || this.keys.RIGHT.isDown;
-        const upHeld = this.keys.SPACE.isDown || this.keys.W.isDown || this.keys.UP.isDown;
-        const downHeld = this.keys.S.isDown || this.keys.DOWN.isDown;
+        const left = this.keys.A.isDown || this.keys.LEFT.isDown || this.virtualInput.left;
+        const right = this.keys.D.isDown || this.keys.RIGHT.isDown || this.virtualInput.right;
+        const upHeld = this.keys.SPACE.isDown || this.keys.W.isDown || this.keys.UP.isDown || this.virtualInput.up;
+        const downHeld = this.keys.S.isDown || this.keys.DOWN.isDown || this.virtualInput.down;
         const jumpPressed =
           Phaser.Input.Keyboard.JustDown(this.keys.SPACE) ||
           Phaser.Input.Keyboard.JustDown(this.keys.W) ||
-          Phaser.Input.Keyboard.JustDown(this.keys.UP);
+          Phaser.Input.Keyboard.JustDown(this.keys.UP) ||
+          this.virtualInput.jumpJustPressed;
 
         if (Phaser.Input.Keyboard.JustDown(this.keys.TAB)) {
           this.cycleLockedTarget();
@@ -1904,7 +1920,7 @@ export class GameScene extends Phaser.Scene {
           }
         }
 
-        if (Phaser.Input.Keyboard.JustDown(this.keys.SHIFT)) {
+        if (Phaser.Input.Keyboard.JustDown(this.keys.SHIFT) || this.virtualInput.dashJustPressed) {
           this.dashBufferUntil = this.time.now + 140;
         }
         if (this.time.now <= this.dashBufferUntil) {
@@ -1913,7 +1929,7 @@ export class GameScene extends Phaser.Scene {
       }
       }
 
-      if (Phaser.Input.Keyboard.JustDown(this.keys.J)) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.J) || this.virtualInput.punchJustPressed) {
         if (this.isLocalCharging) {
           this.isLocalCharging = false;
           gameSocket.setCharging(false);
@@ -1923,7 +1939,7 @@ export class GameScene extends Phaser.Scene {
       if (this.time.now <= this.punchBufferUntil) {
         if (this.tryTriggerSkill('punch')) this.punchBufferUntil = 0;
       }
-      if (Phaser.Input.Keyboard.JustDown(this.keys.K)) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.K) || this.virtualInput.blastJustPressed) {
         if (this.isLocalCharging) {
           this.isLocalCharging = false;
           gameSocket.setCharging(false);
@@ -1935,7 +1951,7 @@ export class GameScene extends Phaser.Scene {
       const nearby = this.getNearestVillageTarget();
       if (nearby) {
         this.interactHintText.setText(nearby.label).setPosition(nearby.x, WORLD_CONFIG.GROUND_Y - 190).setVisible(true);
-        if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+        if (Phaser.Input.Keyboard.JustDown(this.keys.E) || this.virtualInput.interactJustPressed) {
           this.hudBridge.onInteractNpc(nearby.target);
         }
       } else {
@@ -1945,6 +1961,14 @@ export class GameScene extends Phaser.Scene {
       this.localVx = 0;
       this.interactHintText.setVisible(false);
     }
+
+    // Consume one-shot virtual button presses at end of input step
+    this.virtualInput.jumpJustPressed = false;
+    this.virtualInput.punchJustPressed = false;
+    this.virtualInput.blastJustPressed = false;
+    this.virtualInput.dashJustPressed = false;
+    this.virtualInput.interactJustPressed = false;
+    this.virtualInput.mountJustPressed = false;
 
     const mapW = MAP_CONFIGS[this.currentMap].width;
     const prevY = this.localY;
