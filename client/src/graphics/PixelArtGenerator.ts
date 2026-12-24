@@ -38,6 +38,16 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('mob_tien_nu_hoa_dao', '/assets/thantiendao/mob_tien_nu_hoa_dao.png');
   scene.load.image('boss_cuu_vi_ho_tien', '/assets/thantiendao/boss_cuu_vi_ho_tien.png');
 
+  // Wixel AI Studio HD Combat, Hurt, Stun & Skill VFX Pack
+  scene.load.image('vfx_hit_spark_hd', '/assets/vfx/vfx_hit_spark_hd.png');
+  scene.load.image('vfx_player_hurt_hd', '/assets/vfx/vfx_player_hurt_hd.png');
+  scene.load.image('vfx_crit_burst_hd', '/assets/vfx/vfx_crit_burst_hd.png');
+  scene.load.image('vfx_stun_stars_hd', '/assets/vfx/vfx_stun_stars_hd.png');
+  scene.load.image('vfx_fox_fire_hd', '/assets/vfx/vfx_fox_fire_hd.png');
+  scene.load.image('vfx_moon_orb_hd', '/assets/vfx/vfx_moon_orb_hd.png');
+  scene.load.image('vfx_heal_aura_hd', '/assets/vfx/vfx_heal_aura_hd.png');
+  scene.load.image('vfx_wind_orb_hd', '/assets/vfx/vfx_wind_orb_hd.png');
+
   scene.load.spritesheet('boss_dai_ma_vuong_sheet', '/assets/boss/boss_dai_ma_vuong_sheet.png', {
     frameWidth: 640,
     frameHeight: 360,

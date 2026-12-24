@@ -1344,6 +1344,22 @@ export class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: ring, scale: 1.75, angle: 360, alpha: 0, duration: 600, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
       } else if (m.state === 'heal' && prevState !== 'heal' && m.mapId === this.currentMap && m.alive) {
         this.spawnBurstParticles(m.x, m.y - 30, 0x69db7c, 16);
+        if (this.textures.exists('vfx_heal_aura_hd')) {
+          const healRing = this.add
+            .image(m.x, m.y - 24, 'vfx_heal_aura_hd')
+            .setBlendMode(Phaser.BlendModes.SCREEN)
+            .setScale(0.35)
+            .setDepth(52);
+          this.tweens.add({
+            targets: healRing,
+            y: healRing.y - 36,
+            scale: 0.95,
+            alpha: 0,
+            duration: 620,
+            ease: 'Cubic.easeOut',
+            onComplete: () => healRing.destroy(),
+          });
+        }
       } else if ((m.state === 'attack' || m.state === 'skill') && prevState !== m.state && m.mapId === this.currentMap && m.alive) {
         vis.animCtrl?.triggerAttack(m.facing);
       }
@@ -1423,13 +1439,13 @@ export class GameScene extends Phaser.Scene {
         if (pr.isBossProjectile) {
           const styleTex =
             pr.projStyle === 'wind_orb'
-              ? 'vfx_wind_orb'
+              ? this.textures.exists('vfx_wind_orb_hd') ? 'vfx_wind_orb_hd' : 'vfx_wind_orb'
               : pr.projStyle === 'moon_orb'
-                ? 'vfx_moon_orb'
+                ? this.textures.exists('vfx_moon_orb_hd') ? 'vfx_moon_orb_hd' : 'vfx_moon_orb'
                 : pr.projStyle === 'petal_fan'
                   ? 'vfx_petal_fan'
                   : pr.projStyle === 'fox_fire'
-                    ? 'vfx_fox_fire'
+                    ? this.textures.exists('vfx_fox_fire_hd') ? 'vfx_fox_fire_hd' : 'vfx_fox_fire'
                     : pr.projStyle === 'van_yeu_purple'
                       ? 'vfx_vanyeu_orb'
                       : pr.projStyle === 'lang_claw'
@@ -1965,10 +1981,48 @@ export class GameScene extends Phaser.Scene {
       if (mVis && mVis.alive) {
         mVis.sprite.setTintFill(0xffffff);
         this.time.delayedCall(90, () => mVis.sprite.clearTint());
-        // Smooth spring hit recoil + NRO hit-flinch frame!
+        // Smooth spring hit recoil + NRO hit-flinch frame + Wixel HD Hit/Crit & Stun Stars VFX!
         const hitDir: 1 | -1 = mVis.sprite.x >= this.localX ? 1 : -1;
         mVis.recoilX = hitDir * (mVis.type === 'dai_ma_vuong' ? 8 : 16);
-        mVis.animCtrl?.triggerHit(hitDir, mVis.type === 'ma_ton_van_cot');
+        const isBigBoss =
+          mVis.type === 'dai_ma_vuong' || mVis.type === 'ma_ton_van_cot' || mVis.type === 'cuu_vi_ho_tien';
+        mVis.animCtrl?.triggerHit(hitDir, isBigBoss);
+
+        const impactKey = event.isCrit || (event.skillLevel || 1) >= 5 ? 'vfx_crit_burst_hd' : 'vfx_hit_spark_hd';
+        if (this.textures.exists(impactKey)) {
+          const hitFx = this.add
+            .image(event.x, event.y + 14, impactKey)
+            .setBlendMode(Phaser.BlendModes.SCREEN)
+            .setScale(0.28)
+            .setAngle(Phaser.Math.Between(-25, 25))
+            .setDepth(56);
+          this.tweens.add({
+            targets: hitFx,
+            scale: event.isCrit || (event.skillLevel || 1) >= 5 ? 0.92 : 0.62,
+            alpha: 0,
+            duration: 240,
+            ease: 'Cubic.easeOut',
+            onComplete: () => hitFx.destroy(),
+          });
+        }
+
+        // Orbiting golden hit-stun stars above normal monsters when stunned!
+        if (!isBigBoss && this.textures.exists('vfx_stun_stars_hd')) {
+          const stun = this.add
+            .image(mVis.sprite.x, event.y - 26, 'vfx_stun_stars_hd')
+            .setScale(0.28)
+            .setAlpha(0.95)
+            .setDepth(58);
+          this.tweens.add({
+            targets: stun,
+            y: stun.y - 12,
+            angle: 28,
+            alpha: 0,
+            duration: 360,
+            ease: 'Sine.easeOut',
+            onComplete: () => stun.destroy(),
+          });
+        }
         this.spawnBurstParticles(event.x, event.y + 10, event.skill === 'blast' ? 0xff922b : 0xff4d4f, 10);
       }
       if (event.attackerId === this.selfId) {
@@ -1997,23 +2051,24 @@ export class GameScene extends Phaser.Scene {
       const pVis = this.playerVisuals.get(event.targetId);
       if (pVis) {
         pVis.rig.flashHurt();
-        // Crisp crimson-white hit impact ring + spark burst right on the hit player!
+        // Wixel HD crimson diagonal hurt slash & shockwave right on the hit player!
         const hitY = event.y + 8;
-        const ring = this.add
-          .image(event.x, hitY, 'spark_px')
-          .setTint(0xff4d6d)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(1.1)
-          .setAlpha(0.85)
-          .setDepth(55);
-        this.tweens.add({
-          targets: ring,
-          scale: 2.8,
-          alpha: 0,
-          duration: 210,
-          ease: 'Cubic.easeOut',
-          onComplete: () => ring.destroy(),
-        });
+        if (this.textures.exists('vfx_player_hurt_hd')) {
+          const hurtFx = this.add
+            .image(event.x, hitY, 'vfx_player_hurt_hd')
+            .setBlendMode(Phaser.BlendModes.SCREEN)
+            .setScale(0.32)
+            .setAngle(Phaser.Math.Between(-18, 18))
+            .setDepth(57);
+          this.tweens.add({
+            targets: hurtFx,
+            scale: 0.78,
+            alpha: 0,
+            duration: 260,
+            ease: 'Cubic.easeOut',
+            onComplete: () => hurtFx.destroy(),
+          });
+        }
         this.spawnBurstParticles(event.x, hitY, 0xff6b6b, 10);
       }
 
