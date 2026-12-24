@@ -1704,6 +1704,15 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(0.48)
       .setDepth(20);
 
+    const wixelLivingMap: Partial<Record<MonsterState['type'], string>> = {
+      ho_ly_tieu: 'wixel_sheet_ho_ly_tieu',
+      gau_truc_dao_tac: 'wixel_sheet_gau_truc_dao_tac',
+      tho_ngoc: 'wixel_sheet_tho_ngoc',
+      cuu_vi_ho_tien: 'wixel_sheet_cuu_vi_ho_tien',
+    };
+    const wixelKey = wixelLivingMap[m.type];
+    const useWixelLiving = Boolean(wixelKey && this.textures.exists(wixelKey));
+
     const rawKey = isDaiMaVuong
       ? 'boss_dai_ma_vuong_sheet'
       : isMaTon
@@ -1718,18 +1727,18 @@ export class GameScene extends Phaser.Scene {
       : m.type === 'huyet_anh_yeu'
         ? 'anim_mob_huyet_anh_yeu'
         : `anim_${rawKey}`;
-    const useAnim = !isDaiMaVuong && this.textures.exists(animKey);
-    const initKey = useAnim ? animKey : rawKey;
+    const useAnim = !isDaiMaVuong && !useWixelLiving && this.textures.exists(animKey);
+    const initKey = useWixelLiving ? wixelKey! : useAnim ? animKey : rawKey;
 
     const sprite = this.add
       .sprite(m.x, m.y, initKey, 0)
-      .setOrigin(0.5, isDaiMaVuong ? 0.978 : m.type === 'huyet_anh_yeu' ? 0.55 : useAnim ? 0.92 : 0.95)
+      .setOrigin(0.5, isDaiMaVuong ? 0.978 : m.type === 'huyet_anh_yeu' ? 0.55 : useWixelLiving ? 0.97 : useAnim ? 0.92 : 0.95)
       .setDepth(isBigBoss ? 30 : 28)
       .setInteractive({ useHandCursor: true });
     sprite.on('pointerdown', () => {
       this.lockedTargetId = m.id;
     });
-    const padComp = useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0;
+    const padComp = useWixelLiving ? 1.18 : useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0;
     const baseScale = (targetHeight * padComp) / Math.max(1, isDaiMaVuong ? 360 : sprite.height);
     sprite.setScale(baseScale);
 
@@ -1803,7 +1812,7 @@ export class GameScene extends Phaser.Scene {
       baseShadowScale,
       phaseOffset: Math.random() * Math.PI * 2,
       bossRig: isDaiMaVuong ? new BossAnimationRig(baseScale) : undefined,
-      animCtrl: !isDaiMaVuong ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, false) : undefined,
+      animCtrl: !isDaiMaVuong ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, useWixelLiving) : undefined,
       bossActionKind: 'none',
       bossActionStartedAt: 0,
       bossStrikeShakeDone: false,
@@ -2149,7 +2158,7 @@ export class GameScene extends Phaser.Scene {
     const mVis = this.monsterVisuals.get(data.monsterId);
     if (mVis) {
       const flyDir = data.x >= this.localX ? 1 : -1;
-      const ghostFrame = mVis.animCtrl && !mVis.animCtrl.exactSheet && mVis.type !== 'huyet_anh_yeu' ? 9 : 0;
+      const ghostFrame = mVis.animCtrl ? (mVis.animCtrl.exactSheet ? 3 : mVis.type !== 'huyet_anh_yeu' ? 9 : 0) : 0;
       const ghost = this.add
         .sprite(data.x, data.y, mVis.sprite.texture.key, ghostFrame)
         .setOrigin(0.5, 0.85)

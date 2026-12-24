@@ -537,74 +537,94 @@ export class MonsterAnimController {
       };
     }
 
-    // 1B. Exact Reference Spritesheets for Cấm Địa Vạn Yêu Ground Monsters (Lang Ma U Ảnh, Cự Ma Nham Giáp, Ma Tôn Vạn Cốt)
+    // 1B. Wixel Living 4-Pose HD Spritesheets (0=Idle, 1=Move/Run/Hop/Glide, 2=Attack, 3=Hurt!)
     if (this.exactSheet) {
-      const isWolf = this.monsterType === 'lang_ma_u_anh';
-      const isGolem = this.monsterType === 'cu_ma_nham_giap';
-      const isMaTon = this.monsterType === 'ma_ton_van_cot';
+      const isBoss = this.monsterType === 'cuu_vi_ho_tien';
+      const isHop = this.monsterType === 'tho_ngoc';
+      const isQuad = this.monsterType === 'ho_ly_tieu';
 
-      if (isMaTon && (serverState === 'spin' || serverState === 'ma_vuc')) {
-        // Exact Frame 2: Vạn Cốt Ma Trảm massive purple demon vortex!
-        frameIndex = 2;
-        this.strideClock += dt * 8;
+      if (this.hitElapsed < 0.24 || serverState === 'hit') {
+        frameIndex = 3; // Exact hand-drawn Hurt pose!
+        const hp = Math.max(0.25, 1 - this.hitElapsed / 0.24);
+        sx = this.baseScale * (1 - 0.08 * hp);
+        sy = this.baseScale * (1 + 0.09 * hp);
+        angleDeg = -facing * 9 * hp;
+      } else if (serverState === 'tail_sweep' || serverState === 'blossom_burst' || serverState === 'fox_clone') {
+        frameIndex = 2; // Exact Boss casting/attack pose!
+        this.strideClock += dt * 7;
+        offY = -12 + Math.sin(this.strideClock) * 6;
         sx = this.baseScale * (1 + Math.sin(this.strideClock) * 0.03);
-        sy = this.baseScale * (1 + Math.cos(this.strideClock) * 0.025);
+        sy = this.baseScale * (1 - Math.sin(this.strideClock) * 0.02);
       } else if (this.attackActive) {
         this.attackElapsed += dt;
-        if (this.attackElapsed < 0.22) {
-          // Windup phase: Wolf leaps (Frame 2), Golem braces (Frame 1), Ma Tôn pulls scythe (Frame 0)
-          frameIndex = isWolf ? 2 : isGolem ? 1 : 0;
+        if (this.attackElapsed < 0.18) {
+          // Windup coil before strike
+          frameIndex = 0;
           if (!this.attackWindupFired) {
             this.attackWindupFired = true;
             triggerWindupGlint = true;
           }
-          const p = this.attackElapsed / 0.22;
-          offX -= this.attackFacing * 14 * p;
-          if (isWolf) offY = -Math.sin(p * Math.PI * 0.65) * 20;
-        } else if (this.attackElapsed < 0.5) {
-          // Strike phase: Wolf claw crescent (Frame 3), Golem ground shockwave (Frame 2), Ma Tôn phantom scythe (Frame 1)
-          frameIndex = isWolf ? 3 : isGolem ? 2 : 1;
+          const p = this.attackElapsed / 0.18;
+          offX -= this.attackFacing * 15 * p;
+          sx = this.baseScale * (1 + 0.05 * p);
+          sy = this.baseScale * (1 - 0.05 * p);
+        } else if (this.attackElapsed < 0.46) {
+          // Exact hand-drawn Attack strike pose (Frame 2)!
+          frameIndex = 2;
           if (!this.attackStrikeFired) {
             this.attackStrikeFired = true;
-            triggerStepDust = true;
+            triggerStepDust = !isBoss;
           }
-          const p = (this.attackElapsed - 0.22) / 0.28;
+          const p = (this.attackElapsed - 0.18) / 0.28;
           const ease = 1 - Math.pow(1 - Math.min(1, p * 1.6), 3);
-          offX += this.attackFacing * Phaser.Math.Linear(-14, isGolem ? 20 : 38, ease);
-          if (isWolf) offY = -Math.sin(Math.min(1, p * 1.4) * Math.PI) * 14;
-        } else if (this.attackElapsed < 0.68) {
+          offX += this.attackFacing * Phaser.Math.Linear(-15, isBoss ? 26 : 38, ease);
+          offY = -Math.sin(Math.min(1, p * 1.4) * Math.PI) * (isQuad ? 16 : isHop ? 12 : 6);
+        } else if (this.attackElapsed < 0.62) {
           frameIndex = 0;
-          const p = (this.attackElapsed - 0.5) / 0.18;
-          offX += this.attackFacing * Phaser.Math.Linear(isGolem ? 20 : 38, 0, p);
+          const p = (this.attackElapsed - 0.46) / 0.16;
+          offX += this.attackFacing * Phaser.Math.Linear(isBoss ? 26 : 38, 0, p);
         } else {
           this.attackActive = false;
         }
       } else if (isMoving) {
-        const rate = isWolf ? (isChasing ? 8.5 : 5.8) : isGolem ? (isChasing ? 5.2 : 3.8) : 4.6;
+        const rate = isQuad ? (isChasing ? 8.5 : 6.0) : isHop ? (isChasing ? 7.6 : 5.4) : isBoss ? 4.4 : 5.6;
         this.strideClock += dt * rate;
         const stepIdx = Math.floor(this.strideClock);
-        // Wolf & Golem alternate exact Walk Frame 0 <-> Frame 1; Ma Tôn strides cleanly in Frame 0
-        frameIndex = isMaTon ? 0 : stepIdx % 2;
+        // Smoothly alternate Idle (0) <-> Move/Run/Hop/Glide (1) with real spring arc!
+        frameIndex = isBoss ? 1 : stepIdx % 2 === 0 ? 1 : 0;
         const arc = Math.sin((this.strideClock - stepIdx) * Math.PI);
-        if (stepIdx !== this.lastStepIndex) {
+        if (stepIdx !== this.lastStepIndex && !isBoss) {
           this.lastStepIndex = stepIdx;
           triggerStepDust = true;
         }
-        offY = -arc * (isWolf ? 10 : 7);
-        angleDeg = facing * (isWolf ? arc * 4 : stepIdx % 2 === 0 ? 2.2 : -1.5);
+        if (isBoss) {
+          offY = -10 + Math.sin(this.strideClock * 1.3 + this.phase) * 9;
+          angleDeg = facing * 4.5;
+        } else if (isHop) {
+          offY = -arc * (isChasing ? 28 : 20);
+          sx = this.baseScale * (1 + (0.45 - arc) * 0.12);
+          sy = this.baseScale * (1 - (0.45 - arc) * 0.12);
+        } else if (isQuad) {
+          offY = -arc * (isChasing ? 15 : 10);
+          angleDeg = facing * (arc * 5 - 1.5);
+        } else {
+          offY = -arc * 8;
+          angleDeg = facing * (stepIdx % 2 === 0 ? 3.5 : -2);
+        }
       } else {
+        // Lively breathing Idle (Frame 0)
         frameIndex = 0;
-        this.strideClock += dt * 2.1;
+        this.strideClock += dt * 2.8;
         const breath = Math.sin(this.strideClock + this.phase);
-        sx = this.baseScale * (1 - breath * 0.012);
-        sy = this.baseScale * (1 + breath * 0.022);
-      }
-
-      if (this.hitElapsed < 0.18 || serverState === 'hit') {
-        const hp = Math.max(0.25, 1 - this.hitElapsed / 0.18);
-        sx = this.baseScale * (1 - 0.08 * hp);
-        sy = this.baseScale * (1 + 0.09 * hp);
-        angleDeg = -facing * 7 * hp;
+        if (isBoss) {
+          offY = -6 + breath * 8;
+        } else if (isHop) {
+          offY = -Math.max(0, breath) * 7;
+        } else {
+          offY = -Math.max(0, breath) * 3;
+        }
+        sx = this.baseScale * (1 - breath * 0.022);
+        sy = this.baseScale * (1 + breath * 0.032);
       }
 
       const lift = Math.max(0, -offY);

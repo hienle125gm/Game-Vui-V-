@@ -30,13 +30,30 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
   scene.load.image('mob_cu_ma_nham_giap', '/assets/vanyeu/mob_cu_ma_nham_giap.png');
   scene.load.image('boss_ma_ton_van_cot', '/assets/vanyeu/boss_ma_ton_van_cot.png');
 
-  // Thần Tiên Đảo — 5 HD Monsters + Boss Cửu Vĩ Hồ Tiên
+  // Thần Tiên Đảo — 5 HD Monsters + Boss Cửu Vĩ Hồ Tiên (+ 4-Pose Living Wixel Sheets!)
   scene.load.image('mob_tinh_linh_may', '/assets/thantiendao/mob_tinh_linh_may.png');
   scene.load.image('mob_ho_ly_tieu', '/assets/thantiendao/mob_ho_ly_tieu.png');
   scene.load.image('mob_gau_truc_dao_tac', '/assets/thantiendao/mob_gau_truc_dao_tac.png');
   scene.load.image('mob_tho_ngoc', '/assets/thantiendao/mob_tho_ngoc.png');
   scene.load.image('mob_tien_nu_hoa_dao', '/assets/thantiendao/mob_tien_nu_hoa_dao.png');
   scene.load.image('boss_cuu_vi_ho_tien', '/assets/thantiendao/boss_cuu_vi_ho_tien.png');
+
+  scene.load.spritesheet('wixel_sheet_ho_ly_tieu', '/assets/thantiendao/sheet_ho_ly_tieu.png', {
+    frameWidth: 260,
+    frameHeight: 220,
+  });
+  scene.load.spritesheet('wixel_sheet_gau_truc_dao_tac', '/assets/thantiendao/sheet_gau_truc_dao_tac.png', {
+    frameWidth: 320,
+    frameHeight: 260,
+  });
+  scene.load.spritesheet('wixel_sheet_tho_ngoc', '/assets/thantiendao/sheet_tho_ngoc.png', {
+    frameWidth: 280,
+    frameHeight: 220,
+  });
+  scene.load.spritesheet('wixel_sheet_cuu_vi_ho_tien', '/assets/thantiendao/sheet_cuu_vi_ho_tien.png', {
+    frameWidth: 380,
+    frameHeight: 340,
+  });
 
   // Wixel AI Studio HD Combat, Hurt, Stun & Skill VFX Pack
   scene.load.image('vfx_hit_spark_hd', '/assets/vfx/vfx_hit_spark_hd.png');
