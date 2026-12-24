@@ -196,6 +196,11 @@ io.on('connection', (socket) => {
     socket.emit('player:action_result', { action: 'chest_move', ...result });
   });
 
+  socket.on('event:use_item', (payload: { itemId: string }) => {
+    const result = world.useEventItem(socket.id, payload?.itemId);
+    socket.emit('player:action_result', { action: 'event_use', ...result });
+  });
+
   socket.on('costume:buy', (payload: { costumeId: string }) => {
     const result = world.buyCostume(socket.id, payload?.costumeId);
     socket.emit('player:action_result', { action: 'costume_buy', ...result });

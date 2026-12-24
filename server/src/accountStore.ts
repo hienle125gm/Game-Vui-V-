@@ -34,6 +34,9 @@ export interface SavedCharacterData {
   unlockedMounts?: string[];
   inventory: string[];
   chest: string[];
+  eventItems?: Record<string, number>;
+  bonusEventHp?: number;
+  bonusEventAtk?: number;
   quests: Record<string, PlayerQuestProgress>;
 }
 

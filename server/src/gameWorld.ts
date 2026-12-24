@@ -9,12 +9,14 @@ import {
   DamageEvent,
   DummyState,
   EQUIPMENT_DEFINITIONS,
+  EVENT_ITEM_DEFINITIONS,
   getLevelBreakthroughCost,
   getSkillCooldownMultiplier,
   getSkillDamageMultiplier,
   getUpgradeCost,
   JoinPayload,
   MAP_CONFIGS,
+  MAP_UNLOCK_REQUIREMENTS,
   MapId,
   MartialClassId,
   MONSTER_DEFINITIONS,
@@ -260,6 +262,10 @@ export class GameWorld {
       mountState: p.mountState,
       inventory: [...p.inventory],
       chest: [...p.chest],
+      eventItems: { ...(p.eventItems || {}) },
+      bonusEventHp: p.bonusEventHp || 0,
+      bonusEventAtk: p.bonusEventAtk || 0,
+      buffAtkUntil: p.buffAtkUntil,
       quests: JSON.parse(JSON.stringify(p.quests)),
       alive: p.alive,
       anim: p.anim,
@@ -325,7 +331,7 @@ export class GameWorld {
     const upgHp = p.upgrades.hp * STAT_UPGRADE_CONFIGS.hp.bonusPerLevel;
     const gearHp = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusHp || 0), 0);
     const costumeHp = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusHp : 0;
-    return baseHp + lvHp + upgHp + gearHp + costumeHp;
+    return baseHp + lvHp + upgHp + gearHp + costumeHp + (p.bonusEventHp || 0);
   }
 
   private computeSpeed(p: ServerPlayer): number {
@@ -333,7 +339,8 @@ export class GameWorld {
     const upgSpd = p.upgrades.speed * STAT_UPGRADE_CONFIGS.speed.bonusPerLevel;
     const gearSpd = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusSpeed || 0), 0);
     const costumeSpd = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusSpeed : 0;
-    return baseSpd + upgSpd + gearSpd + costumeSpd;
+    const buffMult = p.buffAtkUntil && Date.now() < p.buffAtkUntil ? 1.25 : 1.0;
+    return Math.round((baseSpd + upgSpd + gearSpd + costumeSpd) * buffMult);
   }
 
   private computeDefense(p: ServerPlayer): number {
@@ -343,7 +350,7 @@ export class GameWorld {
   private computeGearAtk(p: ServerPlayer): number {
     const gearAtk = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusAtk || 0), 0);
     const costumeAtk = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusAtk : 0;
-    return gearAtk + costumeAtk;
+    return gearAtk + costumeAtk + (p.bonusEventAtk || 0);
   }
 
   private computeMaxMp(p: ServerPlayer): number {
@@ -372,6 +379,9 @@ export class GameWorld {
       unlockedMounts: [...p.unlockedMounts],
       inventory: [...p.inventory],
       chest: [...p.chest],
+      eventItems: { ...(p.eventItems || {}) },
+      bonusEventHp: p.bonusEventHp || 0,
+      bonusEventAtk: p.bonusEventAtk || 0,
       quests: JSON.parse(JSON.stringify(p.quests)),
     });
   }
@@ -519,6 +529,13 @@ export class GameWorld {
       mountState: 'idle',
       inventory: savedInventory,
       chest: savedChest,
+      eventItems: accountData?.eventItems
+        ? { ...accountData.eventItems }
+        : isAdmin
+          ? { evt_dao_tien: 5, evt_long_huyet: 5, evt_ngoc_tu_linh: 5, evt_ho_hoa_chau: 5 }
+          : {},
+      bonusEventHp: accountData?.bonusEventHp || 0,
+      bonusEventAtk: accountData?.bonusEventAtk || 0,
       quests: initialQuests,
       alive: true,
       anim: 'idle',
@@ -553,6 +570,18 @@ export class GameWorld {
   public changeMap(socketId: string, targetMap: MapId): PlayerState | null {
     const player = this.players.get(socketId);
     if (!player || !player.alive || !MAP_CONFIGS[targetMap]) return null;
+
+    // Enforce linear map unlock gate for normal players (Admin can freely test all maps)
+    const unlockReq = MAP_UNLOCK_REQUIREMENTS[targetMap];
+    if (unlockReq?.requiredQuestId && !player.isAdmin) {
+      const reqState = player.quests[unlockReq.requiredQuestId];
+      if (!reqState || reqState.status !== 'claimed') {
+        this.pushSystemMessage(
+          `🔒 Chưa thể sang [${MAP_CONFIGS[targetMap].name}]! Hãy hoàn thành & trả [${unlockReq.requiredQuestTitle}] trước!`
+        );
+        return null;
+      }
+    }
     if (player.mapId === targetMap) return this.serializePlayer(player);
 
     const prevMap = player.mapId;
@@ -724,19 +753,35 @@ export class GameWorld {
     return { ok: true, player: this.serializePlayer(player) };
   }
 
-  // Quests
+  // Quests (Strict Linear Progression Chain)
   public acceptQuest(socketId: string, questId: string): { ok: boolean; player?: PlayerState; reason?: string } {
     const player = this.players.get(socketId);
     if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
     const qDef = QUEST_DEFINITIONS.find((q) => q.id === questId);
     if (!qDef) return { ok: false, reason: 'Nhiệm vụ không tồn tại.' };
 
+    // Must complete & claim previous quest in chain before accepting the next!
+    if (qDef.requiredQuestId) {
+      const prevState = player.quests[qDef.requiredQuestId];
+      if (!prevState || prevState.status !== 'claimed') {
+        const prevDef = QUEST_DEFINITIONS.find((q) => q.id === qDef.requiredQuestId);
+        return {
+          ok: false,
+          reason: `Phải hoàn thành "${prevDef?.title || 'nhiệm vụ trước'}" trước mới được nhận nhiệm vụ này!`,
+        };
+      }
+    }
+
+    if (!player.quests[questId]) {
+      player.quests[questId] = { questId, status: 'available', progress: 0 };
+    }
     const state = player.quests[questId];
-    if (!state || state.status !== 'available') {
+    if (state.status !== 'available') {
       return { ok: false, reason: 'Không thể nhận nhiệm vụ này.' };
     }
     state.status = 'active';
     state.progress = 0;
+    this.persistPlayer(player);
     this.pushSystemMessage(`${player.name} đã nhận nhiệm vụ: ${qDef.title}!`);
     return { ok: true, player: this.serializePlayer(player) };
   }
@@ -754,6 +799,38 @@ export class GameWorld {
     state.status = 'claimed';
     this.grantRewards(player, qDef.rewardExp, qDef.rewardGold);
     this.pushSystemMessage(`${player.name} hoàn thành "${qDef.title}", nhận +${qDef.rewardGold} Vàng và +${qDef.rewardExp} EXP!`);
+    if (qDef.unlocksMapId) {
+      this.pushSystemMessage(`🔓 CHÚC MỪNG! ${player.name} đã mở khóa bản đồ mới: [${MAP_CONFIGS[qDef.unlocksMapId].name}]!`);
+    }
+    this.persistPlayer(player);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  // Event Power-Up Items Usage
+  public useEventItem(socketId: string, itemId: string): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const def = EVENT_ITEM_DEFINITIONS[itemId];
+    if (!def) return { ok: false, reason: 'Vật phẩm sự kiện không tồn tại.' };
+    const qty = player.eventItems[itemId] || 0;
+    if (qty <= 0) return { ok: false, reason: `Bạn chưa có [${def.name}] — hãy săn quái để nhặt!` };
+
+    player.eventItems[itemId] = qty - 1;
+    if (def.bonusHpPerm) {
+      player.bonusEventHp = (player.bonusEventHp || 0) + def.bonusHpPerm;
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = player.maxHp;
+      player.mp = player.maxMp;
+    }
+    if (def.bonusAtkPerm) {
+      player.bonusEventAtk = (player.bonusEventAtk || 0) + def.bonusAtkPerm;
+    }
+    if (def.buffDurationMs) {
+      player.buffAtkUntil = Math.max(Date.now(), player.buffAtkUntil || 0) + def.buffDurationMs;
+    }
+
+    this.persistPlayer(player);
+    this.pushSystemMessage(`⚡ ${player.name} đã sử dụng [${def.name}]! ${def.description}`);
     return { ok: true, player: this.serializePlayer(player) };
   }
 
@@ -1187,8 +1264,12 @@ export class GameWorld {
         : player.upgrades.blast * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel;
     const gearAtkBonus = this.computeGearAtk(player);
     const comboMult = skillType === 'punch' ? (comboStep === 3 ? 1.4 : comboStep === 2 ? 1.15 : 1.0) : 1.0;
+    const eventBuffMult = player.buffAtkUntil && now < player.buffAtkUntil ? 2.0 : 1.0;
     const finalDamage = Math.round(
-      (skill.damage + levelBonus + upgradeBonus + gearAtkBonus) * getSkillDamageMultiplier(skillLv) * comboMult
+      (skill.damage + levelBonus + upgradeBonus + gearAtkBonus) *
+        getSkillDamageMultiplier(skillLv) *
+        comboMult *
+        eventBuffMult
     );
 
     if (skillType === 'punch') {
@@ -1442,6 +1523,28 @@ export class GameWorld {
       killer.gold += dropEntry.goldValue;
       this.persistPlayer(killer);
       this.pushSystemMessage(`✨ [Thần Tiên Đảo] ${killer.name} nhận được [${dropEntry.itemName}] (+${dropEntry.goldValue} Vàng)!`);
+    }
+
+    // Event Power-Up Item Drops (Đào Tiên Ngàn Năm, Long Huyết Đan, Ngọc Bội Tụ Linh, Hồ Hỏa Linh Châu!)
+    const mapTier = MAP_UNLOCK_REQUIREMENTS[monster.mapId]?.tier || 1;
+    let droppedEventId: string | null = null;
+    if (isBoss) {
+      droppedEventId = Math.random() <= 0.85 ? 'evt_ho_hoa_chau' : 'evt_long_huyet';
+    } else {
+      const roll = Math.random();
+      if (mapTier >= 2 && roll < 0.12) {
+        droppedEventId = 'evt_long_huyet';
+      } else if (roll < 0.28) {
+        droppedEventId = 'evt_dao_tien';
+      } else if (roll < 0.44) {
+        droppedEventId = 'evt_ngoc_tu_linh';
+      }
+    }
+    if (droppedEventId && EVENT_ITEM_DEFINITIONS[droppedEventId]) {
+      const eDef = EVENT_ITEM_DEFINITIONS[droppedEventId];
+      killer.eventItems[droppedEventId] = (killer.eventItems[droppedEventId] || 0) + 1;
+      this.persistPlayer(killer);
+      this.pushSystemMessage(`🎁 [Vật Phẩm Sự Kiện] ${killer.name} nhặt được [${eDef.name}]! Mở Túi Đồ (B) để sử dụng tăng sức mạnh!`);
     }
     this.updateQuestProgressForKill(killer, monster.type);
 

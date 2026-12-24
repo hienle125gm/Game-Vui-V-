@@ -6,9 +6,11 @@ import {
   CLASS_DEFINITIONS,
   COSTUME_DEFINITIONS,
   EQUIPMENT_DEFINITIONS,
+  EVENT_ITEM_DEFINITIONS,
   getLevelBreakthroughCost,
   getUpgradeCost,
   MAP_CONFIGS,
+  MAP_UNLOCK_REQUIREMENTS,
   MapId,
   MartialClassId,
   MOUNT_DEFINITIONS,
@@ -600,11 +602,16 @@ function renderQuestModal(force = false): void {
   questList.innerHTML = '';
   for (const qDef of QUEST_DEFINITIONS) {
     const st = p.quests?.[qDef.id] || { questId: qDef.id, status: 'available', progress: 0 };
+    const prevClaimed = !qDef.requiredQuestId || p.quests?.[qDef.requiredQuestId]?.status === 'claimed';
+    const isLocked = !prevClaimed && st.status === 'available';
     const row = document.createElement('div');
     row.className = 'quest-row';
+    if (isLocked) row.style.opacity = '0.58';
 
     let btnHtml = '';
-    if (st.status === 'available') {
+    if (isLocked) {
+      btnHtml = `<button type="button" class="btn-secondary" disabled>🔒 Chưa Mở Khóa</button>`;
+    } else if (st.status === 'available') {
       btnHtml = `<button type="button" class="btn-primary btn-quest-act" data-act="accept" data-id="${qDef.id}">Nhận Nhiệm Vụ</button>`;
     } else if (st.status === 'active') {
       btnHtml = `<button type="button" class="btn-secondary" disabled>Đang làm (${st.progress}/${qDef.targetCount})</button>`;
@@ -614,9 +621,15 @@ function renderQuestModal(force = false): void {
       btnHtml = `<button type="button" class="btn-secondary" disabled>✓ Đã Hoàn Thành</button>`;
     }
 
+    const tierBadge = MAP_UNLOCK_REQUIREMENTS[qDef.mapId]?.tierLabel || '';
+    const unlockBadge = qDef.unlocksMapId
+      ? `<span style="color:#ffd43b;font-weight:700;margin-left:6px;">🔓 Mở ${MAP_CONFIGS[qDef.unlocksMapId].name}</span>`
+      : '';
+
     row.innerHTML = `
       <div class="quest-row-info">
-        <h4>${qDef.title}</h4>
+        <h4>${qDef.title}${unlockBadge}</h4>
+        <div style="font-size:11px;color:#74c0fc;margin-bottom:2px;">${tierBadge}</div>
         <p>${qDef.description}</p>
         <div class="quest-reward">Thưởng: +${qDef.rewardGold} Vàng 🪙 • +${qDef.rewardExp} EXP</div>
       </div>
@@ -667,7 +680,8 @@ function openQuestModal(): void {
 function renderShopModal(force = false): void {
   if (!latestSelfPlayer) return;
   const p = latestSelfPlayer;
-  const key = `${shopActiveTab}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.equippedPants}|${p.equippedHead}|${p.inventory.join(',')}`;
+  const buffSecKey = p.buffAtkUntil && p.buffAtkUntil > Date.now() ? Math.ceil((p.buffAtkUntil - Date.now()) / 1000) : 0;
+  const key = `${shopActiveTab}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.equippedPants}|${p.equippedHead}|${p.inventory.join(',')}|${JSON.stringify(p.eventItems || {})}|${p.bonusEventHp || 0}|${p.bonusEventAtk || 0}|${buffSecKey}`;
   if (!force && key === lastShopRenderKey) return;
   lastShopRenderKey = key;
 
@@ -747,10 +761,48 @@ function renderShopModal(force = false): void {
       })
       .join('');
 
+    const buffSec = p.buffAtkUntil && p.buffAtkUntil > Date.now() ? Math.ceil((p.buffAtkUntil - Date.now()) / 1000) : 0;
+    const eventItemsHtml = Object.values(EVENT_ITEM_DEFINITIONS)
+      .map((ev) => {
+        const qty = p.eventItems?.[ev.id] || 0;
+        return `
+          <div class="upgrade-item shop-item-card" style="padding:8px 10px;">
+            <div class="shop-item-row">
+              <img class="shop-item-icon" src="${ev.iconPath}" alt="${ev.name}" style="width:48px;height:48px;border-color:${ev.rarityColor};" />
+              <div class="shop-item-meta">
+                <div class="upgrade-item-top">
+                  <span class="upgrade-item-name" style="color:${ev.rarityColor}">${ev.name}</span>
+                  <span class="upgrade-item-lv" style="color:${qty > 0 ? '#69db7c' : '#868e96'}">Đang có: x${qty}</span>
+                </div>
+                <div class="upgrade-item-desc" style="font-size:11.5px;">${ev.description}</div>
+              </div>
+            </div>
+            <button type="button" class="btn-upgrade-stat btn-use-event" data-evid="${ev.id}" ${qty > 0 ? '' : 'disabled'}>
+              ${qty > 0 ? '⚡ Sử Dụng Ngay' : 'Săn Quái Để Nhặt'}
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+
     bagContent.innerHTML = `
+      <div style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:rgba(255,212,59,0.08);border:1px solid rgba(255,212,59,0.3);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <b style="color:#ffe066;font-size:13px;">🎁 Vật Phẩm Sự Kiện (Rơi từ Quái & Boss)</b>
+          <span style="font-size:11.5px;color:#69db7c;">Đã cộng vĩnh viễn: +${p.bonusEventHp || 0} HP • +${p.bonusEventAtk || 0} Công${buffSec > 0 ? ` • 🔥 Cuồng Nộ ${buffSec}s` : ''}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">${eventItemsHtml}</div>
+      </div>
       <div class="equipped-bar">${slotsHtml}</div>
       <div class="item-grid" id="bag-items-grid"></div>
     `;
+
+    bagContent.querySelectorAll('.btn-use-event').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const evId = (btn as HTMLElement).dataset.evid!;
+        gameSocket.useEventItem(evId);
+      });
+    });
 
     bagContent.querySelectorAll('.btn-unequip').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1337,12 +1389,14 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
     } else if (res.action.startsWith('quest_')) {
       questFeedback.style.color = color;
       questFeedback.textContent = res.ok ? (res.action === 'quest_claim' ? 'Đã nhận thưởng nhiệm vụ!' : 'Đã nhận nhiệm vụ!') : msg;
-    } else if (res.action === 'shop_buy' || res.action.startsWith('equip_')) {
+    } else if (res.action === 'shop_buy' || res.action.startsWith('equip_') || res.action === 'event_use') {
       shopFeedback.style.color = color;
       shopFeedback.textContent = res.ok
-        ? res.action === 'shop_buy'
-          ? 'Mua thành công! Chuyển sang tab Túi Đồ để mặc.'
-          : 'Đã cập nhật trang bị & ngoại hình!'
+        ? res.action === 'event_use'
+          ? '⚡ Đã sử dụng Vật Phẩm Sự Kiện tăng sức mạnh!'
+          : res.action === 'shop_buy'
+            ? 'Mua thành công! Chuyển sang tab Túi Đồ để mặc.'
+            : 'Đã cập nhật trang bị & ngoại hình!'
         : msg;
     } else if (res.action === 'chest_move') {
       chestFeedback.style.color = color;

@@ -108,6 +108,10 @@ export class GameSocket {
     this.socket?.emit('chest:move', { direction, index });
   }
 
+  public useEventItem(itemId: string): void {
+    this.socket?.emit('event:use_item', { itemId });
+  }
+
   public buyCostume(costumeId: string): void {
     this.socket?.emit('costume:buy', { costumeId });
   }

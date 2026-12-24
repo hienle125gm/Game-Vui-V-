@@ -1,4 +1,4 @@
-import { MonsterTypeId, QuestDefinition } from './types';
+import { MonsterTypeId, QUEST_DEFINITIONS } from './types';
 
 export interface ThanTienDaoZone {
   id: 'ben_may' | 'dong_co' | 'cau_anh_dao' | 'dinh_nguyet_que' | 'dien_cuu_vi';
@@ -104,59 +104,4 @@ export const THAN_TIEN_DAO_CONFIG = {
   },
 };
 
-export const THAN_TIEN_DAO_QUESTS: QuestDefinition[] = [
-  {
-    id: 'q_ttd_may',
-    title: 'Mây Nghịch Ngợm',
-    description: 'Tiêu diệt 4 Tinh Linh Mây ở Đồng Cỏ Bồng Bềnh để thu Lông Mây.',
-    targetMonster: 'tinh_linh_may',
-    targetCount: 4,
-    rewardGold: 120,
-    rewardExp: 180,
-  },
-  {
-    id: 'q_ttd_ho_ly',
-    title: 'Cáo Tinh Quái',
-    description: 'Tiêu diệt 4 Hồ Ly Tiểu ở Đồng Cỏ Bồng Bềnh.',
-    targetMonster: 'ho_ly_tieu',
-    targetCount: 4,
-    rewardGold: 150,
-    rewardExp: 220,
-  },
-  {
-    id: 'q_ttd_gau_truc',
-    title: 'Đạo Tặc Cầu Tre',
-    description: 'Hạ gục 4 Gấu Trúc Đạo Tặc tại Cầu Hoa Anh Đào.',
-    targetMonster: 'gau_truc_dao_tac',
-    targetCount: 4,
-    rewardGold: 220,
-    rewardExp: 320,
-  },
-  {
-    id: 'q_ttd_tho_ngoc',
-    title: 'Ánh Trăng Trên Đảo',
-    description: 'Đánh bại 4 Thỏ Ngọc tại Cầu Hoa Anh Đào để thu Ngọc Trăng.',
-    targetMonster: 'tho_ngoc',
-    targetCount: 4,
-    rewardGold: 250,
-    rewardExp: 360,
-  },
-  {
-    id: 'q_ttd_tien_nu',
-    title: 'Hoa Đào Thức Tỉnh',
-    description: 'Hạ 2 Tiên Nữ Hoa Đào (Tinh Anh) tại Đình Nguyệt Quế.',
-    targetMonster: 'tien_nu_hoa_dao',
-    targetCount: 2,
-    rewardGold: 400,
-    rewardExp: 580,
-  },
-  {
-    id: 'q_ttd_cuu_vi',
-    title: 'Phong Ấn Cửu Vĩ',
-    description: 'Tiến vào Điện Cửu Vĩ và đánh bại Boss Cửu Vĩ Hồ Tiên!',
-    targetMonster: 'cuu_vi_ho_tien',
-    targetCount: 1,
-    rewardGold: 1500,
-    rewardExp: 2600,
-  },
-];
+export const THAN_TIEN_DAO_QUESTS = QUEST_DEFINITIONS.filter((q) => q.mapId === 'map_thien_tien_dao');
