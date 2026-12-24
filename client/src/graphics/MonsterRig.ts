@@ -367,8 +367,19 @@ export function bakeAnimatedMonsterSheets(scene: Phaser.Scene): void {
 export function getMonsterArchetype(type: MonsterTypeId): MonsterArchetype {
   if (type === 'slime' || type === 'tho_ngoc') return 'hopper';
   if (type === 'huyet_anh_yeu') return 'flyer';
-  if (type === 'tinh_linh_may' || type === 'tien_nu_hoa_dao') return 'floater';
-  if (type === 'soi_rung' || type === 'lang_ma_u_anh' || type === 'ho_ly_tieu') return 'quadruped';
+  if (type === 'tinh_linh_may' || type === 'tien_nu_hoa_dao' || type === 'dt_phap_su') return 'floater';
+  if (
+    type === 'soi_rung' ||
+    type === 'lang_ma_u_anh' ||
+    type === 'ho_ly_tieu' ||
+    type === 'dt_kiem_si' ||
+    type === 'dt_thich_khach' ||
+    type === 'dt_boss_thanh_phong' ||
+    type === 'dt_boss_anh_sat' ||
+    type === 'dt_phan_than'
+  ) {
+    return 'quadruped';
+  }
   return 'heavy';
 }
 

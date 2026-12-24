@@ -5,6 +5,7 @@ import {
   COMBAT_CONFIG,
   COSTUME_DEFINITIONS,
   DamageEvent,
+  DoanhTraiLobbyInfo,
   DummyState,
   EQUIPMENT_DEFINITIONS,
   getSkillCooldownMultiplier,
@@ -98,7 +99,7 @@ interface DummyVisual {
   y: number;
 }
 
-export type VillageInteractTarget = 'quest' | 'shop' | 'chest' | 'master';
+export type VillageInteractTarget = 'quest' | 'shop' | 'chest' | 'master' | 'tower';
 
 interface LootCoin {
   sprite: Phaser.GameObjects.Image;
@@ -115,6 +116,7 @@ export interface HudBridge {
   onInteractNpc: (target: VillageInteractTarget) => void;
   onComboHit: () => void;
   onBossUpdate: (boss: { name: string; hp: number; maxHp: number } | null) => void;
+  onDoanhTraiUpdate?: (info: DoanhTraiLobbyInfo) => void;
   isInputBlocked: () => boolean;
 }
 
@@ -174,6 +176,14 @@ export class GameScene extends Phaser.Scene {
     { sprite: Phaser.GameObjects.Sprite; classId: MartialClassId; mapId: MapId; skillLevel: number }
   >();
   private platforms: Array<{ x: number; y: number; width: number }> = [];
+  private dtContainers: Partial<Record<'dt_map1' | 'dt_map2' | 'dt_map3' | 'dt_map4', Phaser.GameObjects.Container>> = {};
+  private dtGateVisuals: Partial<
+    Record<
+      'dt_map1' | 'dt_map2' | 'dt_map3',
+      { portal: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }
+    >
+  > = {};
+  private latestDoanhTrai: DoanhTraiLobbyInfo | null = null;
   private fireflies: Array<{ obj: Phaser.GameObjects.Image; baseX: number; baseY: number; speed: number; phase: number }> = [];
   private fallingLeaves: Array<{ obj: Phaser.GameObjects.Image; vx: number; vy: number; spin: number }> = [];
   private lootCoins: LootCoin[] = [];
@@ -233,6 +243,20 @@ export class GameScene extends Phaser.Scene {
   public preload(): void {
     preloadGameAssets(this);
     preloadCostumeAssets(this);
+    // Doanh Trại Thí Luyện (4 Maps + 10 4-Pose Spritesheets + NPC Tháp Chủ)
+    this.load.image('bg_dt_map1', '/assets/doanhtrai/bg_dt_map1.jpg');
+    this.load.image('bg_dt_map2', '/assets/doanhtrai/bg_dt_map2.jpg');
+    this.load.image('bg_dt_map3', '/assets/doanhtrai/bg_dt_map3.jpg');
+    this.load.image('bg_dt_map4', '/assets/doanhtrai/bg_dt_map4.jpg');
+    this.load.image('npc_thap_chu', '/assets/doanhtrai/npc_thap_chu.png');
+    const dtMobSheets = ['dt_linh_giap', 'dt_cung_thu', 'dt_kiem_si', 'dt_phap_su', 'dt_thich_khach', 'dt_ve_binh'];
+    for (const k of dtMobSheets) {
+      this.load.spritesheet(`sheet_${k}`, `/assets/doanhtrai/sheet_${k}.png`, { frameWidth: 256, frameHeight: 256 });
+    }
+    const dtBossSheets = ['dt_boss_thiet_khoi', 'dt_boss_thanh_phong', 'dt_boss_anh_sat', 'dt_boss_chien_than'];
+    for (const k of dtBossSheets) {
+      this.load.spritesheet(`sheet_${k}`, `/assets/doanhtrai/sheet_${k}.png`, { frameWidth: 320, frameHeight: 320 });
+    }
   }
 
   public create(): void {
@@ -245,6 +269,7 @@ export class GameScene extends Phaser.Scene {
     this.buildVanYeuMap();
     this.buildBossMap();
     this.buildThienTienDaoMap();
+    this.buildDoanhTraiMaps();
     this.buildAtmosphericDepth();
     this.setupKeyboard();
     this.setupNetworkListeners();
@@ -471,6 +496,29 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.villageContainer.add([qShadow, qNpc, qLabel, this.questMarkerText]);
+
+    // 1.5. NPC Tháp Chủ Huyền Cơ (Doanh Trại Thí Luyện — 1 Lượt/Ngày + Co-op 1-4 người)
+    const tShadow = this.add.image(VILLAGE_NPCS.TOWER_X, WORLD_CONFIG.GROUND_Y - 2, 'shadow_ellipse').setScale(0.9);
+    const tNpc = this.add
+      .sprite(VILLAGE_NPCS.TOWER_X, WORLD_CONFIG.GROUND_Y, this.textures.exists('npc_thap_chu') ? 'npc_thap_chu' : 'npc_quest')
+      .setOrigin(0.5, 0.96)
+      .setInteractive({ useHandCursor: true });
+    tNpc.setScale(124 / Math.max(1, tNpc.height));
+    tNpc.on('pointerdown', () => this.hudBridge.onInteractNpc('tower'));
+    const tLabel = this.add
+      .text(VILLAGE_NPCS.TOWER_X, WORLD_CONFIG.GROUND_Y - 138, '🏯 Tháp Chủ Huyền Cơ\n(Doanh Trại • 1 Lượt/Ngày)', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        align: 'center',
+        color: '#e599f7',
+        backgroundColor: 'rgba(24, 14, 42, 0.88)',
+        padding: { x: 7, y: 3 },
+        stroke: '#000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+    this.villageContainer.add([tShadow, tNpc, tLabel]);
 
     // 2. NPC Thợ Rèn (Bán Trang Bị)
     const sShadow = this.add.image(VILLAGE_NPCS.SHOP_X, WORLD_CONFIG.GROUND_Y - 2, 'shadow_ellipse').setScale(0.85);
@@ -872,6 +920,79 @@ export class GameScene extends Phaser.Scene {
     addTtdNpc(THAN_TIEN_DAO_CONFIG.NPCS.DAO_SI_TRONG_DEN_X, 'npc_master', 'Đạo Sĩ Trông Đền (Điện Cửu Vĩ)', '#ffd43b', 'quest');
   }
 
+  private buildDoanhTraiMaps(): void {
+    const stages: Array<{ id: 'dt_map1' | 'dt_map2' | 'dt_map3' | 'dt_map4'; bgKey: string; nextName?: string }> = [
+      { id: 'dt_map1', bgKey: 'bg_dt_map1', nextName: 'Ải 2: Doanh Trại Luyện Binh' },
+      { id: 'dt_map2', bgKey: 'bg_dt_map2', nextName: 'Ải 3: Mật Đạo Ảnh Sát' },
+      { id: 'dt_map3', bgKey: 'bg_dt_map3', nextName: 'Ải 4: Đại Điện Chiến Thần' },
+      { id: 'dt_map4', bgKey: 'bg_dt_map4' },
+    ];
+    const H = WORLD_CONFIG.HEIGHT;
+
+    for (const st of stages) {
+      const W = MAP_CONFIGS[st.id].width;
+      const container = this.add.container(0, 0).setDepth(0).setVisible(false);
+      if (this.textures.exists(st.bgKey)) {
+        const bgTex = this.textures.get(st.bgKey).getSourceImage() as HTMLImageElement;
+        const aspect = bgTex && bgTex.height > 0 ? bgTex.width / bgTex.height : 16 / 9;
+        const tileW = Math.round(H * aspect);
+        const count = Math.ceil(W / tileW) + 1;
+        for (let i = 0; i < count; i++) {
+          const img = this.add.image(i * tileW + tileW / 2, H / 2, st.bgKey);
+          img.setDisplaySize(tileW + 2, H);
+          if (i % 2 === 1) img.setFlipX(true);
+          container.add(img);
+        }
+      }
+      // Left exit portal back to Làng Linh Thú
+      const exitPortal = this.add
+        .image(VILLAGE_NPCS.DT_PORTAL_EXIT_X, WORLD_CONFIG.GROUND_Y - 62, 'portal_vortex')
+        .setTint(0x74c0fc)
+        .setScale(0.88);
+      this.portalSprites.push(exitPortal);
+      const exitLabel = this.add
+        .text(VILLAGE_NPCS.DT_PORTAL_EXIT_X + 22, WORLD_CONFIG.GROUND_Y - 144, '🚪 Rời Doanh Trại\n(← Về Làng)', {
+          fontFamily: '"Segoe UI", sans-serif',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          align: 'center',
+          color: '#a5d8ff',
+          backgroundColor: 'rgba(12, 20, 34, 0.85)',
+          padding: { x: 7, y: 3 },
+          stroke: '#000',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5);
+      container.add([exitPortal, exitLabel]);
+
+      // Right Gate (Locked in crimson until all mobs + Boss in this stage are defeated!)
+      if (st.nextName && st.id !== 'dt_map4') {
+        const gatePortal = this.add
+          .image(VILLAGE_NPCS.DT_PORTAL_NEXT_X, WORLD_CONFIG.GROUND_Y - 64, 'portal_vortex')
+          .setTint(0xff4d4f)
+          .setAlpha(0.65)
+          .setScale(0.98);
+        this.portalSprites.push(gatePortal);
+        const gateLabel = this.add
+          .text(VILLAGE_NPCS.DT_PORTAL_NEXT_X - 24, WORLD_CONFIG.GROUND_Y - 152, `🔒 CỔNG KHÓA\nDiệt hết lính & Boss để mở`, {
+            fontFamily: '"Segoe UI", sans-serif',
+            fontSize: '12px',
+            fontStyle: 'bold',
+            align: 'center',
+            color: '#ff8787',
+            backgroundColor: 'rgba(42, 10, 14, 0.88)',
+            padding: { x: 8, y: 4 },
+            stroke: '#000',
+            strokeThickness: 2,
+          })
+          .setOrigin(0.5);
+        container.add([gatePortal, gateLabel]);
+        this.dtGateVisuals[st.id] = { portal: gatePortal, label: gateLabel };
+      }
+      this.dtContainers[st.id] = container;
+    }
+  }
+
   private buildAtmosphericDepth(): void {
     // Sunbeam god-rays in Rừng Linh Thú
     const rays = this.add.graphics();
@@ -915,6 +1036,9 @@ export class GameScene extends Phaser.Scene {
     this.vanYeuContainer.setVisible(mapId === 'cam_dia_van_yeu');
     this.bossContainer.setVisible(mapId === 'cam_dia_ma_thu');
     this.thienTienDaoContainer.setVisible(mapId === 'map_thien_tien_dao');
+    for (const k of ['dt_map1', 'dt_map2', 'dt_map3', 'dt_map4'] as const) {
+      this.dtContainers[k]?.setVisible(mapId === k);
+    }
     if (this.foregroundGrass) {
       this.foregroundGrass.setVisible(mapId === 'rung_linh_thu');
     }
@@ -1158,10 +1282,42 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Sync monsters (Rừng Linh Thú & Cấm Địa Ma Thú) + detect Boss for Top-Center Boss HP Bar!
+    // Sync Doanh Trại gate visuals & HUD banner
+    if (snapshot.doanhTrai) {
+      this.latestDoanhTrai = snapshot.doanhTrai;
+      this.hudBridge.onDoanhTraiUpdate?.(snapshot.doanhTrai);
+      const nextNames: Record<'dt_map1' | 'dt_map2' | 'dt_map3', string> = {
+        dt_map1: 'Ải 2: Doanh Trại Luyện Binh',
+        dt_map2: 'Ải 3: Mật Đạo Ảnh Sát',
+        dt_map3: 'Ải 4: Đại Điện Chiến Thần',
+      };
+      for (const sid of ['dt_map1', 'dt_map2', 'dt_map3'] as const) {
+        const gv = this.dtGateVisuals[sid];
+        if (!gv) continue;
+        const unlocked = snapshot.doanhTrai.stageUnlocked[sid];
+        const rem = snapshot.doanhTrai.remainingMobs[sid];
+        if (unlocked) {
+          gv.portal.setTint(0x51cf66).setAlpha(1);
+          gv.label
+            .setText(`🔓 CỔNG ĐÃ MỞ ▶\nSang ${nextNames[sid]}`)
+            .setColor('#69db7c')
+            .setBackgroundColor('rgba(10, 42, 24, 0.9)');
+        } else {
+          gv.portal.setTint(0xff4d4f).setAlpha(0.6);
+          gv.label
+            .setText(`🔒 CỔNG KHÓA (Còn ${rem} quái)\nDiệt sạch lính & Boss để mở`)
+            .setColor('#ff8787')
+            .setBackgroundColor('rgba(42, 10, 14, 0.88)');
+        }
+      }
+    }
+
+    // Sync monsters (Rừng Linh Thú, Cấm Địa, Thần Tiên Đảo & Doanh Trại 4 Ải) + detect Boss!
     let activeBoss: { name: string; hp: number; maxHp: number } | null = null;
     let bestBossDist = 1800;
+    const activeMobIds = new Set<string>();
     for (const m of snapshot.monsters) {
+      activeMobIds.add(m.id);
       let vis = this.monsterVisuals.get(m.id);
       if (!vis) {
         vis = this.createMonsterVisual(m);
@@ -1400,6 +1556,17 @@ export class GameScene extends Phaser.Scene {
             hp: m.hp,
             maxHp: m.maxHp,
           };
+        } else if (
+          m.type === 'dt_boss_thiet_khoi' ||
+          m.type === 'dt_boss_thanh_phong' ||
+          m.type === 'dt_boss_anh_sat' ||
+          m.type === 'dt_boss_chien_than'
+        ) {
+          activeBoss = {
+            name: m.type === 'dt_boss_chien_than' ? `${m.name} (Phase ${m.bossPhase || 1}/3)` : m.name,
+            hp: m.hp,
+            maxHp: m.maxHp,
+          };
         } else if (m.type === 'ma_thu' && !activeBoss) {
           const d = Math.abs(m.x - this.localX);
           if (d < Math.min(520, bestBossDist)) {
@@ -1407,6 +1574,18 @@ export class GameScene extends Phaser.Scene {
             activeBoss = { name: 'Ma Thú – Ma Vương Rừng Sâu', hp: m.hp, maxHp: m.maxHp };
           }
         }
+      }
+    }
+    // Clean up removed Doanh Trại monsters after a run ends
+    for (const [mid, vis] of this.monsterVisuals.entries()) {
+      if (!activeMobIds.has(mid)) {
+        vis.sprite.destroy();
+        vis.shadow.destroy();
+        vis.nameText.destroy();
+        vis.hpBg.destroy();
+        vis.hpTrail.destroy();
+        vis.hpBar.destroy();
+        this.monsterVisuals.delete(mid);
       }
     }
     this.hudBridge.onBossUpdate(activeBoss);
@@ -1667,31 +1846,46 @@ export class GameScene extends Phaser.Scene {
     const isCuuVi = m.type === 'cuu_vi_ho_tien';
     const isBigBoss = isDaiMaVuong || isMaTon || isCuuVi;
     // Exact 3.0x Player displayed height (~104px * 3 = 312px) for Raid Bosses!
+    const isDtBoss =
+      m.type === 'dt_boss_thiet_khoi' ||
+      m.type === 'dt_boss_thanh_phong' ||
+      m.type === 'dt_boss_anh_sat' ||
+      m.type === 'dt_boss_chien_than';
     const targetHeight = isDaiMaVuong
       ? 312
       : isMaTon
         ? 305
         : isCuuVi
           ? 275
-          : m.type === 'cu_ma_nham_giap'
-            ? 196
-            : m.type === 'tien_nu_hoa_dao'
-              ? 136
-              : m.type === 'gau_truc_dao_tac'
-                ? 116
-                : m.type === 'lang_ma_u_anh'
-                  ? 122
-                  : m.type === 'ho_ly_tieu' || m.type === 'tho_ngoc'
-                    ? 86
-                    : m.type === 'tinh_linh_may'
-                      ? 84
-                      : m.type === 'huyet_anh_yeu'
-                        ? 82
-                        : m.type === 'ma_thu'
-                          ? 128
-                          : m.type === 'soi_rung'
-                            ? 76
-                            : 54;
+          : m.type === 'dt_boss_chien_than'
+            ? 258
+            : isDtBoss
+              ? 205
+              : m.type === 'dt_phan_than'
+                ? 168
+                : m.type === 'dt_ve_binh'
+                  ? 156
+                  : m.type.startsWith('dt_')
+                    ? 122
+                    : m.type === 'cu_ma_nham_giap'
+                      ? 196
+                      : m.type === 'tien_nu_hoa_dao'
+                        ? 136
+                        : m.type === 'gau_truc_dao_tac'
+                          ? 116
+                          : m.type === 'lang_ma_u_anh'
+                            ? 122
+                            : m.type === 'ho_ly_tieu' || m.type === 'tho_ngoc'
+                              ? 86
+                              : m.type === 'tinh_linh_may'
+                                ? 84
+                                : m.type === 'huyet_anh_yeu'
+                                  ? 82
+                                  : m.type === 'ma_thu'
+                                    ? 128
+                                    : m.type === 'soi_rung'
+                                      ? 76
+                                      : 54;
     const baseShadowScale = isBigBoss
       ? 2.25
       : m.type === 'cu_ma_nham_giap'
@@ -1714,6 +1908,17 @@ export class GameScene extends Phaser.Scene {
       gau_truc_dao_tac: 'wixel_sheet_gau_truc_dao_tac',
       tho_ngoc: 'wixel_sheet_tho_ngoc',
       cuu_vi_ho_tien: 'wixel_sheet_cuu_vi_ho_tien',
+      dt_linh_giap: 'sheet_dt_linh_giap',
+      dt_cung_thu: 'sheet_dt_cung_thu',
+      dt_boss_thiet_khoi: 'sheet_dt_boss_thiet_khoi',
+      dt_kiem_si: 'sheet_dt_kiem_si',
+      dt_phap_su: 'sheet_dt_phap_su',
+      dt_boss_thanh_phong: 'sheet_dt_boss_thanh_phong',
+      dt_thich_khach: 'sheet_dt_thich_khach',
+      dt_boss_anh_sat: 'sheet_dt_boss_anh_sat',
+      dt_phan_than: 'sheet_dt_boss_anh_sat',
+      dt_ve_binh: 'sheet_dt_ve_binh',
+      dt_boss_chien_than: 'sheet_dt_boss_chien_than',
     };
     const wixelKey = wixelLivingMap[m.type];
     const useWixelLiving = Boolean(wixelKey && this.textures.exists(wixelKey));
@@ -1746,6 +1951,9 @@ export class GameScene extends Phaser.Scene {
     const padComp = useWixelLiving ? 1.18 : useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0;
     const baseScale = (targetHeight * padComp) / Math.max(1, isDaiMaVuong ? 360 : sprite.height);
     sprite.setScale(baseScale);
+    if (m.type === 'dt_phan_than') {
+      sprite.setTint(0xcc5de8).setAlpha(0.76);
+    }
 
     const labelY = isBigBoss ? (isCuuVi ? 295 : 324) : m.type === 'huyet_anh_yeu' ? 62 : targetHeight + 24;
     const barY = isBigBoss ? (isCuuVi ? 277 : 306) : m.type === 'huyet_anh_yeu' ? 46 : targetHeight + 8;
@@ -2481,6 +2689,7 @@ export class GameScene extends Phaser.Scene {
     if (this.currentMap !== 'lang_linh_thu') return null;
     const candidates: Array<{ target: VillageInteractTarget; x: number; label: string }> = [
       { target: 'quest', x: VILLAGE_NPCS.QUEST_X, label: '[E] Nói chuyện với Trưởng Làng' },
+      { target: 'tower', x: VILLAGE_NPCS.TOWER_X, label: '[E] Gặp Tháp Chủ (Doanh Trại Thí Luyện)' },
       { target: 'shop', x: VILLAGE_NPCS.SHOP_X, label: '[E] Mở Cửa Hàng Thợ Rèn' },
       { target: 'chest', x: VILLAGE_NPCS.CHEST_X, label: '[E] Mở Rương Chứa Đồ' },
       { target: 'master', x: VILLAGE_NPCS.MASTER_X, label: '[E] Học Võ Công' },
@@ -2905,6 +3114,21 @@ export class GameScene extends Phaser.Scene {
       } else if (this.currentMap === 'cam_dia_ma_thu' && this.localX <= VILLAGE_NPCS.BOSS_PORTAL_TO_FOREST_X + 14) {
         this.lastPortalAt = now;
         gameSocket.changeMap('cam_dia_van_yeu');
+      } else if (
+        (this.currentMap === 'dt_map1' || this.currentMap === 'dt_map2' || this.currentMap === 'dt_map3' || this.currentMap === 'dt_map4') &&
+        this.localX <= VILLAGE_NPCS.DT_PORTAL_EXIT_X + 20
+      ) {
+        this.lastPortalAt = now;
+        gameSocket.sendDoanhTraiAction('exit_run');
+      } else if (this.currentMap === 'dt_map1' && this.localX >= VILLAGE_NPCS.DT_PORTAL_NEXT_X - 24) {
+        this.lastPortalAt = now;
+        gameSocket.changeMap('dt_map2');
+      } else if (this.currentMap === 'dt_map2' && this.localX >= VILLAGE_NPCS.DT_PORTAL_NEXT_X - 24) {
+        this.lastPortalAt = now;
+        gameSocket.changeMap('dt_map3');
+      } else if (this.currentMap === 'dt_map3' && this.localX >= VILLAGE_NPCS.DT_PORTAL_NEXT_X - 24) {
+        this.lastPortalAt = now;
+        gameSocket.changeMap('dt_map4');
       }
     }
 
@@ -3271,7 +3495,17 @@ export class GameScene extends Phaser.Scene {
             ? 305
             : isCuuVi
               ? 275
-              : vis.type === 'cu_ma_nham_giap'
+              : vis.type === 'dt_boss_chien_than'
+                ? 258
+                : vis.type === 'dt_boss_thiet_khoi' || vis.type === 'dt_boss_thanh_phong' || vis.type === 'dt_boss_anh_sat'
+                  ? 205
+                  : vis.type === 'dt_phan_than'
+                    ? 168
+                    : vis.type === 'dt_ve_binh'
+                      ? 156
+                      : vis.type.startsWith('dt_')
+                        ? 122
+                        : vis.type === 'cu_ma_nham_giap'
                 ? 196
                 : vis.type === 'tien_nu_hoa_dao'
                   ? 136

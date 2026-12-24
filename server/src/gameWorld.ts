@@ -7,6 +7,7 @@ import {
   COMBAT_CONFIG,
   COSTUME_DEFINITIONS,
   DamageEvent,
+  DoanhTraiLobbyInfo,
   DummyState,
   EQUIPMENT_DEFINITIONS,
   EVENT_ITEM_DEFINITIONS,
@@ -15,6 +16,7 @@ import {
   getSkillDamageMultiplier,
   getUpgradeCost,
   JoinPayload,
+  LeaderboardPayload,
   MAP_CONFIGS,
   MAP_UNLOCK_REQUIREMENTS,
   MapId,
@@ -146,6 +148,16 @@ export class GameWorld {
   private lastTickAt = Date.now();
   private tickTimer: NodeJS.Timeout | null = null;
 
+  // Doanh Trại Thí Luyện (4-Map Co-op Daily Dungeon) state
+  private dtLobbyMembers: string[] = [];
+  private dtActiveRun = false;
+  private dtRunMembers = new Set<string>();
+  private dtRunStartedAt = 0;
+  private dtRunEndsAt = 0;
+  private dtBoss3ClonesSpawned = new Set<number>();
+  private dtStageCleared = new Set<string>();
+  private dtNextMobSeq = 1;
+
   constructor(private callbacks: GameWorldCallbacks) {
     this.initMonsters();
     this.initDummies();
@@ -266,10 +278,97 @@ export class GameWorld {
       bonusEventHp: p.bonusEventHp || 0,
       bonusEventAtk: p.bonusEventAtk || 0,
       buffAtkUntil: p.buffAtkUntil,
+      lastDoanhTraiDate: p.lastDoanhTraiDate,
+      bestDoanhTraiSec: p.bestDoanhTraiSec,
+      doanhTraiClears: p.doanhTraiClears || 0,
+      combatPower: this.computeCombatPower(p),
       quests: JSON.parse(JSON.stringify(p.quests)),
       alive: p.alive,
       anim: p.anim,
     };
+  }
+
+  private getTodayDateStr(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  private isDoanhTraiMap(mapId: MapId): mapId is 'dt_map1' | 'dt_map2' | 'dt_map3' | 'dt_map4' {
+    return mapId === 'dt_map1' || mapId === 'dt_map2' || mapId === 'dt_map3' || mapId === 'dt_map4';
+  }
+
+  private getDoanhTraiInfo(): DoanhTraiLobbyInfo {
+    this.dtLobbyMembers = this.dtLobbyMembers.filter((id) => this.players.has(id));
+    const members = this.dtLobbyMembers
+      .map((id) => this.players.get(id))
+      .filter((p): p is ServerPlayer => Boolean(p))
+      .map((p) => ({ id: p.id, name: p.name, classId: p.classId, level: p.level }));
+
+    const remainingMobs: Record<'dt_map1' | 'dt_map2' | 'dt_map3' | 'dt_map4', number> = {
+      dt_map1: 0,
+      dt_map2: 0,
+      dt_map3: 0,
+      dt_map4: 0,
+    };
+    for (const m of this.monsters.values()) {
+      if (m.alive && this.isDoanhTraiMap(m.mapId)) {
+        remainingMobs[m.mapId] += 1;
+      }
+    }
+    const stageUnlocked: Record<'dt_map1' | 'dt_map2' | 'dt_map3' | 'dt_map4', boolean> = {
+      dt_map1: this.dtActiveRun && remainingMobs.dt_map1 === 0,
+      dt_map2: this.dtActiveRun && remainingMobs.dt_map2 === 0,
+      dt_map3: this.dtActiveRun && remainingMobs.dt_map3 === 0,
+      dt_map4: this.dtActiveRun && remainingMobs.dt_map4 === 0,
+    };
+    const currentStage: 1 | 2 | 3 | 4 = !stageUnlocked.dt_map1
+      ? 1
+      : !stageUnlocked.dt_map2
+        ? 2
+        : !stageUnlocked.dt_map3
+          ? 3
+          : 4;
+    return {
+      leaderId: members[0]?.id ?? null,
+      leaderName: members[0]?.name ?? null,
+      members,
+      activeRun: this.dtActiveRun,
+      currentStage,
+      stageUnlocked,
+      remainingMobs,
+      endsAt: this.dtRunEndsAt,
+      todayDate: this.getTodayDateStr(),
+    };
+  }
+
+  public getLeaderboard(): LeaderboardPayload {
+    const mapByName = new Map<string, LeaderboardPayload['topPower'][number]>();
+    for (const e of accountStore.getLeaderboardEntries()) {
+      mapByName.set(e.name, { ...e });
+    }
+    for (const p of this.players.values()) {
+      mapByName.set(p.name, {
+        name: p.name,
+        classId: p.classId,
+        level: p.level,
+        bestDoanhTraiSec: p.bestDoanhTraiSec,
+        doanhTraiClears: p.doanhTraiClears || 0,
+        combatPower: this.computeCombatPower(p),
+      });
+    }
+    const all = Array.from(mapByName.values());
+    const topSpeedrun = all
+      .filter((e) => typeof e.bestDoanhTraiSec === 'number' && e.bestDoanhTraiSec > 0)
+      .sort((a, b) => (a.bestDoanhTraiSec || 99999) - (b.bestDoanhTraiSec || 99999))
+      .slice(0, 10);
+    const topPower = [...all].sort((a, b) => b.combatPower - a.combatPower).slice(0, 10);
+    return { topSpeedrun, topPower, todayDate: this.getTodayDateStr() };
+  }
+
+  private computeCombatPower(p: ServerPlayer): number {
+    const atk = this.computeGearAtk(p) + p.upgrades.punch * 4 + p.upgrades.blast * 6;
+    const skillPts = ((p.skillLevels?.punch || 1) + (p.skillLevels?.blast || 1)) * 85;
+    return Math.round(p.level * 120 + p.maxHp * 0.5 + atk * 16 + skillPts);
   }
 
   public getSnapshot(): WorldSnapshot {
@@ -315,6 +414,7 @@ export class GameWorld {
         facing: pr.facing,
         color: pr.color,
       })),
+      doanhTrai: this.getDoanhTraiInfo(),
       serverTime: Date.now(),
     };
   }
@@ -382,6 +482,10 @@ export class GameWorld {
       eventItems: { ...(p.eventItems || {}) },
       bonusEventHp: p.bonusEventHp || 0,
       bonusEventAtk: p.bonusEventAtk || 0,
+      lastDoanhTraiDate: p.lastDoanhTraiDate,
+      bestDoanhTraiSec: p.bestDoanhTraiSec,
+      doanhTraiClears: p.doanhTraiClears || 0,
+      combatPower: this.computeCombatPower(p),
       quests: JSON.parse(JSON.stringify(p.quests)),
     });
   }
@@ -536,6 +640,9 @@ export class GameWorld {
           : {},
       bonusEventHp: accountData?.bonusEventHp || 0,
       bonusEventAtk: accountData?.bonusEventAtk || 0,
+      lastDoanhTraiDate: accountData?.lastDoanhTraiDate,
+      bestDoanhTraiSec: accountData?.bestDoanhTraiSec,
+      doanhTraiClears: accountData?.doanhTraiClears || 0,
       quests: initialQuests,
       alive: true,
       anim: 'idle',
@@ -562,9 +669,194 @@ export class GameWorld {
   public removePlayer(socketId: string): void {
     const existing = this.players.get(socketId);
     if (!existing) return;
+    this.dtLobbyMembers = this.dtLobbyMembers.filter((id) => id !== socketId);
+    this.dtRunMembers.delete(socketId);
     this.persistPlayer(existing);
     this.players.delete(socketId);
     this.pushSystemMessage(`${existing.name} đã rời khỏi trò chơi.`);
+  }
+
+  public handleDoanhTraiAction(
+    socketId: string,
+    action: 'create' | 'join' | 'leave' | 'start' | 'exit_run'
+  ): { ok: boolean; reason?: string; player?: PlayerState } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const today = this.getTodayDateStr();
+    this.dtLobbyMembers = this.dtLobbyMembers.filter((id) => this.players.has(id));
+
+    if (action === 'exit_run') {
+      this.dtRunMembers.delete(socketId);
+      if (this.isDoanhTraiMap(player.mapId)) {
+        player.mapId = 'lang_linh_thu';
+        player.x = VILLAGE_NPCS.TOWER_X + 60;
+        player.y = WORLD_CONFIG.GROUND_Y;
+        player.hp = player.maxHp;
+        player.alive = true;
+      }
+      if (this.dtRunMembers.size === 0 && this.dtActiveRun) {
+        this.endDoanhTraiRun(false, 'Toàn đội đã rời khỏi Doanh Trại Thí Luyện.');
+      }
+      return { ok: true, player: this.serializePlayer(player) };
+    }
+
+    if (action === 'leave') {
+      this.dtLobbyMembers = this.dtLobbyMembers.filter((id) => id !== socketId);
+      return { ok: true, player: this.serializePlayer(player) };
+    }
+
+    if (action === 'create' || action === 'join') {
+      if (this.dtActiveRun) {
+        return { ok: false, reason: 'Hiện đang có tổ đội khác chiến đấu trong Doanh Trại! Vui lòng chờ giây lát.' };
+      }
+      if (player.lastDoanhTraiDate === today && !player.isAdmin) {
+        return { ok: false, reason: 'Hôm nay bạn đã dùng hết 1/1 lượt vào Doanh Trại Thí Luyện! Hãy quay lại vào ngày mai.' };
+      }
+      if (this.dtLobbyMembers.includes(socketId)) {
+        return { ok: true, player: this.serializePlayer(player) };
+      }
+      if (this.dtLobbyMembers.length >= 4) {
+        return { ok: false, reason: 'Tổ đội Doanh Trại đã đủ tối đa 4 người!' };
+      }
+      this.dtLobbyMembers.push(socketId);
+      this.pushSystemMessage(
+        `🏯 ${player.name} đã tham gia tổ đội Doanh Trại Thí Luyện (${this.dtLobbyMembers.length}/4 người) tại Tháp Chủ Huyền Cơ!`
+      );
+      return { ok: true, player: this.serializePlayer(player) };
+    }
+
+    if (action === 'start') {
+      if (this.dtActiveRun) {
+        return { ok: false, reason: 'Doanh Trại đang có tổ đội chiến đấu!' };
+      }
+      if (this.dtLobbyMembers.length === 0) {
+        if (player.lastDoanhTraiDate === today && !player.isAdmin) {
+          return { ok: false, reason: 'Hôm nay bạn đã hết 1/1 lượt vào Doanh Trại Thí Luyện!' };
+        }
+        this.dtLobbyMembers = [socketId];
+      } else if (this.dtLobbyMembers[0] !== socketId && !player.isAdmin) {
+        return { ok: false, reason: 'Chỉ Đội Trưởng tổ đội mới có quyền bấm Bắt Đầu!' };
+      }
+
+      const validMembers = this.dtLobbyMembers
+        .map((id) => this.players.get(id))
+        .filter((p): p is ServerPlayer => Boolean(p && (p.isAdmin || p.lastDoanhTraiDate !== today)));
+      if (validMembers.length === 0) {
+        this.dtLobbyMembers = [];
+        return { ok: false, reason: 'Không có thành viên nào còn lượt vào Doanh Trại hôm nay!' };
+      }
+
+      this.dtActiveRun = true;
+      this.dtRunMembers = new Set(validMembers.map((p) => p.id));
+      this.dtLobbyMembers = [];
+      this.dtRunStartedAt = Date.now();
+      this.dtRunEndsAt = this.dtRunStartedAt + 15 * 60 * 1000; // 15 minutes
+      this.dtBoss3ClonesSpawned.clear();
+      this.dtStageCleared.clear();
+      this.spawnDoanhTraiAllStages(validMembers.length);
+
+      for (const m of validMembers) {
+        m.lastDoanhTraiDate = today;
+        m.mapId = 'dt_map1';
+        m.x = 180 + Math.floor(Math.random() * 70);
+        m.y = WORLD_CONFIG.GROUND_Y;
+        m.vx = 0;
+        m.vy = 0;
+        m.facing = 1;
+        m.alive = true;
+        m.hp = m.maxHp;
+        m.mp = m.maxMp;
+        this.persistPlayer(m);
+      }
+      const names = validMembers.map((m) => m.name).join(', ');
+      this.pushSystemMessage(
+        `🏯 [DOANH TRẠI THÍ LUYỆN] Tổ đội (${names}) đã tiến vào Ải 1: Tiền Đồn Thiết Giáp! Diệt sạch lính & Boss trong 15 phút để mở cổng qua 4 ải!`
+      );
+      return { ok: true, player: this.serializePlayer(player) };
+    }
+
+    return { ok: false, reason: 'Hành động không hợp lệ.' };
+  }
+
+  private spawnDoanhTraiAllStages(partySize: number): void {
+    for (const [id, m] of this.monsters.entries()) {
+      if (this.isDoanhTraiMap(m.mapId)) this.monsters.delete(id);
+    }
+    const hpMult = 1 + Math.max(0, partySize - 1) * 0.55;
+    const spawns: Array<{ mapId: 'dt_map1' | 'dt_map2' | 'dt_map3' | 'dt_map4'; type: MonsterTypeId; x: number }> = [
+      { mapId: 'dt_map1', type: 'dt_linh_giap', x: 580 },
+      { mapId: 'dt_map1', type: 'dt_linh_giap', x: 820 },
+      { mapId: 'dt_map1', type: 'dt_cung_thu', x: 1080 },
+      { mapId: 'dt_map1', type: 'dt_cung_thu', x: 1320 },
+      { mapId: 'dt_map1', type: 'dt_boss_thiet_khoi', x: 1620 },
+      { mapId: 'dt_map2', type: 'dt_kiem_si', x: 560 },
+      { mapId: 'dt_map2', type: 'dt_kiem_si', x: 810 },
+      { mapId: 'dt_map2', type: 'dt_phap_su', x: 1090 },
+      { mapId: 'dt_map2', type: 'dt_phap_su', x: 1340 },
+      { mapId: 'dt_map2', type: 'dt_boss_thanh_phong', x: 1640 },
+      { mapId: 'dt_map3', type: 'dt_thich_khach', x: 560 },
+      { mapId: 'dt_map3', type: 'dt_thich_khach', x: 840 },
+      { mapId: 'dt_map3', type: 'dt_thich_khach', x: 1120 },
+      { mapId: 'dt_map3', type: 'dt_thich_khach', x: 1360 },
+      { mapId: 'dt_map3', type: 'dt_boss_anh_sat', x: 1640 },
+      { mapId: 'dt_map4', type: 'dt_ve_binh', x: 760 },
+      { mapId: 'dt_map4', type: 'dt_ve_binh', x: 1180 },
+      { mapId: 'dt_map4', type: 'dt_boss_chien_than', x: 1580 },
+    ];
+
+    spawns.forEach((sp, idx) => {
+      const def = MONSTER_DEFINITIONS[sp.type];
+      const maxHp = Math.round(def.maxHp * hpMult);
+      const id = `dt_mob_${this.dtNextMobSeq++}`;
+      this.monsters.set(id, {
+        id,
+        mapId: sp.mapId,
+        type: sp.type,
+        name: def.name,
+        x: sp.x,
+        y: WORLD_CONFIG.GROUND_Y,
+        spawnX: sp.x,
+        facing: -1,
+        hp: maxHp,
+        maxHp,
+        alive: true,
+        state: 'walk',
+        bossPhase: sp.type === 'dt_boss_chien_than' ? 1 : undefined,
+        patrolDir: idx % 2 === 0 ? 1 : -1,
+        patrolTimer: 900 + Math.random() * 1200,
+        lastAttackAt: 0,
+        lastBlastAt: 0,
+        actionAnimUntil: 0,
+        hitStunUntil: 0,
+        aggroExpiresAt: 0,
+        lastDamagedAt: 0,
+        contributors: new Map(),
+      });
+    });
+  }
+
+  private endDoanhTraiRun(victory: boolean, message: string): void {
+    this.dtActiveRun = false;
+    this.pushSystemMessage(message);
+    for (const pid of Array.from(this.dtRunMembers)) {
+      const p = this.players.get(pid);
+      if (p && this.isDoanhTraiMap(p.mapId)) {
+        p.mapId = 'lang_linh_thu';
+        p.x = VILLAGE_NPCS.TOWER_X + 60;
+        p.y = WORLD_CONFIG.GROUND_Y;
+        p.alive = true;
+        p.hp = p.maxHp;
+        p.mp = p.maxMp;
+        this.persistPlayer(p);
+      }
+    }
+    this.dtRunMembers.clear();
+    for (const [id, m] of this.monsters.entries()) {
+      if (this.isDoanhTraiMap(m.mapId)) this.monsters.delete(id);
+    }
+    if (!victory) {
+      this.dtRunEndsAt = 0;
+    }
   }
 
   public changeMap(socketId: string, targetMap: MapId): PlayerState | null {
@@ -582,6 +874,23 @@ export class GameWorld {
         return null;
       }
     }
+    // Enforce Doanh Trại gate unlock between stages
+    if (this.isDoanhTraiMap(targetMap)) {
+      if (!this.dtActiveRun) {
+        this.pushSystemMessage('🔒 Hãy gặp Tháp Chủ Huyền Cơ ở Làng Linh Thú để mở Doanh Trại Thí Luyện!');
+        return null;
+      }
+      const prevStageMap: Partial<Record<MapId, 'dt_map1' | 'dt_map2' | 'dt_map3'>> = {
+        dt_map2: 'dt_map1',
+        dt_map3: 'dt_map2',
+        dt_map4: 'dt_map3',
+      };
+      const reqStage = prevStageMap[targetMap];
+      if (reqStage && !this.dtStageCleared.has(reqStage) && !player.isAdmin) {
+        this.pushSystemMessage(`🔒 Cổng vẫn đang khóa! Hãy tiêu diệt toàn bộ lính canh & Boss tại [${MAP_CONFIGS[reqStage].name}] trước!`);
+        return null;
+      }
+    }
     if (player.mapId === targetMap) return this.serializePlayer(player);
 
     const prevMap = player.mapId;
@@ -595,11 +904,19 @@ export class GameWorld {
         player.x = 900;
         player.y = 260;
         player.facing = 1;
+      } else if (this.isDoanhTraiMap(prevMap)) {
+        player.x = VILLAGE_NPCS.TOWER_X + 60;
+        player.facing = 1;
+        this.dtRunMembers.delete(socketId);
       } else {
         player.x = VILLAGE_NPCS.PORTAL_TO_FOREST_X - 75;
         player.facing = -1;
       }
-      player.hp = player.maxHp; // Heal on entering safe village
+      player.hp = player.maxHp;
+    } else if (this.isDoanhTraiMap(targetMap)) {
+      player.x = 180;
+      player.facing = 1;
+      this.pushSystemMessage(`🏯 ${player.name} đã tiến vào [${MAP_CONFIGS[targetMap].name}]!`);
     } else if (targetMap === 'map_thien_tien_dao') {
       player.x = THAN_TIEN_DAO_CONFIG.SPAWN_X;
       player.y = WORLD_CONFIG.GROUND_Y;
@@ -1567,6 +1884,62 @@ export class GameWorld {
       exp: def.exp,
       gold: def.gold,
     });
+
+    if (this.dtActiveRun && this.isDoanhTraiMap(monster.mapId)) {
+      const stageMap = monster.mapId;
+      const aliveInStage = Array.from(this.monsters.values()).filter((m) => m.alive && m.mapId === stageMap).length;
+      if (aliveInStage === 0 && !this.dtStageCleared.has(stageMap)) {
+        this.dtStageCleared.add(stageMap);
+        for (const pid of this.dtRunMembers) {
+          const member = this.players.get(pid);
+          if (!member) continue;
+          if (!member.alive) {
+            member.alive = true;
+            member.hp = member.maxHp;
+            member.mp = member.maxMp;
+            member.anim = 'idle';
+            member.respawnAt = undefined;
+          }
+          if (stageMap !== 'dt_map4') {
+            member.gems = (member.gems || 0) + 2;
+            this.grantRewards(member, 650, 380);
+          }
+        }
+        if (stageMap !== 'dt_map4') {
+          this.pushSystemMessage(
+            `🔓 [DOANH TRẠI] Đã quét sạch ${MAP_CONFIGS[stageMap].name}! Cổng bên phải ĐÃ MỞ — Toàn đội được hồi sinh & thưởng +380 Vàng, +2 Ngọc!`
+          );
+        } else {
+          const elapsedSec = Math.max(1, Math.round((Date.now() - this.dtRunStartedAt) / 1000));
+          const mins = Math.floor(elapsedSec / 60);
+          const secs = elapsedSec % 60;
+          const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+          const evPool = ['evt_dao_tien', 'evt_long_huyet', 'evt_ngoc_tu_linh', 'evt_ho_hoa_chau'];
+          for (const pid of this.dtRunMembers) {
+            const member = this.players.get(pid);
+            if (!member) continue;
+            member.doanhTraiClears = (member.doanhTraiClears || 0) + 1;
+            if (!member.bestDoanhTraiSec || elapsedSec < member.bestDoanhTraiSec) {
+              member.bestDoanhTraiSec = elapsedSec;
+            }
+            member.gems = (member.gems || 0) + 10;
+            const bonusEv = evPool[Math.floor(Math.random() * evPool.length)];
+            member.eventItems = member.eventItems || {};
+            member.eventItems[bonusEv] = (member.eventItems[bonusEv] || 0) + 1;
+            member.eventItems['evt_ho_hoa_chau'] = (member.eventItems['evt_ho_hoa_chau'] || 0) + 1;
+            this.grantRewards(member, 6000, 4000);
+          }
+          this.pushSystemMessage(
+            `🏆 [CHIẾN THẮNG DOANH TRẠI] Toàn đội đã hạ Chiến Thần Thiết Ma & phá đảo 4 Ải trong ${timeStr}! Mỗi thành viên nhận +4.000 Vàng, +6.000 EXP, +10 Ngọc & Hồ Hỏa Linh Châu!`
+          );
+          setTimeout(() => {
+            if (this.dtActiveRun) {
+              this.endDoanhTraiRun(true, '🏯 Đã hoàn tất Doanh Trại Thí Luyện! Đưa toàn đội trở về Làng Linh Thú...');
+            }
+          }, 4500);
+        }
+      }
+    }
   }
 
   private grantRewards(player: ServerPlayer, expGain: number, goldGain: number): void {
@@ -1645,6 +2018,10 @@ export class GameWorld {
     this.updateMonsters(now, dt);
     this.updateDummies(now);
 
+    if (this.dtActiveRun && now >= this.dtRunEndsAt) {
+      this.endDoanhTraiRun(false, '⏱️ Hết 15 phút Doanh Trại Thí Luyện! Toàn đội được đưa trở về Làng Linh Thú.');
+    }
+
     this.callbacks.onWorldSnapshot(this.getSnapshot());
   }
 
@@ -1664,9 +2041,14 @@ export class GameWorld {
         player.hp = player.maxHp;
         player.mp = player.maxMp;
         player.charging = false;
-        player.mapId = 'rung_linh_thu';
-        player.x = WORLD_CONFIG.SPAWN_X;
-        player.y = WORLD_CONFIG.GROUND_Y;
+        if (this.isDoanhTraiMap(player.mapId) && this.dtActiveRun) {
+          player.x = 180;
+          player.y = WORLD_CONFIG.GROUND_Y;
+        } else {
+          player.mapId = 'rung_linh_thu';
+          player.x = WORLD_CONFIG.SPAWN_X;
+          player.y = WORLD_CONFIG.GROUND_Y;
+        }
         player.anim = 'idle';
         player.respawnAt = undefined;
       } else if (player.alive) {
@@ -1783,6 +2165,7 @@ export class GameWorld {
 
     for (const monster of this.monsters.values()) {
       if (!monster.alive) {
+        if (this.isDoanhTraiMap(monster.mapId)) continue;
         if (monster.respawnAt && now >= monster.respawnAt) {
           const def = MONSTER_DEFINITIONS[monster.type];
           monster.alive = true;
@@ -1829,11 +2212,57 @@ export class GameWorld {
       const isRaidBoss =
         monster.type === 'dai_ma_vuong' ||
         monster.type === 'ma_ton_van_cot' ||
-        monster.type === 'cuu_vi_ho_tien';
+        monster.type === 'cuu_vi_ho_tien' ||
+        monster.type === 'dt_boss_thiet_khoi' ||
+        monster.type === 'dt_boss_thanh_phong' ||
+        monster.type === 'dt_boss_anh_sat' ||
+        monster.type === 'dt_boss_chien_than';
       const isFlyMob =
         monster.type === 'huyet_anh_yeu' ||
         monster.type === 'tinh_linh_may' ||
         monster.type === 'tien_nu_hoa_dao';
+
+      if (monster.type === 'dt_boss_anh_sat' && this.dtActiveRun) {
+        const hpRatio = monster.hp / Math.max(1, monster.maxHp);
+        const triggerMark = hpRatio <= 0.35 ? 35 : hpRatio <= 0.7 ? 70 : 0;
+        if (triggerMark > 0 && !this.dtBoss3ClonesSpawned.has(triggerMark)) {
+          this.dtBoss3ClonesSpawned.add(triggerMark);
+          const cloneDef = MONSTER_DEFINITIONS['dt_phan_than'];
+          for (const offset of [-130, 130]) {
+            const cid = `dt_clone_${this.dtNextMobSeq++}`;
+            const cx = Math.max(220, Math.min(1820, monster.x + offset));
+            this.monsters.set(cid, {
+              id: cid,
+              mapId: 'dt_map3',
+              type: 'dt_phan_than',
+              name: cloneDef.name,
+              x: cx,
+              y: WORLD_CONFIG.GROUND_Y,
+              spawnX: cx,
+              facing: monster.facing,
+              hp: cloneDef.maxHp,
+              maxHp: cloneDef.maxHp,
+              alive: true,
+              state: 'chase',
+              patrolDir: monster.facing,
+              patrolTimer: 1000,
+              lastAttackAt: 0,
+              lastBlastAt: 0,
+              actionAnimUntil: 0,
+              hitStunUntil: 0,
+              aggroTargetId: monster.aggroTargetId,
+              aggroExpiresAt: now + 15000,
+              lastDamagedAt: now,
+              contributors: new Map(),
+            });
+          }
+          this.pushSystemMessage('🥷 Ảnh Sát Ma Đao thi triển [PHÂN THÂN THUẬT] triệu hồi 2 bóng ảnh sát thủ!');
+        }
+      }
+      if (monster.type === 'dt_boss_chien_than') {
+        const r = monster.hp / Math.max(1, monster.maxHp);
+        monster.bossPhase = r <= 0.3 ? 3 : r <= 0.65 ? 2 : 1;
+      }
 
       // Compute 3-phase state for Ma Tôn Vạn Cốt & Cửu Vĩ Hồ Tiên
       if (monster.type === 'ma_ton_van_cot') {
@@ -2429,7 +2858,65 @@ export class GameWorld {
           if (now - monster.lastAttackAt >= def.attackCooldownMs) {
             monster.lastAttackAt = now;
             monster.state = 'attack';
-            if (isRaidBoss) {
+            if (
+              monster.type === 'dt_cung_thu' ||
+              monster.type === 'dt_phap_su' ||
+              monster.type === 'dt_boss_thanh_phong' ||
+              monster.type === 'dt_boss_chien_than'
+            ) {
+              monster.state = 'blast';
+              monster.actionAnimUntil = now + 560;
+              const mobRef = monster;
+              const projStyle =
+                monster.type === 'dt_boss_chien_than'
+                  ? 'boss_crimson'
+                  : monster.type === 'dt_boss_thanh_phong'
+                    ? 'petal_fan'
+                    : monster.type === 'dt_phap_su'
+                      ? 'van_yeu_purple'
+                      : 'huyet_slash';
+              const projColor =
+                monster.type === 'dt_boss_chien_than'
+                  ? '#ff3b5c'
+                  : monster.type === 'dt_boss_thanh_phong'
+                    ? '#38d9ff'
+                    : monster.type === 'dt_phap_su'
+                      ? '#cc5de8'
+                      : '#ff6b6b';
+              const volleyCount =
+                monster.type === 'dt_boss_thanh_phong'
+                  ? 3
+                  : monster.type === 'dt_boss_chien_than' && (monster.bossPhase || 1) >= 2
+                    ? 2
+                    : 1;
+              setTimeout(() => {
+                if (!mobRef.alive || Date.now() < mobRef.hitStunUntil) return;
+                for (let k = 0; k < volleyCount; k++) {
+                  const spreadVy = volleyCount === 3 ? (k - 1) * 55 : volleyCount === 2 ? (k === 0 ? -24 : 24) : 0;
+                  const pid = `dtproj_${this.nextProjectileId++}`;
+                  this.projectiles.set(pid, {
+                    id: pid,
+                    ownerId: mobRef.id,
+                    isBossProjectile: true,
+                    projStyle,
+                    mapId: mobRef.mapId,
+                    classId: 'hoa_linh',
+                    skillLevel: monster.type === 'dt_boss_chien_than' ? 5 : 2,
+                    x: mobRef.x + mobRef.facing * 48,
+                    y: mobRef.y - def.height * 0.52,
+                    vx: mobRef.facing * (monster.type === 'dt_boss_thanh_phong' ? 500 : 410),
+                    vy: spreadVy,
+                    facing: mobRef.facing,
+                    color: projColor,
+                    damage: def.damage,
+                    maxDistance: 680,
+                    traveled: 0,
+                    splashRadius: monster.type === 'dt_boss_chien_than' ? 75 : 24,
+                    hitIds: new Set(),
+                  });
+                }
+              }, 220);
+            } else if (isRaidBoss) {
               // 3-phase Punch: 320ms windup -> strike impact (+knockback) -> 420ms recovery
               monster.actionAnimUntil = now + 960;
               const bossRef = monster;

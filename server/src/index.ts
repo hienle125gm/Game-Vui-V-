@@ -201,6 +201,15 @@ io.on('connection', (socket) => {
     socket.emit('player:action_result', { action: 'event_use', ...result });
   });
 
+  socket.on('doanhtrai:action', (payload: { action: 'create' | 'join' | 'leave' | 'start' | 'exit_run' }) => {
+    const result = world.handleDoanhTraiAction(socket.id, payload?.action);
+    socket.emit('player:action_result', { action: 'doanhtrai_action', ...result });
+  });
+
+  socket.on('leaderboard:request', () => {
+    socket.emit('leaderboard:data', world.getLeaderboard());
+  });
+
   socket.on('costume:buy', (payload: { costumeId: string }) => {
     const result = world.buyCostume(socket.id, payload?.costumeId);
     socket.emit('player:action_result', { action: 'costume_buy', ...result });

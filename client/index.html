@@ -95,6 +95,14 @@
           </div>
         </div>
 
+        <!-- Thanh trạng thái Doanh Trại Thí Luyện 4 Ải -->
+        <div id="dt-hud-banner" class="hud-panel hidden" style="position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:25;padding:7px 14px;display:flex;align-items:center;gap:12px;border-color:#cc5de8;background:rgba(18,12,32,0.92);">
+          <span id="dt-hud-stage" style="color:#ffd43b;font-weight:800;font-size:13px;">🏯 Ải 1/4</span>
+          <span id="dt-hud-mobs" style="color:#ff8787;font-weight:700;font-size:12.5px;">👹 Còn 5 quái</span>
+          <span id="dt-hud-timer" style="color:#74c0fc;font-weight:800;font-size:13px;">⏱️ 15:00</span>
+          <button id="btn-dt-exit-hud" type="button" class="btn-secondary" style="padding:3px 9px;font-size:11.5px;">🚪 Rời Doanh Trại</button>
+        </div>
+
         <!-- Bộ đếm Combo HITS! -->
         <div id="combo-counter" class="combo-counter hidden">
           <span id="combo-count-num">3</span>
@@ -426,6 +434,51 @@
           <div class="story-intro-footer">
             <button id="btn-enter-jianghu" type="button" class="btn-breakthrough story-enter-btn">⚔️ Bước Vào Giang Hồ</button>
           </div>
+        </div>
+      </div>
+
+      <!-- 11. NPC Tháp Chủ Huyền Cơ — Doanh Trại Thí Luyện 4 Ải & BXH Online -->
+      <div id="tower-modal" class="overlay hidden">
+        <div class="upgrade-card story-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>🏯 Tháp Chủ Huyền Cơ – Doanh Trại Thí Luyện (4 Ải)</h2>
+              <div id="tower-daily-status" class="upgrade-subtitle">Hôm nay: Còn 1/1 lượt vào Doanh Trại • Tổ đội 1–4 người</div>
+            </div>
+            <button id="btn-close-tower" type="button" class="btn-icon-close">✕</button>
+          </div>
+
+          <div class="elder-dialogue-box">
+            <strong>🧙‍♂️ Tháp Chủ Huyền Cơ:</strong> “Chào mừng tiểu hiệp tới <b>Doanh Trại Thí Luyện</b> — nơi tái hiện 4 đại ải hiểm ác nhất võ lâm: <i>Tiền Đồn Thiết Giáp → Doanh Trại Luyện Binh → Mật Đạo Ảnh Sát → Đại Điện Chiến Thần</i>. Mỗi ngày chỉ được vào <b>1 lần</b> (tổ đội 1–4 người, giới hạn 15 phút). Phải diệt sạch lính canh và Boss mới mở được cổng sang ải kế tiếp! Phá đảo cả 4 ải sẽ nhận kho báu <b>Vàng, Ngọc & Hồ Hỏa Linh Châu</b> cùng vinh danh trên Bảng Xếp Hạng!”
+          </div>
+
+          <div style="background:rgba(12,20,34,0.85);border:1px solid rgba(204,93,232,0.4);border-radius:10px;padding:12px 14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <b style="color:#e599f7;font-size:13.5px;">👥 Sảnh Tổ Đội Đi Chung (1–4 Người)</b>
+              <span id="tower-party-count" style="font-size:12px;color:#74c0fc;font-weight:700;">0/4 thành viên</span>
+            </div>
+            <div id="tower-party-list" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12.5px;color:#ced4da;">
+              Chưa có tổ đội. Bấm "Tạo / Tham Gia Nhóm" hoặc bấm thẳng "Vào Ngay (Solo/Đội)"!
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-dt-join" type="button" class="btn-primary" style="flex:1;">🚩 Tạo / Tham Gia Tổ Đội</button>
+              <button id="btn-dt-leave" type="button" class="btn-secondary">Rời Nhóm</button>
+              <button id="btn-dt-start" type="button" class="btn-breakthrough" style="flex:1.2;">⚔️ Bắt Đầu Vào Ải 1 (1 Lượt/Ngày)</button>
+            </div>
+          </div>
+
+          <div style="background:rgba(12,20,34,0.85);border:1px solid rgba(255,212,59,0.35);border-radius:10px;padding:10px 14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <b style="color:#ffd43b;font-size:13.5px;">🏆 Bảng Xếp Hạng Cao Thủ Online</b>
+              <div style="display:flex;gap:6px;">
+                <button id="tab-lb-speed" type="button" class="btn-secondary active" style="padding:4px 10px;font-size:11.5px;">⏱️ Top Vượt 4 Ải</button>
+                <button id="tab-lb-power" type="button" class="btn-secondary" style="padding:4px 10px;font-size:11.5px;">🔥 Top Lực Chiến</button>
+              </div>
+            </div>
+            <div id="tower-leaderboard-list" style="display:flex;flex-direction:column;gap:5px;max-height:165px;overflow-y:auto;font-size:12.5px;"></div>
+          </div>
+
+          <div id="tower-feedback" class="upgrade-feedback"></div>
         </div>
       </div>
 

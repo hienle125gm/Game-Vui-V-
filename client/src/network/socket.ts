@@ -7,6 +7,7 @@ import {
   DamageEvent,
   EquipSlot,
   JoinPayload,
+  LeaderboardPayload,
   MapId,
   MartialClassId,
   MonsterState,
@@ -110,6 +111,19 @@ export class GameSocket {
 
   public useEventItem(itemId: string): void {
     this.socket?.emit('event:use_item', { itemId });
+  }
+
+  public sendDoanhTraiAction(action: 'create' | 'join' | 'leave' | 'start' | 'exit_run'): void {
+    this.socket?.emit('doanhtrai:action', { action });
+  }
+
+  public requestLeaderboard(): void {
+    this.socket?.emit('leaderboard:request');
+  }
+
+  public onLeaderboard(cb: (data: LeaderboardPayload) => void): void {
+    this.socket?.off('leaderboard:data');
+    this.socket?.on('leaderboard:data', cb);
   }
 
   public buyCostume(costumeId: string): void {

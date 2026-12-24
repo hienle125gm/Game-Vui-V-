@@ -14,13 +14,33 @@ export type MonsterTypeId =
   | 'gau_truc_dao_tac'
   | 'tho_ngoc'
   | 'tien_nu_hoa_dao'
-  | 'cuu_vi_ho_tien';
+  | 'cuu_vi_ho_tien'
+  | 'dt_linh_giap'
+  | 'dt_cung_thu'
+  | 'dt_boss_thiet_khoi'
+  | 'dt_kiem_si'
+  | 'dt_phap_su'
+  | 'dt_boss_thanh_phong'
+  | 'dt_thich_khach'
+  | 'dt_boss_anh_sat'
+  | 'dt_phan_than'
+  | 'dt_ve_binh'
+  | 'dt_boss_chien_than';
 
 export type SkillType = 'punch' | 'blast';
 
 export type StatUpgradeType = 'hp' | 'punch' | 'blast' | 'speed';
 
-export type MapId = 'lang_linh_thu' | 'rung_linh_thu' | 'cam_dia_van_yeu' | 'cam_dia_ma_thu' | 'map_thien_tien_dao';
+export type MapId =
+  | 'lang_linh_thu'
+  | 'rung_linh_thu'
+  | 'cam_dia_van_yeu'
+  | 'cam_dia_ma_thu'
+  | 'map_thien_tien_dao'
+  | 'dt_map1'
+  | 'dt_map2'
+  | 'dt_map3'
+  | 'dt_map4';
 
 export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
 
@@ -347,6 +367,10 @@ export const MAP_UNLOCK_REQUIREMENTS: Record<
     requiredQuestId: 'q13_ma_ton',
     requiredQuestTitle: 'Nhiệm vụ 13: Diệt Trừ Ma Tôn Vạn Cốt',
   },
+  dt_map1: { tier: 5, tierLabel: 'Doanh Trại – Ải 1: Tiền Đồn Thiết Giáp' },
+  dt_map2: { tier: 5, tierLabel: 'Doanh Trại – Ải 2: Doanh Trại Luyện Binh' },
+  dt_map3: { tier: 5, tierLabel: 'Doanh Trại – Ải 3: Mật Đạo Ảnh Sát' },
+  dt_map4: { tier: 5, tierLabel: 'Doanh Trại – Ải 4: Đại Điện Chiến Thần' },
 };
 
 export interface PlayerQuestProgress {
@@ -404,10 +428,35 @@ export const MAP_CONFIGS: Record<MapId, { id: MapId; name: string; width: number
     width: 5200,
     safeZone: false,
   },
+  dt_map1: {
+    id: 'dt_map1',
+    name: 'Ải 1: Tiền Đồn Thiết Giáp',
+    width: 2000,
+    safeZone: false,
+  },
+  dt_map2: {
+    id: 'dt_map2',
+    name: 'Ải 2: Doanh Trại Luyện Binh',
+    width: 2000,
+    safeZone: false,
+  },
+  dt_map3: {
+    id: 'dt_map3',
+    name: 'Ải 3: Mật Đạo Ảnh Sát',
+    width: 2000,
+    safeZone: false,
+  },
+  dt_map4: {
+    id: 'dt_map4',
+    name: 'Ải 4: Đại Điện Chiến Thần',
+    width: 2000,
+    safeZone: false,
+  },
 };
 
 export const VILLAGE_NPCS = {
   QUEST_X: 240,
+  TOWER_X: 400,
   SHOP_X: 560,
   CHEST_X: 820,
   MASTER_X: 985,
@@ -417,6 +466,8 @@ export const VILLAGE_NPCS = {
   VANYEU_PORTAL_TO_FOREST_X: 95,
   VANYEU_PORTAL_TO_BOSS_X: 2115,
   BOSS_PORTAL_TO_FOREST_X: 198,
+  DT_PORTAL_EXIT_X: 100,
+  DT_PORTAL_NEXT_X: 1890,
   DUMMY_POSITIONS: [1130, 1215, 1300, 1385, 1470],
 } as const;
 
@@ -1675,6 +1726,162 @@ export const MONSTER_DEFINITIONS: Record<MonsterTypeId, MonsterDefinition> = {
     width: 185,
     height: 280,
   },
+
+  // === DOANH TRẠI THÍ LUYỆN (4 ẢI KIỂU NGỌC RỒNG ONLINE) ===
+  dt_linh_giap: {
+    id: 'dt_linh_giap',
+    name: 'Lính Gác Thiết Giáp',
+    maxHp: 2400,
+    damage: 38,
+    exp: 220,
+    gold: 75,
+    speed: 108,
+    aggroRange: 440,
+    attackRange: 84,
+    attackCooldownMs: 1250,
+    width: 82,
+    height: 112,
+  },
+  dt_cung_thu: {
+    id: 'dt_cung_thu',
+    name: 'Cung Thủ Ma Giáo',
+    maxHp: 1900,
+    damage: 44,
+    exp: 240,
+    gold: 80,
+    speed: 96,
+    aggroRange: 540,
+    attackRange: 340,
+    attackCooldownMs: 1750,
+    width: 78,
+    height: 108,
+  },
+  dt_boss_thiet_khoi: {
+    id: 'dt_boss_thiet_khoi',
+    name: 'Hộ Vệ Thiết Khôi (BOSS Ải 1)',
+    maxHp: 26000,
+    damage: 85,
+    exp: 2200,
+    gold: 900,
+    speed: 112,
+    aggroRange: 680,
+    attackRange: 122,
+    attackCooldownMs: 1450,
+    width: 148,
+    height: 188,
+  },
+  dt_kiem_si: {
+    id: 'dt_kiem_si',
+    name: 'Kiếm Sĩ Tuần Tra',
+    maxHp: 4200,
+    damage: 62,
+    exp: 360,
+    gold: 115,
+    speed: 138,
+    aggroRange: 460,
+    attackRange: 88,
+    attackCooldownMs: 1100,
+    width: 84,
+    height: 114,
+  },
+  dt_phap_su: {
+    id: 'dt_phap_su',
+    name: 'Pháp Sư Phù Chú',
+    maxHp: 3500,
+    damage: 72,
+    exp: 390,
+    gold: 125,
+    speed: 92,
+    aggroRange: 560,
+    attackRange: 360,
+    attackCooldownMs: 1650,
+    width: 82,
+    height: 118,
+  },
+  dt_boss_thanh_phong: {
+    id: 'dt_boss_thanh_phong',
+    name: 'Thống Lĩnh Thanh Phong (BOSS Ải 2)',
+    maxHp: 42000,
+    damage: 115,
+    exp: 3600,
+    gold: 1500,
+    speed: 152,
+    aggroRange: 720,
+    attackRange: 136,
+    attackCooldownMs: 1300,
+    width: 146,
+    height: 188,
+  },
+  dt_thich_khach: {
+    id: 'dt_thich_khach',
+    name: 'Thích Khách Áo Đen',
+    maxHp: 6200,
+    damage: 94,
+    exp: 520,
+    gold: 165,
+    speed: 168,
+    aggroRange: 500,
+    attackRange: 86,
+    attackCooldownMs: 950,
+    width: 78,
+    height: 108,
+  },
+  dt_boss_anh_sat: {
+    id: 'dt_boss_anh_sat',
+    name: 'Ảnh Sát Ma Đao (BOSS Ải 3)',
+    maxHp: 62000,
+    damage: 148,
+    exp: 5400,
+    gold: 2300,
+    speed: 172,
+    aggroRange: 740,
+    attackRange: 128,
+    attackCooldownMs: 1150,
+    width: 144,
+    height: 186,
+  },
+  dt_phan_than: {
+    id: 'dt_phan_than',
+    name: 'Phân Thân Ảnh Sát',
+    maxHp: 8500,
+    damage: 92,
+    exp: 420,
+    gold: 120,
+    speed: 164,
+    aggroRange: 720,
+    attackRange: 110,
+    attackCooldownMs: 1100,
+    width: 120,
+    height: 156,
+  },
+  dt_ve_binh: {
+    id: 'dt_ve_binh',
+    name: 'Vệ Binh Khổng Lồ',
+    maxHp: 11000,
+    damage: 125,
+    exp: 820,
+    gold: 240,
+    speed: 88,
+    aggroRange: 480,
+    attackRange: 116,
+    attackCooldownMs: 1550,
+    width: 112,
+    height: 152,
+  },
+  dt_boss_chien_than: {
+    id: 'dt_boss_chien_than',
+    name: 'Chiến Thần Thiết Ma (BOSS CUỐI Ải 4)',
+    maxHp: 125000,
+    damage: 195,
+    exp: 12500,
+    gold: 6500,
+    speed: 102,
+    aggroRange: 820,
+    attackRange: 156,
+    attackCooldownMs: 1500,
+    width: 176,
+    height: 232,
+  },
 };
 
 export interface PlayerState {
@@ -1718,6 +1925,10 @@ export interface PlayerState {
   bonusEventHp: number;
   bonusEventAtk: number;
   buffAtkUntil?: number;
+  lastDoanhTraiDate?: string;
+  bestDoanhTraiSec?: number;
+  doanhTraiClears?: number;
+  combatPower?: number;
   quests: Record<string, PlayerQuestProgress>;
   alive: boolean;
   anim: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
@@ -1787,11 +1998,39 @@ export interface ChatMessage {
   timestamp: number;
 }
 
+export interface DoanhTraiLobbyInfo {
+  leaderId: string | null;
+  leaderName: string | null;
+  members: Array<{ id: string; name: string; classId: MartialClassId; level: number }>;
+  activeRun: boolean;
+  currentStage: 1 | 2 | 3 | 4;
+  stageUnlocked: Record<'dt_map1' | 'dt_map2' | 'dt_map3' | 'dt_map4', boolean>;
+  remainingMobs: Record<'dt_map1' | 'dt_map2' | 'dt_map3' | 'dt_map4', number>;
+  endsAt: number;
+  todayDate: string;
+}
+
+export interface LeaderboardEntry {
+  name: string;
+  classId: MartialClassId;
+  level: number;
+  bestDoanhTraiSec?: number;
+  doanhTraiClears: number;
+  combatPower: number;
+}
+
+export interface LeaderboardPayload {
+  topSpeedrun: LeaderboardEntry[];
+  topPower: LeaderboardEntry[];
+  todayDate: string;
+}
+
 export interface WorldSnapshot {
   players: PlayerState[];
   monsters: MonsterState[];
   dummies: DummyState[];
   projectiles: ProjectileState[];
+  doanhTrai?: DoanhTraiLobbyInfo;
   serverTime: number;
 }
 

@@ -37,6 +37,10 @@ export interface SavedCharacterData {
   eventItems?: Record<string, number>;
   bonusEventHp?: number;
   bonusEventAtk?: number;
+  lastDoanhTraiDate?: string;
+  bestDoanhTraiSec?: number;
+  doanhTraiClears?: number;
+  combatPower?: number;
   quests: Record<string, PlayerQuestProgress>;
 }
 
@@ -294,6 +298,46 @@ export class AccountStore {
     rec.character = data;
     rec.updatedAt = Date.now();
     this.scheduleDiskWrite();
+  }
+
+  public getLeaderboardEntries(): Array<{
+    name: string;
+    classId: MartialClassId;
+    level: number;
+    bestDoanhTraiSec?: number;
+    doanhTraiClears: number;
+    combatPower: number;
+  }> {
+    const list: Array<{
+      name: string;
+      classId: MartialClassId;
+      level: number;
+      bestDoanhTraiSec?: number;
+      doanhTraiClears: number;
+      combatPower: number;
+    }> = [];
+    for (const rec of this.accounts.values()) {
+      const c = rec.character;
+      const estimatedPower =
+        c.combatPower ??
+        Math.round(
+          c.level * 120 +
+            (c.upgrades?.hp || 0) * 18 +
+            ((c.upgrades?.punch || 0) + (c.upgrades?.blast || 0)) * 35 +
+            ((c.skillLevels?.punch || 1) + (c.skillLevels?.blast || 1)) * 80 +
+            (c.bonusEventAtk || 0) * 18 +
+            (c.bonusEventHp || 0) * 0.6
+        );
+      list.push({
+        name: c.name,
+        classId: c.classId,
+        level: c.level,
+        bestDoanhTraiSec: c.bestDoanhTraiSec,
+        doanhTraiClears: c.doanhTraiClears || 0,
+        combatPower: estimatedPower,
+      });
+    }
+    return list;
   }
 }
 

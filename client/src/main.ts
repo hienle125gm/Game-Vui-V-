@@ -5,10 +5,12 @@ import {
   ChatMessage,
   CLASS_DEFINITIONS,
   COSTUME_DEFINITIONS,
+  DoanhTraiLobbyInfo,
   EQUIPMENT_DEFINITIONS,
   EVENT_ITEM_DEFINITIONS,
   getLevelBreakthroughCost,
   getUpgradeCost,
+  LeaderboardPayload,
   MAP_CONFIGS,
   MAP_UNLOCK_REQUIREMENTS,
   MapId,
@@ -48,6 +50,10 @@ let isAdminOpen = false;
 let isMountOpen = false;
 let isStoryOpen = false;
 let isStoryIntroOpen = false;
+let isTowerOpen = false;
+let lbTab: 'speed' | 'power' = 'speed';
+let latestDoanhTraiInfo: DoanhTraiLobbyInfo | null = null;
+let latestLeaderboard: LeaderboardPayload | null = null;
 let selectedCostumeId = 'ct_kiem_khach';
 let previewPoseMode: 'idle' | 'run' | 'punch' | 'blast' | 'fly' = 'idle';
 let previewAnimTimer: number | null = null;
@@ -277,6 +283,7 @@ function closeAllModals(): void {
   isMountOpen = false;
   isStoryOpen = false;
   isStoryIntroOpen = false;
+  isTowerOpen = false;
   if (previewAnimTimer !== null) {
     clearInterval(previewAnimTimer);
     previewAnimTimer = null;
@@ -292,6 +299,7 @@ function closeAllModals(): void {
   mountModal.classList.add('hidden');
   storyModal.classList.add('hidden');
   storyIntroModal.classList.add('hidden');
+  towerModal.classList.add('hidden');
 }
 
 function renderClassSelection(): void {
@@ -490,6 +498,8 @@ function drawMinimap(snapshot: WorldSnapshot, selfId: string, currentMap: MapId)
     minimapCtx.fillRect((VILLAGE_NPCS.QUEST_X / mapW) * W - 2, H - 20, 4, 6);
     minimapCtx.fillRect((VILLAGE_NPCS.SHOP_X / mapW) * W - 2, H - 20, 4, 6);
     minimapCtx.fillRect((VILLAGE_NPCS.MASTER_X / mapW) * W - 2, H - 20, 4, 6);
+    minimapCtx.fillStyle = '#cc5de8';
+    minimapCtx.fillRect((VILLAGE_NPCS.TOWER_X / mapW) * W - 2, H - 22, 5, 8);
     minimapCtx.fillStyle = '#ff6b6b';
     minimapCtx.fillRect((VILLAGE_NPCS.CHEST_X / mapW) * W - 2, H - 20, 5, 5);
     minimapCtx.fillStyle = '#ffd43b';
@@ -1235,6 +1245,119 @@ function renderMountModal(force = false): void {
   }
 }
 
+// --- 11. NPC Tháp Chủ Huyền Cơ — Doanh Trại Thí Luyện 4 Ải & BXH ---
+const towerModal = document.getElementById('tower-modal')!;
+const btnCloseTower = document.getElementById('btn-close-tower')!;
+const towerDailyStatus = document.getElementById('tower-daily-status')!;
+const towerPartyCount = document.getElementById('tower-party-count')!;
+const towerPartyList = document.getElementById('tower-party-list')!;
+const btnDtJoin = document.getElementById('btn-dt-join') as HTMLButtonElement;
+const btnDtLeave = document.getElementById('btn-dt-leave') as HTMLButtonElement;
+const btnDtStart = document.getElementById('btn-dt-start') as HTMLButtonElement;
+const tabLbSpeed = document.getElementById('tab-lb-speed')!;
+const tabLbPower = document.getElementById('tab-lb-power')!;
+const towerLeaderboardList = document.getElementById('tower-leaderboard-list')!;
+const towerFeedback = document.getElementById('tower-feedback')!;
+const dtHudBanner = document.getElementById('dt-hud-banner')!;
+const dtHudStage = document.getElementById('dt-hud-stage')!;
+const dtHudMobs = document.getElementById('dt-hud-mobs')!;
+const dtHudTimer = document.getElementById('dt-hud-timer')!;
+const btnDtExitHud = document.getElementById('btn-dt-exit-hud')!;
+
+function renderTowerModal(): void {
+  if (!latestSelfPlayer) return;
+  const p = latestSelfPlayer;
+  const today = latestDoanhTraiInfo?.todayDate || new Date().toISOString().slice(0, 10);
+  const usedToday = p.lastDoanhTraiDate === today && !p.isAdmin;
+  const bestStr = p.bestDoanhTraiSec
+    ? `${String(Math.floor(p.bestDoanhTraiSec / 60)).padStart(2, '0')}:${String(p.bestDoanhTraiSec % 60).padStart(2, '0')}`
+    : 'Chưa phá đảo';
+
+  towerDailyStatus.innerHTML = usedToday
+    ? `<span style="color:#ff8787;">⛔ Hôm nay đã hết lượt (0/1) — Quay lại ngày mai!</span> • Kỷ lục: <b>${bestStr}</b> • Lực Chiến: <b style="color:#ffd43b;">${(p.combatPower || 0).toLocaleString('vi-VN')}</b>`
+    : `<span style="color:#69db7c;">✅ Hôm nay: Còn 1/1 lượt vào Doanh Trại${p.isAdmin ? ' (Admin Test không giới hạn)' : ''}</span> • Kỷ lục: <b>${bestStr}</b> • Lực Chiến: <b style="color:#ffd43b;">${(p.combatPower || 0).toLocaleString('vi-VN')}</b>`;
+
+  const members = latestDoanhTraiInfo?.members || [];
+  const inParty = members.some((m) => m.id === p.id);
+  const isLeader = members.length === 0 || members[0]?.id === p.id || p.isAdmin;
+  towerPartyCount.textContent = latestDoanhTraiInfo?.activeRun
+    ? '⚔️ Đang có đội trong Doanh Trại'
+    : `${members.length}/4 thành viên`;
+
+  if (members.length === 0) {
+    towerPartyList.innerHTML = 'Chưa có tổ đội. Bấm <b>Tạo / Tham Gia Tổ Đội</b> để rủ bạn bè ở Làng, hoặc bấm thẳng <b>Bắt Đầu</b> để vào ngay!';
+  } else {
+    towerPartyList.innerHTML = members
+      .map(
+        (m, idx) =>
+          `<span style="padding:3px 9px;border-radius:999px;background:rgba(204,93,232,0.2);border:1px solid #cc5de8;color:#fff;">${idx === 0 ? '👑 ' : ''}${m.name} (Lv.${m.level})</span>`
+      )
+      .join('');
+  }
+
+  btnDtJoin.disabled = usedToday || inParty || Boolean(latestDoanhTraiInfo?.activeRun);
+  btnDtLeave.disabled = !inParty;
+  btnDtStart.disabled = usedToday || !isLeader || Boolean(latestDoanhTraiInfo?.activeRun);
+
+  tabLbSpeed.classList.toggle('active', lbTab === 'speed');
+  tabLbPower.classList.toggle('active', lbTab === 'power');
+  if (!latestLeaderboard) {
+    towerLeaderboardList.innerHTML = '<div style="color:#adb5bd;">Đang tải bảng xếp hạng...</div>';
+  } else if (lbTab === 'speed') {
+    const rows = latestLeaderboard.topSpeedrun;
+    towerLeaderboardList.innerHTML =
+      rows.length === 0
+        ? '<div style="color:#adb5bd;">Chưa có cao thủ nào phá đảo 4 Ải Doanh Trại. Hãy là người đầu tiên!</div>'
+        : rows
+            .map((r, i) => {
+              const sec = r.bestDoanhTraiSec || 0;
+              const tStr = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+              const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+              return `<div style="display:flex;justify-content:space-between;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.04);"><span><b>${medal} ${r.name}</b> (Lv.${r.level})</span><span style="color:#69db7c;font-weight:700;">⏱️ ${tStr} (${r.doanhTraiClears} lần)</span></div>`;
+            })
+            .join('');
+  } else {
+    const rows = latestLeaderboard.topPower;
+    towerLeaderboardList.innerHTML =
+      rows.length === 0
+        ? '<div style="color:#adb5bd;">Chưa có dữ liệu lực chiến.</div>'
+        : rows
+            .map((r, i) => {
+              const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+              return `<div style="display:flex;justify-content:space-between;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.04);"><span><b>${medal} ${r.name}</b> (Lv.${r.level})</span><span style="color:#ffd43b;font-weight:700;">🔥 ${r.combatPower.toLocaleString('vi-VN')} LC</span></div>`;
+            })
+            .join('');
+  }
+}
+
+function openTowerModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isTowerOpen = true;
+  towerFeedback.textContent = '';
+  gameSocket.requestLeaderboard();
+  renderTowerModal();
+  towerModal.classList.remove('hidden');
+}
+
+function updateDoanhTraiHudBanner(info: DoanhTraiLobbyInfo): void {
+  latestDoanhTraiInfo = info;
+  if (isTowerOpen) renderTowerModal();
+  const mapId = latestSelfPlayer?.mapId;
+  const inDt = mapId === 'dt_map1' || mapId === 'dt_map2' || mapId === 'dt_map3' || mapId === 'dt_map4';
+  dtHudBanner.classList.toggle('hidden', !inDt);
+  if (!inDt || !mapId) return;
+  const stageIdx = mapId === 'dt_map1' ? 1 : mapId === 'dt_map2' ? 2 : mapId === 'dt_map3' ? 3 : 4;
+  const rem = info.remainingMobs[mapId] || 0;
+  const leftSec = Math.max(0, Math.ceil((info.endsAt - Date.now()) / 1000));
+  const mm = String(Math.floor(leftSec / 60)).padStart(2, '0');
+  const ss = String(leftSec % 60).padStart(2, '0');
+  dtHudStage.textContent = `🏯 Ải ${stageIdx}/4`;
+  dtHudMobs.textContent = rem === 0 ? '🔓 Cổng Đã Mở ▶' : `👹 Còn ${rem} quái`;
+  dtHudMobs.style.color = rem === 0 ? '#69db7c' : '#ff8787';
+  dtHudTimer.textContent = `⏱️ ${mm}:${ss}`;
+}
+
 function openMountModal(): void {
   if (!latestSelfPlayer) return;
   closeAllModals();
@@ -1391,7 +1514,9 @@ const hudBridge: HudBridge = {
     else if (target === 'shop') openShopModal('shop');
     else if (target === 'chest') openChestModal();
     else if (target === 'master') openMasterModal();
+    else if (target === 'tower') openTowerModal();
   },
+  onDoanhTraiUpdate: (info) => updateDoanhTraiHudBanner(info),
   isInputBlocked: () =>
     isMenuOpen ||
     isUpgradeOpen ||
@@ -1404,6 +1529,7 @@ const hudBridge: HudBridge = {
     isMountOpen ||
     isStoryOpen ||
     isStoryIntroOpen ||
+    isTowerOpen ||
     isChatFocused,
 };
 
@@ -1486,6 +1612,10 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
 
   gameSocket.connect();
   gameSocket.onChat((msg) => appendChatMessage(msg));
+  gameSocket.onLeaderboard((data) => {
+    latestLeaderboard = data;
+    if (isTowerOpen) renderTowerModal();
+  });
 
   gameSocket.onUpgradeResult((res) => {
     if (res.ok && res.player) {
@@ -1544,6 +1674,13 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
     } else if (res.action === 'admin_action') {
       adminFeedback.style.color = color;
       adminFeedback.textContent = res.ok ? 'Đã thực thi lệnh Admin thành công!' : msg;
+    } else if (res.action === 'doanhtrai_action') {
+      towerFeedback.style.color = color;
+      towerFeedback.textContent = res.ok ? 'Đã cập nhật tổ đội Doanh Trại!' : msg;
+      if (res.ok && res.player && (res.player.mapId === 'dt_map1' || res.player.mapId === 'lang_linh_thu')) {
+        if (res.player.mapId === 'dt_map1') closeAllModals();
+      }
+      if (isTowerOpen) renderTowerModal();
     }
   });
 
@@ -1661,6 +1798,19 @@ btnCloseCostume.addEventListener('click', closeAllModals);
 btnCloseAdmin.addEventListener('click', closeAllModals);
 btnCloseMount.addEventListener('click', closeAllModals);
 btnCloseStory.addEventListener('click', closeAllModals);
+btnCloseTower.addEventListener('click', closeAllModals);
+btnDtJoin.addEventListener('click', () => gameSocket.sendDoanhTraiAction('join'));
+btnDtLeave.addEventListener('click', () => gameSocket.sendDoanhTraiAction('leave'));
+btnDtStart.addEventListener('click', () => gameSocket.sendDoanhTraiAction('start'));
+btnDtExitHud.addEventListener('click', () => gameSocket.sendDoanhTraiAction('exit_run'));
+tabLbSpeed.addEventListener('click', () => {
+  lbTab = 'speed';
+  renderTowerModal();
+});
+tabLbPower.addEventListener('click', () => {
+  lbTab = 'power';
+  renderTowerModal();
+});
 btnEnterJianghu.addEventListener('click', closeAllModals);
 btnReplayIntro.addEventListener('click', () => openStoryIntroModal());
 btnOpenBag.addEventListener('click', () => openShopModal('bag'));
@@ -1744,7 +1894,7 @@ tabBag.addEventListener('click', () => {
   renderShopModal(true);
 });
 
-[upgradeModal, questModal, shopModal, chestModal, masterModal, costumeModal, adminModal, mountModal, storyModal, storyIntroModal].forEach((modal) => {
+[upgradeModal, questModal, shopModal, chestModal, masterModal, costumeModal, adminModal, mountModal, storyModal, storyIntroModal, towerModal].forEach((modal) => {
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeAllModals();
   });
@@ -1762,7 +1912,7 @@ window.addEventListener('keydown', (e) => {
       chatInput.blur();
       return;
     }
-    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isMountOpen || isStoryOpen || isStoryIntroOpen) {
+    if (isUpgradeOpen || isQuestOpen || isShopOpen || isChestOpen || isMasterOpen || isCostumeOpen || isAdminOpen || isMountOpen || isStoryOpen || isStoryIntroOpen || isTowerOpen) {
       closeAllModals();
       return;
     }
