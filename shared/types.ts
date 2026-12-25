@@ -27,7 +27,7 @@ export type MonsterTypeId =
   | 'dt_ve_binh'
   | 'dt_boss_chien_than';
 
-export type SkillType = 'punch' | 'blast';
+export type SkillType = 'punch' | 'blast' | 'tactical' | 'ultimate';
 
 export type StatUpgradeType = 'hp' | 'punch' | 'blast' | 'speed';
 
@@ -1692,10 +1692,12 @@ export function getLevelBreakthroughCost(level: number): number {
 
 export interface SkillDefinition {
   id: SkillType;
-  key: 'J' | 'K';
+  key: 'J' | 'K' | 'U' | 'I';
   name: string;
   damage: number;
   cooldownMs: number;
+  mpCost?: number;
+  iconPath?: string;
   range: number;
   projectileSpeed?: number;
   color: string;
@@ -1713,6 +1715,8 @@ export interface ClassDefinition {
   skills: {
     punch: SkillDefinition;
     blast: SkillDefinition;
+    tactical: SkillDefinition;
+    ultimate: SkillDefinition;
   };
 }
 
@@ -1773,6 +1777,28 @@ export const CLASS_DEFINITIONS: Record<MartialClassId, ClassDefinition> = {
         projectileSpeed: 420,
         color: '#ff3b1f',
       },
+      tactical: {
+        id: 'tactical',
+        key: 'U',
+        name: 'Kim Cang Hộ Thể',
+        damage: 28,
+        cooldownMs: 10000,
+        mpCost: 24,
+        iconPath: '/assets/skills_v2/icon_tq_u.png',
+        range: 160,
+        color: '#ffd43b',
+      },
+      ultimate: {
+        id: 'ultimate',
+        key: 'I',
+        name: 'Địa Liệt Sư Tử Hống',
+        damage: 115,
+        cooldownMs: 22000,
+        mpCost: 42,
+        iconPath: '/assets/skills_v2/icon_tq_i.png',
+        range: 340,
+        color: '#ff922b',
+      },
     },
   },
   phong_anh: {
@@ -1804,6 +1830,28 @@ export const CLASS_DEFINITIONS: Record<MartialClassId, ClassDefinition> = {
         projectileSpeed: 560,
         color: '#38d9ff',
       },
+      tactical: {
+        id: 'tactical',
+        key: 'U',
+        name: 'Thuấn Bộ Ảo Ảnh',
+        damage: 78,
+        cooldownMs: 8500,
+        mpCost: 22,
+        iconPath: '/assets/skills_v2/icon_pa_u.png',
+        range: 460,
+        color: '#38d9ff',
+      },
+      ultimate: {
+        id: 'ultimate',
+        key: 'I',
+        name: 'Vạn Kiếm Quy Tông',
+        damage: 44,
+        cooldownMs: 20000,
+        mpCost: 40,
+        iconPath: '/assets/skills_v2/icon_pa_i.png',
+        range: 300,
+        color: '#51cf66',
+      },
     },
   },
   hoa_linh: {
@@ -1834,6 +1882,28 @@ export const CLASS_DEFINITIONS: Record<MartialClassId, ClassDefinition> = {
         range: 320,
         projectileSpeed: 330,
         color: '#ff6a00',
+      },
+      tactical: {
+        id: 'tactical',
+        key: 'U',
+        name: 'Hỏa Liên Bộc Phát',
+        damage: 64,
+        cooldownMs: 9000,
+        mpCost: 24,
+        iconPath: '/assets/skills_v2/icon_hl_u.png',
+        range: 230,
+        color: '#ff6b2b',
+      },
+      ultimate: {
+        id: 'ultimate',
+        key: 'I',
+        name: 'Phần Thiên Hỏa Vũ',
+        damage: 58,
+        cooldownMs: 22000,
+        mpCost: 45,
+        iconPath: '/assets/skills_v2/icon_hl_i.png',
+        range: 360,
+        color: '#ff3b5c',
       },
     },
   },
@@ -2242,6 +2312,7 @@ export interface PlayerState {
   bonusEventHp: number;
   bonusEventAtk: number;
   buffAtkUntil?: number;
+  shieldUntil?: number;
   lastDoanhTraiDate?: string;
   bestDoanhTraiSec?: number;
   doanhTraiClears?: number;
@@ -2437,5 +2508,8 @@ export interface AttackBroadcast {
   comboStep?: 1 | 2 | 3;
   x: number;
   y: number;
+  fromX?: number;
+  targetX?: number;
+  targetY?: number;
   facing: 1 | -1;
 }

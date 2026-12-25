@@ -41,6 +41,7 @@ interface PlayerVisual {
   hpBg: Phaser.GameObjects.Rectangle;
   hpBar: Phaser.GameObjects.Rectangle;
   hitZone?: Phaser.GameObjects.Zone;
+  shieldSprite?: Phaser.GameObjects.Image;
   latestState: PlayerState;
   curX: number;
   curY: number;
@@ -138,6 +139,8 @@ export class GameScene extends Phaser.Scene {
 
   private lastPunchClientAt = 0;
   private lastBlastClientAt = 0;
+  private lastTacticalClientAt = 0;
+  private lastUltimateClientAt = 0;
   private lastDashClientAt = 0;
   private lastMoveSentAt = 0;
   private lastDustAt = 0;
@@ -204,6 +207,8 @@ export class GameScene extends Phaser.Scene {
     SPACE: Phaser.Input.Keyboard.Key;
     J: Phaser.Input.Keyboard.Key;
     K: Phaser.Input.Keyboard.Key;
+    U: Phaser.Input.Keyboard.Key;
+    I: Phaser.Input.Keyboard.Key;
     E: Phaser.Input.Keyboard.Key;
     C: Phaser.Input.Keyboard.Key;
     SHIFT: Phaser.Input.Keyboard.Key;
@@ -226,6 +231,8 @@ export class GameScene extends Phaser.Scene {
     jumpJustPressed: false,
     punchJustPressed: false,
     blastJustPressed: false,
+    tacticalJustPressed: false,
+    ultimateJustPressed: false,
     dashJustPressed: false,
     interactJustPressed: false,
     mountJustPressed: false,
@@ -260,6 +267,19 @@ export class GameScene extends Phaser.Scene {
     for (const k of dtBossSheets) {
       this.load.spritesheet(`sheet_${k}`, `/assets/doanhtrai/sheet_${k}.png`, { frameWidth: 320, frameHeight: 320 });
       this.load.spritesheet(`sheet10_${k}`, `/assets/doanhtrai/sheet10_${k}.png`, { frameWidth: 320, frameHeight: 320 });
+    }
+    // 6 New Class Skills ([U] Tactical & [I] Ultimate) Transparent HD VFX
+    const skillV2Vfx = [
+      'vfx_tq_shield',
+      'vfx_tq_lion',
+      'vfx_pa_crescent',
+      'vfx_pa_sword',
+      'vfx_pa_ring',
+      'vfx_hl_lotus',
+      'vfx_hl_meteor',
+    ];
+    for (const k of skillV2Vfx) {
+      this.load.image(k, `/assets/skills_v2/${k}.png`);
     }
   }
 
@@ -1131,6 +1151,8 @@ export class GameScene extends Phaser.Scene {
       SPACE: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE, false),
       J: kb.addKey(Phaser.Input.Keyboard.KeyCodes.J, false),
       K: kb.addKey(Phaser.Input.Keyboard.KeyCodes.K, false),
+      U: kb.addKey(Phaser.Input.Keyboard.KeyCodes.U, false),
+      I: kb.addKey(Phaser.Input.Keyboard.KeyCodes.I, false),
       E: kb.addKey(Phaser.Input.Keyboard.KeyCodes.E, false),
       C: kb.addKey(Phaser.Input.Keyboard.KeyCodes.C, false),
       SHIFT: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT, false),
@@ -1284,6 +1306,7 @@ export class GameScene extends Phaser.Scene {
         vis.hpBg.destroy();
         vis.hpBar.destroy();
         vis.hitZone?.destroy();
+        vis.shieldSprite?.destroy();
         this.playerVisuals.delete(id);
       }
     }
@@ -2148,14 +2171,282 @@ export class GameScene extends Phaser.Scene {
     return { sprite, shadow, nameText, hpBg, hpBar, hpText, x: d.x, y: d.y };
   }
 
+  private playSpecialSkillVfx(event: AttackBroadcast): void {
+    const cx = event.x;
+    const cy = event.y;
+    const tx = typeof event.targetX === 'number' ? event.targetX : cx + event.facing * 160;
+    const skillDef = CLASS_DEFINITIONS[event.classId].skills[event.skill];
+
+    // Floating dramatic skill name callout above caster
+    const titleBanner = this.add
+      .text(cx, cy - 135, `✨ ${skillDef.name.toUpperCase()}!`, {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: event.skill === 'ultimate' ? '15px' : '13px',
+        fontStyle: 'bold',
+        color: skillDef.color,
+        backgroundColor: 'rgba(10, 14, 24, 0.86)',
+        padding: { x: 10, y: 3 },
+        stroke: '#000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(65);
+    this.tweens.add({ targets: titleBanner, y: titleBanner.y - 26, alpha: 0, delay: 560, duration: 360, onComplete: () => titleBanner.destroy() });
+
+    if (event.classId === 'thiet_quyen' && event.skill === 'tactical') {
+      // [U] KIM CANG HỘ THỂ — Golden Vajra Shield Dome burst + sustained shield aura
+      soundFX.playLevelUp();
+      this.cameras.main.shake(120, 0.006);
+      if (this.textures.exists('vfx_tq_shield')) {
+        const burst = this.add
+          .image(cx, cy - 52, 'vfx_tq_shield')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.18)
+          .setAlpha(0.95)
+          .setDepth(54);
+        this.tweens.add({ targets: burst, scale: 0.62, angle: 60, alpha: 0, duration: 480, ease: 'Cubic.easeOut', onComplete: () => burst.destroy() });
+      }
+      this.spawnBurstParticles(cx, cy - 52, 0xffd43b, 22);
+    } else if (event.classId === 'thiet_quyen' && event.skill === 'ultimate') {
+      // [I] ĐỊA LIỆT SƯ TỬ HỐNG — Colossal Golden Spectral Lion Head roaring upward + Earth Fissure!
+      soundFX.playMegaExplosion();
+      this.cameras.main.shake(380, 0.016);
+      if (event.playerId === this.selfId) this.triggerCameraZoomPulse(1.07, 420);
+      this.spawnGroundCrater(tx);
+      this.spawnGroundCrater(tx - 110);
+      this.spawnGroundCrater(tx + 110);
+      if (this.textures.exists('vfx_tq_lion')) {
+        const lion = this.add
+          .image(tx, WORLD_CONFIG.GROUND_Y + 12, 'vfx_tq_lion')
+          .setOrigin(0.5, 0.92)
+          .setFlipX(event.facing === -1)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.28)
+          .setAlpha(0.96)
+          .setDepth(56);
+        this.tweens.add({
+          targets: lion,
+          scale: 0.96,
+          y: WORLD_CONFIG.GROUND_Y - 14,
+          duration: 280,
+          ease: 'Back.easeOut',
+          onComplete: () => {
+            this.tweens.add({
+              targets: lion,
+              scale: 1.12,
+              y: lion.y - 24,
+              alpha: 0,
+              delay: 380,
+              duration: 460,
+              ease: 'Cubic.easeOut',
+              onComplete: () => lion.destroy(),
+            });
+          },
+        });
+      }
+      this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 70, 0xffd43b, 32);
+      this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 40, 0xff922b, 22);
+    } else if (event.classId === 'phong_anh' && event.skill === 'tactical') {
+      // [U] THUẤN BỘ ẢO ẢNH — Blink behind target + 3 cyan afterimages + blazing crescent slash!
+      soundFX.playDash();
+      if (event.playerId === this.selfId) {
+        this.localX = event.x;
+        this.localFacing = event.facing;
+      }
+      const startX = typeof event.fromX === 'number' ? event.fromX : cx - event.facing * 200;
+      const vis = this.playerVisuals.get(event.playerId);
+      const texKey = vis ? vis.rig.getSpriteTextureKey() : 'char_phong_anh';
+      for (let i = 0; i < 3; i++) {
+        const gx = Phaser.Math.Linear(startX, cx, i / 3);
+        const ghost = this.add
+          .image(gx, cy, texKey)
+          .setOrigin(0.5, 0.97)
+          .setScale(0.26 * (cx >= startX ? 1 : -1), 0.26)
+          .setTint(0x38d9ff)
+          .setAlpha(0.65 - i * 0.14)
+          .setDepth(48);
+        this.tweens.add({ targets: ghost, alpha: 0, duration: 360 + i * 70, onComplete: () => ghost.destroy() });
+      }
+      if (this.textures.exists('vfx_pa_crescent')) {
+        const slash = this.add
+          .image(tx, cy - 54, 'vfx_pa_crescent')
+          .setFlipX(event.facing === -1)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.26)
+          .setAlpha(0.95)
+          .setDepth(56);
+        this.tweens.add({
+          targets: slash,
+          scale: 0.72,
+          x: tx + event.facing * 36,
+          angle: event.facing * 22,
+          duration: 180,
+          ease: 'Cubic.easeOut',
+          onComplete: () => {
+            this.tweens.add({ targets: slash, scale: 0.86, alpha: 0, duration: 240, onComplete: () => slash.destroy() });
+          },
+        });
+      }
+      this.cameras.main.shake(150, 0.008);
+      this.spawnBurstParticles(tx, cy - 52, 0x38d9ff, 22);
+    } else if (event.classId === 'phong_anh' && event.skill === 'ultimate') {
+      // [I] VẠN KIẾM QUY TÔNG — Sky Emerald Formation Ring + 12 Spirit Swords raining diagonally!
+      soundFX.playMegaExplosion();
+      if (event.playerId === this.selfId) this.triggerCameraZoomPulse(1.05, 380);
+      if (this.textures.exists('vfx_pa_ring')) {
+        const ring = this.add
+          .image(tx, 145, 'vfx_pa_ring')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.12, 0.05)
+          .setAlpha(0.92)
+          .setDepth(52);
+        this.tweens.add({
+          targets: ring,
+          scaleX: 0.82,
+          scaleY: 0.28,
+          duration: 260,
+          ease: 'Cubic.easeOut',
+          onComplete: () => {
+            this.tweens.add({
+              targets: ring,
+              angle: 180,
+              duration: 1850,
+              onComplete: () => {
+                this.tweens.add({ targets: ring, alpha: 0, scaleX: 0.2, duration: 280, onComplete: () => ring.destroy() });
+              },
+            });
+          },
+        });
+      }
+      if (this.textures.exists('vfx_pa_sword')) {
+        for (let k = 0; k < 12; k++) {
+          this.time.delayedCall(120 + k * 145, () => {
+            if (this.currentMap !== event.mapId) return;
+            const landX = tx + Phaser.Math.Between(-220, 220);
+            const sword = this.add
+              .image(landX - 75, 130 + Phaser.Math.Between(-25, 25), 'vfx_pa_sword')
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(0.32)
+              .setAngle(-18)
+              .setAlpha(0.96)
+              .setDepth(55);
+            this.tweens.add({
+              targets: sword,
+              x: landX,
+              y: WORLD_CONFIG.GROUND_Y - 34,
+              duration: 210,
+              ease: 'Quad.easeIn',
+              onComplete: () => {
+                this.cameras.main.shake(65, 0.004);
+                this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 12, 0x38d9ff, 7);
+                this.tweens.add({ targets: sword, alpha: 0, scaleY: 0.16, duration: 220, onComplete: () => sword.destroy() });
+              },
+            });
+          });
+        }
+      }
+    } else if (event.classId === 'hoa_linh' && event.skill === 'tactical') {
+      // [U] HỎA LIÊN BỘC PHÁT — 360° Blooming Crimson-Gold Fire Lotus Knockback!
+      soundFX.playMegaPunch();
+      this.cameras.main.shake(210, 0.011);
+      if (this.textures.exists('vfx_hl_lotus')) {
+        const lotus = this.add
+          .image(cx, cy - 42, 'vfx_hl_lotus')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.16)
+          .setAlpha(0.96)
+          .setDepth(55);
+        this.tweens.add({
+          targets: lotus,
+          scale: 0.92,
+          angle: 45,
+          duration: 280,
+          ease: 'Back.easeOut',
+          onComplete: () => {
+            this.tweens.add({ targets: lotus, scale: 1.15, angle: 90, alpha: 0, duration: 420, onComplete: () => lotus.destroy() });
+          },
+        });
+      }
+      this.spawnBurstParticles(cx, cy - 40, 0xff6b2b, 28);
+      this.spawnBurstParticles(cx, cy - 40, 0xffd43b, 18);
+    } else if (event.classId === 'hoa_linh' && event.skill === 'ultimate') {
+      // [I] PHẦN THIÊN HỎA VŨ — Blazing Sky Vortex + 5 Colossal Flaming Meteors!
+      soundFX.playMegaExplosion();
+      if (event.playerId === this.selfId) this.triggerCameraZoomPulse(1.06, 400);
+      if (this.textures.exists('vfx_pa_ring')) {
+        const skyVortex = this.add
+          .image(tx - 90, 118, 'vfx_pa_ring')
+          .setTint(0xff4d1f)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.15, 0.06)
+          .setAlpha(0.9)
+          .setDepth(52);
+        this.tweens.add({
+          targets: skyVortex,
+          scaleX: 0.9,
+          scaleY: 0.3,
+          angle: 220,
+          duration: 1850,
+          onComplete: () => {
+            this.tweens.add({ targets: skyVortex, alpha: 0, duration: 280, onComplete: () => skyVortex.destroy() });
+          },
+        });
+      }
+      const offsets = [-150, -75, 0, 75, 150];
+      offsets.forEach((ox, idx) => {
+        this.time.delayedCall(120 + idx * 300, () => {
+          if (this.currentMap !== event.mapId || !this.textures.exists('vfx_hl_meteor')) return;
+          const landX = tx + ox;
+          const meteor = this.add
+            .image(landX - 190, 95, 'vfx_hl_meteor')
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(0.42)
+            .setAlpha(0.98)
+            .setDepth(56);
+          this.tweens.add({
+            targets: meteor,
+            x: landX,
+            y: WORLD_CONFIG.GROUND_Y - 24,
+            scale: 0.62,
+            duration: 280,
+            ease: 'Quad.easeIn',
+            onComplete: () => {
+              soundFX.playMegaExplosion();
+              this.cameras.main.shake(170, 0.011);
+              this.spawnGroundCrater(landX);
+              this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 26, 0xff4d1f, 22);
+              this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 20, 0xffd43b, 14);
+              if (this.textures.exists('vfx_hl_lotus')) {
+                const boom = this.add
+                  .image(landX, WORLD_CONFIG.GROUND_Y - 30, 'vfx_hl_lotus')
+                  .setBlendMode(Phaser.BlendModes.ADD)
+                  .setScale(0.24)
+                  .setAlpha(0.92)
+                  .setDepth(55);
+                this.tweens.add({ targets: boom, scale: 0.72, alpha: 0, duration: 360, onComplete: () => boom.destroy() });
+              }
+              meteor.destroy();
+            },
+          });
+        });
+      });
+    }
+  }
+
   private handleAttackBroadcast(event: AttackBroadcast): void {
     if (event.mapId !== this.currentMap) return;
     const vis = this.playerVisuals.get(event.playerId);
+    const animKind: 'punch' | 'blast' = event.skill === 'punch' ? 'punch' : 'blast';
     if (vis) {
       vis.facing = event.facing;
-      vis.anim = event.skill;
-      vis.attackUntil = this.time.now + (event.skill === 'punch' ? 250 : 320);
-      vis.rig.triggerAttack(event.skill, this.time.now, event.comboStep || 1);
+      vis.anim = animKind;
+      vis.attackUntil = this.time.now + (event.skill === 'punch' ? 250 : 380);
+      vis.rig.triggerAttack(animKind, this.time.now, event.comboStep || 1);
+    }
+
+    if (event.skill === 'tactical' || event.skill === 'ultimate') {
+      this.playSpecialSkillVfx(event);
+      return;
     }
 
     const skillDef = CLASS_DEFINITIONS[event.classId].skills[event.skill];
@@ -3082,12 +3373,26 @@ export class GameScene extends Phaser.Scene {
       if (this.time.now <= this.punchBufferUntil) {
         if (this.tryTriggerSkill('punch')) this.punchBufferUntil = 0;
       }
-      if (Phaser.Input.Keyboard.JustDown(this.keys.K) || this.virtualInput.blastJustPressed) {
+      if (this.keys.K && (Phaser.Input.Keyboard.JustDown(this.keys.K) || this.virtualInput.blastJustPressed)) {
         if (this.isLocalCharging) {
           this.isLocalCharging = false;
           gameSocket.setCharging(false);
         }
         this.tryTriggerSkill('blast');
+      }
+      if (Phaser.Input.Keyboard.JustDown(this.keys.U) || this.virtualInput.tacticalJustPressed) {
+        if (this.isLocalCharging) {
+          this.isLocalCharging = false;
+          gameSocket.setCharging(false);
+        }
+        this.tryTriggerSkill('tactical');
+      }
+      if (Phaser.Input.Keyboard.JustDown(this.keys.I) || this.virtualInput.ultimateJustPressed) {
+        if (this.isLocalCharging) {
+          this.isLocalCharging = false;
+          gameSocket.setCharging(false);
+        }
+        this.tryTriggerSkill('ultimate');
       }
 
       // E interaction with NPCs/Chest in Làng Linh Thú
@@ -3109,6 +3414,8 @@ export class GameScene extends Phaser.Scene {
     this.virtualInput.jumpJustPressed = false;
     this.virtualInput.punchJustPressed = false;
     this.virtualInput.blastJustPressed = false;
+    this.virtualInput.tacticalJustPressed = false;
+    this.virtualInput.ultimateJustPressed = false;
     this.virtualInput.dashJustPressed = false;
     this.virtualInput.interactJustPressed = false;
     this.virtualInput.mountJustPressed = false;
@@ -3379,10 +3686,40 @@ export class GameScene extends Phaser.Scene {
     if (!this.selfPlayer || !this.selfPlayer.alive) return false;
     const now = performance.now();
     const skillDef = CLASS_DEFINITIONS[this.selfPlayer.classId].skills[skill];
+    const locked = this.getLockedTarget();
+
+    if (skill === 'tactical' || skill === 'ultimate') {
+      const mpCost = skillDef.mpCost || 24;
+      const lastAt = skill === 'tactical' ? this.lastTacticalClientAt : this.lastUltimateClientAt;
+      if (now - lastAt < skillDef.cooldownMs) return false;
+      if ((this.selfPlayer.mp ?? 100) < mpCost) {
+        const warn = this.add
+          .text(this.localX, this.localY - 120, `Không đủ KI (${mpCost})! Giữ [C] gồng khí`, {
+            fontFamily: '"Segoe UI", sans-serif',
+            fontSize: '12px',
+            fontStyle: 'bold',
+            color: '#74c0fc',
+            stroke: '#000',
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5)
+          .setDepth(64);
+        this.tweens.add({ targets: warn, y: warn.y - 30, alpha: 0, duration: 900, onComplete: () => warn.destroy() });
+        return false;
+      }
+      if (skill === 'tactical') this.lastTacticalClientAt = now;
+      else this.lastUltimateClientAt = now;
+      this.hudBridge.onCooldownTrigger(skill, skillDef.cooldownMs);
+      this.localAttackAnim = 'blast';
+      this.localAttackUntil = this.time.now + (skill === 'ultimate' ? 460 : 320);
+      const aimX = locked ? Math.round(locked.x) : Math.round(this.localX + this.localFacing * 170);
+      const aimY = locked ? Math.round(locked.y) : WORLD_CONFIG.GROUND_Y;
+      gameSocket.sendAttack({ skill, facing: this.localFacing, targetX: aimX, targetY: aimY });
+      return true;
+    }
+
     const skillLv = this.selfPlayer.skillLevels?.[skill] || 1;
     const effectiveCooldown = Math.round(skillDef.cooldownMs * getSkillCooldownMultiplier(skillLv));
-
-    const locked = this.getLockedTarget();
 
     if (skill === 'punch') {
       if (now - this.lastPunchClientAt < effectiveCooldown) return false;
@@ -3563,6 +3900,26 @@ export class GameScene extends Phaser.Scene {
       vis.hpBg.setPosition(riderX, riderY - 94);
       vis.hpBar.setPosition(riderX - 28, riderY - 94);
       vis.hitZone?.setPosition(riderX, riderY - 52).setVisible(vis.mapId === this.currentMap && vis.alive);
+
+      // Sync Kim Cang Hộ Thể glowing golden Vajra dome shield around shielded player!
+      const shieldActive = Boolean(vis.latestState.shieldUntil && Date.now() < vis.latestState.shieldUntil && vis.alive && vis.mapId === this.currentMap);
+      if (shieldActive && this.textures.exists('vfx_tq_shield')) {
+        if (!vis.shieldSprite || !vis.shieldSprite.active) {
+          vis.shieldSprite = this.add
+            .image(riderX, riderY - 52, 'vfx_tq_shield')
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(0.36)
+            .setAlpha(0.86)
+            .setDepth(52);
+        }
+        vis.shieldSprite
+          .setVisible(true)
+          .setPosition(riderX, riderY - 52)
+          .setAngle(Math.sin(t * 0.8) * 14)
+          .setScale(0.35 + Math.sin(t * 2.2) * 0.02);
+      } else if (vis.shieldSprite) {
+        vis.shieldSprite.setVisible(false);
+      }
     }
 
     if (this.currentMap !== 'lang_linh_thu') {

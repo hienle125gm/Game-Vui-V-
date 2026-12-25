@@ -137,13 +137,21 @@ const minimapCtx = minimapCanvas.getContext('2d')!;
 
 const skillIconPunch = document.getElementById('skill-icon-punch') as HTMLImageElement;
 const skillIconBlast = document.getElementById('skill-icon-blast') as HTMLImageElement;
+const skillIconTactical = document.getElementById('skill-icon-tactical') as HTMLImageElement;
+const skillIconUltimate = document.getElementById('skill-icon-ultimate') as HTMLImageElement;
 const skillNamePunch = document.getElementById('skill-name-punch')!;
 const skillNameBlast = document.getElementById('skill-name-blast')!;
+const skillNameTactical = document.getElementById('skill-name-tactical')!;
+const skillNameUltimate = document.getElementById('skill-name-ultimate')!;
 const skillCdPunch = document.getElementById('skill-cd-punch')!;
 const skillCdBlast = document.getElementById('skill-cd-blast')!;
+const skillCdTactical = document.getElementById('skill-cd-tactical')!;
+const skillCdUltimate = document.getElementById('skill-cd-ultimate')!;
 const skillCdDash = document.getElementById('skill-cd-dash')!;
 const skillSlotPunch = document.getElementById('skill-slot-punch')!;
 const skillSlotBlast = document.getElementById('skill-slot-blast')!;
+const skillSlotTactical = document.getElementById('skill-slot-tactical')!;
+const skillSlotUltimate = document.getElementById('skill-slot-ultimate')!;
 const skillSlotDash = document.getElementById('skill-slot-dash')!;
 const skillLvPunch = document.getElementById('skill-lv-punch')!;
 const skillLvBlast = document.getElementById('skill-lv-blast')!;
@@ -359,17 +367,30 @@ function updateClassIcons(classId: MartialClassId): void {
   hudClassBadge.textContent = def.name;
   skillIconPunch.src = getSkillIconDataUrl(classId, 'punch');
   skillIconBlast.src = getSkillIconDataUrl(classId, 'blast');
+  if (def.skills.tactical.iconPath) skillIconTactical.src = def.skills.tactical.iconPath;
+  if (def.skills.ultimate.iconPath) skillIconUltimate.src = def.skills.ultimate.iconPath;
   skillNamePunch.textContent = def.skills.punch.name;
   skillNameBlast.textContent = def.skills.blast.name;
+  skillNameTactical.textContent = def.skills.tactical.name;
+  skillNameUltimate.textContent = def.skills.ultimate.name;
 }
 
-const cooldownEnds: Record<SkillType | 'dash', number> = { punch: 0, blast: 0, dash: 0 };
+const cooldownEnds: Record<SkillType | 'dash', number> = { punch: 0, blast: 0, tactical: 0, ultimate: 0, dash: 0 };
 
 function startCooldownTicker(): void {
   const tick = () => {
     const now = performance.now();
-    (['punch', 'blast', 'dash'] as Array<SkillType | 'dash'>).forEach((sk) => {
-      const el = sk === 'punch' ? skillCdPunch : sk === 'blast' ? skillCdBlast : skillCdDash;
+    (['punch', 'blast', 'tactical', 'ultimate', 'dash'] as Array<SkillType | 'dash'>).forEach((sk) => {
+      const el =
+        sk === 'punch'
+          ? skillCdPunch
+          : sk === 'blast'
+            ? skillCdBlast
+            : sk === 'tactical'
+              ? skillCdTactical
+              : sk === 'ultimate'
+                ? skillCdUltimate
+                : skillCdDash;
       const remain = cooldownEnds[sk] - now;
       if (remain > 0) {
         el.classList.remove('hidden');
@@ -1052,7 +1073,7 @@ function renderMasterModal(force = false): void {
 
   masterGoldSubtitle.textContent = `Vàng hiện có: ${p.gold.toLocaleString('vi-VN')} 🪙 • Nâng lên Lv.5 (MAX) để kích hoạt chiêu TO GẤP 5 LẦN!`;
   const classDef = CLASS_DEFINITIONS[p.classId];
-  const skills: SkillType[] = ['punch', 'blast'];
+  const skills: Array<'punch' | 'blast'> = ['punch', 'blast'];
   masterBookList.innerHTML = '';
 
   for (const sk of skills) {
@@ -1916,6 +1937,8 @@ document.getElementById('phaser-container')?.addEventListener('mousedown', () =>
 
 skillSlotPunch.addEventListener('click', () => activeScene?.tryTriggerSkill('punch'));
 skillSlotBlast.addEventListener('click', () => activeScene?.tryTriggerSkill('blast'));
+skillSlotTactical.addEventListener('click', () => activeScene?.tryTriggerSkill('tactical'));
+skillSlotUltimate.addEventListener('click', () => activeScene?.tryTriggerSkill('ultimate'));
 skillSlotDash.addEventListener('click', () => activeScene?.tryTriggerDash());
 
 function syncSoundButtons(): void {
@@ -2048,6 +2071,8 @@ document.querySelectorAll<HTMLElement>('[data-touch]').forEach((btn) => {
     else if (down) {
       if (action === 'punch') v.punchJustPressed = true;
       else if (action === 'blast') v.blastJustPressed = true;
+      else if (action === 'tactical') v.tacticalJustPressed = true;
+      else if (action === 'ultimate') v.ultimateJustPressed = true;
       else if (action === 'dash') v.dashJustPressed = true;
       else if (action === 'interact') v.interactJustPressed = true;
       else if (action === 'mount') v.mountJustPressed = true;

@@ -49,6 +49,8 @@ interface ServerPlayer extends PlayerState {
   accountUsername?: string;
   lastPunchAt: number;
   lastBlastAt: number;
+  lastTacticalAt: number;
+  lastUltimateAt: number;
   lastCombatAt: number;
   lastMoveAt: number;
   respawnAt?: number;
@@ -298,6 +300,7 @@ export class GameWorld {
       bonusEventHp: p.bonusEventHp || 0,
       bonusEventAtk: p.bonusEventAtk || 0,
       buffAtkUntil: p.buffAtkUntil,
+      shieldUntil: p.shieldUntil,
       lastDoanhTraiDate: p.lastDoanhTraiDate,
       bestDoanhTraiSec: p.bestDoanhTraiSec,
       doanhTraiClears: p.doanhTraiClears || 0,
@@ -673,6 +676,8 @@ export class GameWorld {
       anim: 'idle',
       lastPunchAt: 0,
       lastBlastAt: 0,
+      lastTacticalAt: 0,
+      lastUltimateAt: 0,
       lastCombatAt: now,
       lastMoveAt: now,
       attackAnimUntil: 0,
@@ -1816,6 +1821,11 @@ export class GameWorld {
     const player = this.players.get(socketId);
     if (!player || !player.alive) return;
 
+    if (payload.skill === 'tactical' || payload.skill === 'ultimate') {
+      this.handleSpecialSkill(player, payload.skill, payload, Date.now());
+      return;
+    }
+
     const skillType = payload.skill === 'blast' ? 'blast' : 'punch';
     const def = CLASS_DEFINITIONS[player.classId];
     const skill = def.skills[skillType];
@@ -1897,6 +1907,155 @@ export class GameWorld {
         payload.targetY
       );
     }
+  }
+
+  private handleSpecialSkill(
+    player: ServerPlayer,
+    skillType: 'tactical' | 'ultimate',
+    payload: AttackPayload,
+    now: number
+  ): void {
+    const def = CLASS_DEFINITIONS[player.classId];
+    const skill = def.skills[skillType];
+    const mpCost = skill.mpCost || 24;
+    const lastAt = skillType === 'tactical' ? player.lastTacticalAt : player.lastUltimateAt;
+    if (now - lastAt < skill.cooldownMs - 80) return;
+    if (player.mp < mpCost) return;
+
+    player.mp = Math.max(0, player.mp - mpCost);
+    if (skillType === 'tactical') player.lastTacticalAt = now;
+    else player.lastUltimateAt = now;
+
+    player.charging = false;
+    player.facing = payload.facing === -1 ? -1 : 1;
+    player.anim = 'blast';
+    player.attackAnimUntil = now + (skillType === 'ultimate' ? 520 : 360);
+    player.lastCombatAt = now;
+
+    const maxSkillLv = Math.max(player.skillLevels.punch || 1, player.skillLevels.blast || 1);
+    const levelBonus = (player.level - 1) * 6;
+    const upgradeBonus =
+      Math.max(player.upgrades.punch, player.upgrades.blast) * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel;
+    const gearAtkBonus = this.computeGearAtk(player);
+    const eventBuffMult = player.buffAtkUntil && now < player.buffAtkUntil ? 2.0 : 1.0;
+    const baseDmg = Math.round(
+      (skill.damage + levelBonus + upgradeBonus + gearAtkBonus) * getSkillDamageMultiplier(maxSkillLv) * eventBuffMult
+    );
+    const mapW = MAP_CONFIGS[player.mapId].width;
+    const fromX = Math.round(player.x);
+    let targetX = typeof payload.targetX === 'number' ? payload.targetX : Math.round(player.x + player.facing * 180);
+    const targetY = typeof payload.targetY === 'number' ? payload.targetY : WORLD_CONFIG.GROUND_Y;
+
+    const dealAoE = (centerX: number, radius: number, dmg: number, stunMs = 0, knockPx = 0, isCrit = false) => {
+      if (player.mapId !== 'lang_linh_thu') {
+        for (const m of this.monsters.values()) {
+          if (!m.alive || m.mapId !== player.mapId) continue;
+          if (Math.abs(m.x - centerX) <= radius) {
+            this.damageMonster(m, player, dmg, 'blast', 5);
+            if (stunMs > 0) m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + stunMs);
+            if (knockPx > 0) {
+              const dir = m.x >= centerX ? 1 : -1;
+              m.x = Math.max(120, Math.min(mapW - 120, m.x + dir * knockPx));
+            }
+          }
+        }
+      } else {
+        for (const d of this.dummies.values()) {
+          if (Math.abs(d.x - centerX) <= radius) {
+            this.damageDummy(d, player, dmg, 'blast', 5, isCrit);
+          }
+        }
+      }
+      if (player.duelOpponentId) {
+        const opp = this.players.get(player.duelOpponentId);
+        if (opp && opp.alive && opp.mapId === player.mapId && Math.abs(opp.x - centerX) <= radius) {
+          this.damagePvpPlayer(opp, player, dmg, 'blast', 5);
+        }
+      }
+    };
+
+    if (player.classId === 'thiet_quyen' && skillType === 'tactical') {
+      // [U] Kim Cang Hộ Thể: 5s golden Vajra shield (-50% dmg + reflect + 15% HP heal)
+      player.shieldUntil = now + 5000;
+      player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.15));
+      dealAoE(player.x, 150, Math.round(baseDmg * 0.7), 600, 60);
+    } else if (player.classId === 'thiet_quyen' && skillType === 'ultimate') {
+      // [I] Địa Liệt Sư Tử Hống: Colossal Golden Lion Roar AoE + 2.5s Stun!
+      targetX = Math.round(player.x + player.facing * 60);
+      dealAoE(targetX, 340, Math.round(baseDmg * 2.2), 2500, 90, true);
+    } else if (player.classId === 'phong_anh' && skillType === 'tactical') {
+      // [U] Thuấn Bộ Ảo Ảnh: Instant blink behind nearest enemy + guaranteed 2.4x Crit Backstab!
+      let bestX = Math.max(80, Math.min(mapW - 80, player.x + player.facing * 240));
+      let bestDist = 480;
+      if (player.mapId !== 'lang_linh_thu') {
+        for (const m of this.monsters.values()) {
+          if (!m.alive || m.mapId !== player.mapId) continue;
+          const d = Math.abs(m.x - player.x);
+          if (d < bestDist) {
+            bestDist = d;
+            bestX = Math.max(90, Math.min(mapW - 90, m.x + (m.x >= player.x ? 64 : -64)));
+            targetX = Math.round(m.x);
+          }
+        }
+      }
+      player.x = bestX;
+      player.facing = targetX >= player.x ? 1 : -1;
+      dealAoE(targetX, 130, Math.round(baseDmg * 1.9), 400, 0, true);
+    } else if (player.classId === 'phong_anh' && skillType === 'ultimate') {
+      // [I] Vạn Kiếm Quy Tông: 5 rapid sword-rain bursts over 2.0s!
+      const zoneX = Math.max(120, Math.min(mapW - 120, targetX));
+      targetX = zoneX;
+      for (let w = 0; w < 5; w++) {
+        setTimeout(() => {
+          if (!player.alive) return;
+          dealAoE(zoneX, 270, Math.round(baseDmg * 0.72), 250, 0, w === 4);
+        }, 180 + w * 380);
+      }
+    } else if (player.classId === 'hoa_linh' && skillType === 'tactical') {
+      // [U] Hỏa Liên Bộc Phát: 360° Fire Lotus knockback + 5s Burn DoT!
+      targetX = Math.round(player.x);
+      dealAoE(player.x, 235, Math.round(baseDmg * 1.35), 400, 145, true);
+      const burnTargets: ServerMonster[] = [];
+      if (player.mapId !== 'lang_linh_thu') {
+        for (const m of this.monsters.values()) {
+          if (m.alive && m.mapId === player.mapId && Math.abs(m.x - player.x) <= 260) {
+            burnTargets.push(m);
+          }
+        }
+      }
+      for (let t = 1; t <= 4; t++) {
+        setTimeout(() => {
+          for (const bm of burnTargets) {
+            if (bm.alive) this.damageMonster(bm, player, Math.round(baseDmg * 0.34), 'blast', 2);
+          }
+        }, t * 1000);
+      }
+    } else if (player.classId === 'hoa_linh' && skillType === 'ultimate') {
+      // [I] Phần Thiên Hỏa Vũ: 5 colossal meteors crashing down 320ms apart!
+      const zoneX = Math.max(160, Math.min(mapW - 160, targetX));
+      targetX = zoneX;
+      const offsets = [-150, -75, 0, 75, 150];
+      offsets.forEach((ox, idx) => {
+        setTimeout(() => {
+          if (!player.alive) return;
+          dealAoE(zoneX + ox, 145, Math.round(baseDmg * 1.15), 350, 40, idx === 2 || idx === 4);
+        }, 240 + idx * 300);
+      });
+    }
+
+    this.callbacks.onAttack({
+      playerId: player.id,
+      mapId: player.mapId,
+      classId: player.classId,
+      skill: skillType,
+      skillLevel: 5,
+      x: Math.round(player.x),
+      y: Math.round(player.y),
+      fromX,
+      targetX,
+      targetY,
+      facing: player.facing,
+    });
   }
 
   private resolveMeleeAttack(
@@ -3613,9 +3772,16 @@ export class GameWorld {
     const now = Date.now();
     if (now < player.invulnUntil) return; // Dash i-frames!
     const def = this.computeDefense(player);
-    const mitigated = Math.max(1, damage - Math.floor(def * 0.4));
+    const hasVajraShield = Boolean(player.shieldUntil && now < player.shieldUntil);
+    const rawMitigated = Math.max(1, damage - Math.floor(def * 0.4));
+    const mitigated = hasVajraShield ? Math.max(1, Math.round(rawMitigated * 0.5)) : rawMitigated;
     player.hp = Math.max(0, player.hp - mitigated);
     player.lastCombatAt = now;
+
+    // Kim Cang Hộ Thể damage reflect!
+    if (hasVajraShield && monster.alive) {
+      this.damageMonster(monster, player, Math.max(8, Math.round(damage * 0.4)), 'punch', 3);
+    }
 
     this.callbacks.onDamage({
       mapId: player.mapId,

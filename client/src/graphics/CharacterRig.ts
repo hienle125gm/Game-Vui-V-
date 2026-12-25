@@ -223,6 +223,10 @@ export class CharacterRig {
     this.root.setVisible(visible);
   }
 
+  public getSpriteTextureKey(): string {
+    return this.charSprite?.texture?.key || `char_${this.classId}`;
+  }
+
   public destroy(): void {
     this.root.destroy(true);
   }
