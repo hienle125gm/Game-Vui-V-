@@ -36,6 +36,8 @@ import { CostumePose, getCostumePreviewDataUrl } from './graphics/CostumePixelAr
 import { gameSocket } from './network/socket';
 import { GameScene, HudBridge, VillageInteractTarget } from './scenes/GameScene';
 import { soundFX } from './audio/SoundFX';
+import { DialogueManager } from './dialogue/DialogueManager';
+import { DialogueEvent, NpcId } from './dialogue/dialogueTypes';
 
 let selectedClass: MartialClassId = 'thiet_quyen';
 let phaserGame: Phaser.Game | null = null;
@@ -54,6 +56,58 @@ let isStoryOpen = false;
 let isStoryIntroOpen = false;
 let isTowerOpen = false;
 let isTradeOpen = false;
+let isDialogueOpen = false;
+let dialogueToastTimer: number | null = null;
+
+function showDialogueToast(msg: string): void {
+  const el = document.getElementById('dialogue-toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  if (dialogueToastTimer !== null) clearTimeout(dialogueToastTimer);
+  dialogueToastTimer = window.setTimeout(() => {
+    el.classList.add('hidden');
+  }, 2600);
+}
+
+const dialogueManager = new DialogueManager({
+  onStateChange: (open) => {
+    isDialogueOpen = open;
+  },
+  onEvent: (ev: DialogueEvent) => {
+    if (ev.type === 'accept_quest') {
+      gameSocket.acceptQuest(ev.questId);
+      soundFX.playLevelUp();
+      const q = QUEST_DEFINITIONS.find((x) => x.id === ev.questId);
+      showDialogueToast(`📜 Đã nhận nhiệm vụ: ${q ? q.title.split(' [')[0] : ev.questId}!`);
+    } else if (ev.type === 'claim_quest') {
+      gameSocket.claimQuest(ev.questId);
+      soundFX.playCoin();
+      const q = QUEST_DEFINITIONS.find((x) => x.id === ev.questId);
+      showDialogueToast(
+        q ? `🎁 Nhận thưởng: +${q.rewardGold} Vàng 🪙 • +${q.rewardExp} EXP ⭐` : '🎁 Đã nhận thưởng nhiệm vụ!'
+      );
+    } else if (ev.type === 'open_quest_modal') {
+      openQuestModal();
+    } else if (ev.type === 'open_shop_modal') {
+      openShopModal(ev.tab);
+    } else if (ev.type === 'open_master_modal') {
+      openMasterModal();
+    } else if (ev.type === 'open_tower_modal') {
+      openTowerModal();
+    } else if (ev.type === 'open_story_modal') {
+      openStoryModal();
+    } else if (ev.type === 'chat_lore') {
+      appendChatMessage({
+        id: `lore_${Date.now()}`,
+        channel: 'Hệ Thống',
+        sender: 'Cốt Truyện',
+        text: ev.text,
+        timestamp: Date.now(),
+      });
+    }
+  },
+});
 let lbTab: 'speed' | 'power' = 'speed';
 let latestDoanhTraiInfo: DoanhTraiLobbyInfo | null = null;
 let latestLeaderboard: LeaderboardPayload | null = null;
@@ -307,6 +361,7 @@ function closeAllModals(): void {
   isStoryIntroOpen = false;
   isTowerOpen = false;
   isTradeOpen = false;
+  dialogueManager.close();
   if (previewAnimTimer !== null) {
     clearInterval(previewAnimTimer);
     previewAnimTimer = null;
@@ -1670,11 +1725,14 @@ const hudBridge: HudBridge = {
     }
   },
   onInteractNpc: (target: VillageInteractTarget) => {
-    if (target === 'quest') openQuestModal();
-    else if (target === 'shop') openShopModal('shop');
-    else if (target === 'chest') openChestModal();
-    else if (target === 'master') openMasterModal();
-    else if (target === 'tower') openTowerModal();
+    if (target === 'chest') {
+      openChestModal();
+      return;
+    }
+    if (!latestSelfPlayer) return;
+    if (isDialogueOpen) return;
+    closeAllModals();
+    dialogueManager.startDialogue(target as NpcId, latestSelfPlayer);
   },
   onDoanhTraiUpdate: (info) => updateDoanhTraiHudBanner(info),
   onPlayerClick: (player, sx, sy) => showPlayerContextMenu(player, sx, sy),
@@ -1692,6 +1750,7 @@ const hudBridge: HudBridge = {
     isStoryIntroOpen ||
     isTowerOpen ||
     isTradeOpen ||
+    isDialogueOpen ||
     isChatFocused,
 };
 
@@ -2177,6 +2236,10 @@ tabBag.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if (!lobbyOverlay.classList.contains('hidden')) {
     if (e.key === 'Enter') handleAuthSubmit();
+    return;
+  }
+
+  if (isDialogueOpen && dialogueManager.handleKeyDown(e)) {
     return;
   }
 

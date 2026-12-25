@@ -571,6 +571,51 @@
         </div>
       </div>
 
+      <!-- Khung Hội Thoại NPC & Cốt Truyện Võ Hiệp (Bottom-Anchored) -->
+      <div id="dialogue-overlay" class="dialogue-overlay hidden">
+        <div id="dialogue-box" class="dialogue-box speaker-npc">
+          <div class="dlg-portraits-row">
+            <div id="dlg-npc-wrap" class="dlg-portrait-card dlg-portrait-npc active-speaker" data-emotion="neutral">
+              <div class="dlg-portrait-frame">
+                <img id="dlg-npc-img" src="/assets/npc-quest.png" alt="NPC" />
+              </div>
+              <div id="dlg-npc-emotion" class="dlg-emotion-badge">😌 Điềm tĩnh</div>
+            </div>
+
+            <div class="dlg-center-panel">
+              <div class="dlg-header">
+                <div class="dlg-speaker-meta">
+                  <span id="dlg-speaker-name" class="dlg-speaker-name">Trưởng Làng</span>
+                  <span id="dlg-speaker-role" class="dlg-speaker-role">Bậc Trưởng Lão • Làng Linh Thú</span>
+                </div>
+                <div class="dlg-header-right">
+                  <span id="dlg-stage-pill" class="dlg-stage-pill">Mở đầu</span>
+                  <button id="dlg-btn-close" type="button" class="dlg-btn-close" title="Đóng hội thoại (ESC)">✕</button>
+                </div>
+              </div>
+
+              <div id="dlg-text" class="dlg-text"></div>
+
+              <div id="dlg-choices" class="dlg-choices hidden"></div>
+
+              <div id="dlg-continue-hint" class="dlg-continue-hint hidden">
+                <span>Nhấn <b>Space</b> hoặc <b>Click</b> để tiếp tục</span> <span class="dlg-blink-arrow">▼</span>
+              </div>
+            </div>
+
+            <div id="dlg-player-wrap" class="dlg-portrait-card dlg-portrait-player dimmed-speaker" data-emotion="neutral">
+              <div class="dlg-portrait-frame">
+                <img id="dlg-player-img" src="/assets/char_thiet_quyen.png" alt="Người chơi" />
+              </div>
+              <div class="dlg-player-tag">Bạn</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Thông báo nhận nhiệm vụ / nhận thưởng từ hội thoại -->
+      <div id="dialogue-toast" class="dialogue-toast hidden"></div>
+
       <!-- Menu ESC -->
       <div id="esc-menu" class="overlay hidden">
         <div class="menu-card">

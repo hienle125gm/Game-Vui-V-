@@ -64,6 +64,23 @@ class SoundFXManager {
     }
   }
 
+  public playDialogueTick(isPlayer = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isPlayer ? 560 : 390, now);
+    osc.frequency.exponentialRampToValueAtTime(isPlayer ? 460 : 320, now + 0.025);
+    gain.gain.setValueAtTime(0.032, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.032);
+  }
+
   public playCoin(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
