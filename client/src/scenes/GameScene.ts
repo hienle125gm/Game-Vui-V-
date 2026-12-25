@@ -2494,18 +2494,22 @@ export class GameScene extends Phaser.Scene {
     const chargeMs = skillDef.chargeMs || 1500;
     const cam = this.cameras.main;
 
+    if (event.playerId === this.selfId && (event.classId === 'phong_anh' || event.classId === 'thiet_quyen')) {
+      this.localFacing = event.facing;
+    }
+
     // ==================== PHASE 1: CAST / MUZZLE (4-FRAME ANIM) ====================
     if (event.finisherPhase === 'cast') {
       soundFX.playFinisherCharge();
 
-      // Dramatic dark raid-boss vignette while charging
+      // Dramatic NRO eclipse-dark vignette while charging
       const vignette = this.add
-        .rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0x050814, 0)
+        .rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0x030510, 0)
         .setScrollFactor(0)
         .setDepth(45);
       this.tweens.add({
         targets: vignette,
-        alpha: 0.36,
+        alpha: event.classId === 'hoa_linh' ? 0.64 : 0.45,
         duration: 240,
         hold: Math.max(200, chargeMs - 260),
         yoyo: true,
@@ -2517,13 +2521,13 @@ export class GameScene extends Phaser.Scene {
           ? ` (+${event.allyBonusPct}% ĐỒNG ĐỘI)`
           : '';
       const banner = this.add
-        .text(cx, cy - 155, `⚡ TỤ LỰC: ${skillDef.name.toUpperCase()}${bonusSuffix}!`, {
+        .text(cx, cy - 175, `⚡ TỤ LỰC TOÀN MAP: ${skillDef.name.toUpperCase()}${bonusSuffix}!`, {
           fontFamily: '"Segoe UI", sans-serif',
-          fontSize: '16px',
+          fontSize: '17px',
           fontStyle: 'bold',
           color: skillDef.color,
           backgroundColor: 'rgba(12, 10, 22, 0.92)',
-          padding: { x: 12, y: 4 },
+          padding: { x: 14, y: 5 },
           stroke: '#000',
           strokeThickness: 4,
         })
@@ -2531,7 +2535,7 @@ export class GameScene extends Phaser.Scene {
         .setDepth(68);
       this.tweens.add({
         targets: banner,
-        y: banner.y - 24,
+        y: banner.y - 26,
         alpha: 0,
         delay: Math.max(300, chargeMs - 200),
         duration: 320,
@@ -2539,16 +2543,16 @@ export class GameScene extends Phaser.Scene {
       });
 
       if (event.classId === 'thiet_quyen') {
-        // 4-frame Cast animation overhead growing into a colossal Spirit Bomb
+        // 2.5x Gigantic 4-frame Spirit Bomb Cast animation overhead!
         const castOrb = this.add
-          .sprite(cx, cy - 175, 'tq_fin_cast', 0)
-          .setScale(0.35)
+          .sprite(cx, cy - 210, 'tq_fin_cast', 0)
+          .setScale(0.45)
           .setDepth(56);
         castOrb.play('anim_tq_fin_cast');
         this.tweens.add({
           targets: castOrb,
-          scale: 1.25,
-          y: cy - 205,
+          scale: 2.1,
+          y: cy - 255,
           duration: chargeMs - 60,
           ease: 'Cubic.easeOut',
           onComplete: () => castOrb.destroy(),
@@ -2602,37 +2606,37 @@ export class GameScene extends Phaser.Scene {
           });
         }
       } else if (event.classId === 'phong_anh') {
-        // 4-frame Cast animation compressed at hero's fingertips
-        const muzzleX = cx + event.facing * 42;
-        const muzzleY = cy - 54;
+        // 2x Bigger 4-frame Cast animation compressed at hero's fingertips
+        const muzzleX = cx + event.facing * 46;
+        const muzzleY = cy - 56;
         const castFlare = this.add
           .sprite(muzzleX, muzzleY, 'pa_fin_cast', 0)
-          .setScale(0.32)
+          .setScale(0.45)
           .setDepth(57);
         castFlare.play('anim_pa_fin_cast');
         this.tweens.add({
           targets: castFlare,
-          scale: 1.05,
+          scale: 1.65,
           duration: chargeMs - 50,
           ease: 'Cubic.easeOut',
           onComplete: () => castFlare.destroy(),
         });
       } else if (event.classId === 'hoa_linh') {
-        // 4-frame Cast phoenix flame vortex swirling inward around caster
+        // 2x Bigger 4-frame Cast phoenix flame vortex swirling inward around caster
         const castVortex = this.add
-          .sprite(cx, cy - 56, 'hl_fin_cast', 0)
-          .setScale(0.45)
+          .sprite(cx, cy - 64, 'hl_fin_cast', 0)
+          .setScale(0.55)
           .setDepth(56);
         castVortex.play('anim_hl_fin_cast');
         this.tweens.add({
           targets: castVortex,
-          scale: 1.32,
-          angle: 160,
+          scale: 2.05,
+          angle: 200,
           duration: chargeMs - 50,
           ease: 'Cubic.easeIn',
           onComplete: () => castVortex.destroy(),
         });
-        this.cameras.main.shake(chargeMs - 100, 0.004);
+        this.cameras.main.shake(chargeMs - 100, 0.006);
       }
       return;
     }
@@ -2669,125 +2673,133 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (event.classId === 'thiet_quyen') {
-      // TRAVEL (4-frame loop): Colossal Spirit Bomb hurling down from sky onto targetX
+      // TRAVEL (4-frame loop): 2.5x Colossal Homing Spirit Bomb flying straight into the live enemy/Boss!
+      const ty = typeof event.targetY === 'number' ? event.targetY : WORLD_CONFIG.GROUND_Y;
       const bomb = this.add
-        .sprite(cx, cy - 205, 'tq_fin_travel', 0)
-        .setScale(1.18)
+        .sprite(cx, cy - 255, 'tq_fin_travel', 0)
+        .setScale(1.85)
         .setDepth(58);
       bomb.play('anim_tq_fin_travel');
+      const travelMs = Math.max(280, Math.min(520, Math.round(Math.abs(tx - cx) * 0.55 + 240)));
       this.tweens.add({
         targets: bomb,
         x: tx,
-        y: WORLD_CONFIG.GROUND_Y - 72,
-        scale: 1.42,
-        duration: 340,
+        y: ty - 85,
+        scale: 2.35,
+        duration: travelMs,
         ease: 'Quad.easeIn',
         onComplete: () => {
           bomb.destroy();
-          // IMPACT (6-frame Golden Bagua Explosion)
-          this.cameras.main.shake(340, 0.018);
+          // IMPACT (6-frame FULL-MAP Golden Bagua Explosion + screen-wide flash!)
+          this.cameras.main.shake(480, 0.022);
+          const mapFlash = this.add
+            .rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0xffe066, 0.48)
+            .setScrollFactor(0)
+            .setDepth(70);
+          this.tweens.add({ targets: mapFlash, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => mapFlash.destroy() });
+
           this.spawnGroundCrater(tx);
-          this.spawnGroundCrater(tx - 80);
-          this.spawnGroundCrater(tx + 80);
+          this.spawnGroundCrater(tx - 110);
+          this.spawnGroundCrater(tx + 110);
           const impact = this.add
-            .sprite(tx, WORLD_CONFIG.GROUND_Y - 78, 'tq_fin_impact', 0)
-            .setScale(1.55)
+            .sprite(tx, ty - 95, 'tq_fin_impact', 0)
+            .setScale(2.8)
             .setDepth(60);
           impact.play('anim_tq_fin_impact');
           impact.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => impact.destroy());
-          this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 70, 0xffe066, 30);
-          this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 70, 0xff922b, 20);
+          this.spawnBurstParticles(tx, ty - 90, 0xffe066, 38);
+          this.spawnBurstParticles(tx, ty - 90, 0xff922b, 26);
         },
       });
     } else if (event.classId === 'phong_anh') {
-      // TRAVEL (4-frame looping double-helix Piercing Cyan Laser Beam across entire screen!)
-      const startX = cx + event.facing * 36;
-      const beamY = cy - 54;
+      // TRAVEL (4-frame looping 2.5x Giant 3-Helix Piercing Cyan Laser Beam across 100% of the map!)
+      const startX = cx + event.facing * 40;
+      const beamY = cy - 58;
+      const mapW = MAP_CONFIGS[event.mapId].width;
+      const beamScaleX = Math.max(2.6, (mapW / 620) * 1.05);
       const beam = this.add
         .sprite(startX, beamY, 'pa_fin_travel', 0)
         .setOrigin(0, 0.5)
-        .setScale(event.facing * 1.48, 0.25)
+        .setScale(event.facing * beamScaleX, 0.35)
         .setDepth(59);
       beam.play('anim_pa_fin_travel');
       this.tweens.add({
         targets: beam,
-        scaleY: 1.22,
-        duration: 90,
+        scaleY: 2.15,
+        duration: 100,
         ease: 'Back.easeOut',
         onComplete: () => {
           this.tweens.add({
             targets: beam,
             scaleY: 0.1,
             alpha: 0,
-            delay: 460,
-            duration: 210,
+            delay: 540,
+            duration: 240,
             ease: 'Cubic.easeIn',
             onComplete: () => beam.destroy(),
           });
         },
       });
 
-      // IMPACT (6-frame piercing exit shockwaves on struck enemies along the beam!)
+      // IMPACT (6-frame giant piercing exit shockwaves on every struck enemy along the full-map beam!)
       let hitAnyVisual = false;
       for (const mVis of this.monsterVisuals.values()) {
         if (!mVis.alive || mVis.mapId !== event.mapId) continue;
-        const inBeam =
-          event.facing === 1
-            ? mVis.sprite.x >= cx - 30 && mVis.sprite.x <= cx + 940
-            : mVis.sprite.x <= cx + 30 && mVis.sprite.x >= cx - 940;
+        const inBeam = event.facing === 1 ? mVis.sprite.x >= cx - 60 : mVis.sprite.x <= cx + 60;
         if (inBeam) {
           hitAnyVisual = true;
           const imp = this.add
-            .sprite(mVis.sprite.x + event.facing * 38, beamY, 'pa_fin_impact', 0)
+            .sprite(mVis.sprite.x + event.facing * 45, beamY, 'pa_fin_impact', 0)
             .setFlipX(event.facing === -1)
-            .setScale(1.15)
+            .setScale(1.95)
             .setDepth(61);
           imp.play('anim_pa_fin_impact');
           imp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => imp.destroy());
-          this.spawnBurstParticles(mVis.sprite.x + event.facing * 30, beamY, 0x38d9ff, 18);
+          this.spawnBurstParticles(mVis.sprite.x + event.facing * 36, beamY, 0x38d9ff, 22);
         }
       }
       if (!hitAnyVisual) {
-        const impX = cx + event.facing * 420;
+        const impX = cx + event.facing * 520;
         const imp = this.add
           .sprite(impX, beamY, 'pa_fin_impact', 0)
           .setFlipX(event.facing === -1)
-          .setScale(1.15)
+          .setScale(1.95)
           .setDepth(61);
         imp.play('anim_pa_fin_impact');
         imp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => imp.destroy());
       }
     } else if (event.classId === 'hoa_linh') {
-      // TRAVEL (4-frame expanding Cataclysmic Phoenix Flame Sphere) -> IMPACT (6-frame Magma Nova)
+      // TRAVEL (4-frame 2.5x FULL-MAP Cataclysmic Phoenix Flame Sphere) -> IMPACT (6-frame Screen-Filling Magma Nova)
       const flash = this.add
-        .rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0xfff3bf, 0.55)
+        .rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0xfff3bf, 0.78)
         .setScrollFactor(0)
         .setDepth(70);
-      this.tweens.add({ targets: flash, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: () => flash.destroy() });
+      this.tweens.add({ targets: flash, alpha: 0, duration: 540, ease: 'Cubic.easeOut', onComplete: () => flash.destroy() });
 
       const dome = this.add
-        .sprite(cx, cy - 64, 'hl_fin_travel', 0)
-        .setScale(0.32)
+        .sprite(cx, cy - 72, 'hl_fin_travel', 0)
+        .setScale(0.5)
         .setDepth(58);
       dome.play('anim_hl_fin_travel');
       this.tweens.add({
         targets: dome,
-        scale: 1.95,
-        duration: 340,
+        scale: 3.4,
+        duration: 380,
         ease: 'Cubic.easeOut',
         onComplete: () => {
           dome.destroy();
+          this.cameras.main.shake(460, 0.024);
           this.spawnGroundCrater(cx);
-          this.spawnGroundCrater(cx - 120);
-          this.spawnGroundCrater(cx + 120);
+          this.spawnGroundCrater(cx - 160);
+          this.spawnGroundCrater(cx + 160);
           const impact = this.add
-            .sprite(cx, cy - 68, 'hl_fin_impact', 0)
-            .setScale(1.85)
+            .sprite(cx, cy - 76, 'hl_fin_impact', 0)
+            .setScale(3.3)
             .setDepth(60);
           impact.play('anim_hl_fin_impact');
           impact.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => impact.destroy());
-          this.spawnBurstParticles(cx, cy - 70, 0xff5722, 34);
-          this.spawnBurstParticles(cx, cy - 70, 0xffe066, 26);
+          this.spawnBurstParticles(cx, cy - 80, 0xff5722, 42);
+          this.spawnBurstParticles(cx, cy - 80, 0xffe066, 32);
         },
       });
     }
@@ -4097,9 +4109,21 @@ export class GameScene extends Phaser.Scene {
       this.lastFinisherClientAt = now;
       this.hudBridge.onCooldownTrigger('finisher', skillDef.cooldownMs);
       this.localAttackAnim = 'blast';
-      this.localAttackUntil = this.time.now + (skillDef.chargeMs || 1500) + 450;
-      const aimX = locked ? Math.round(locked.x) : Math.round(this.localX + this.localFacing * 260);
-      const aimY = locked ? Math.round(locked.y) : WORLD_CONFIG.GROUND_Y;
+      this.localAttackUntil = this.time.now + (skillDef.chargeMs || 1500) + 550;
+      // Auto-turn toward Boss / nearest enemy immediately on Phong Ảnh & Thiết Quyền!
+      let bestTarget = locked;
+      if (!bestTarget) {
+        const allTargets = this.getAvailableTargets();
+        if (allTargets.length > 0) {
+          allTargets.sort((a, b) => Math.abs(a.x - this.localX) - Math.abs(b.x - this.localX));
+          bestTarget = allTargets[0];
+        }
+      }
+      if (bestTarget && (this.selfPlayer.classId === 'phong_anh' || this.selfPlayer.classId === 'thiet_quyen')) {
+        this.localFacing = bestTarget.x >= this.localX ? 1 : -1;
+      }
+      const aimX = bestTarget ? Math.round(bestTarget.x) : Math.round(this.localX + this.localFacing * 320);
+      const aimY = bestTarget ? Math.round(bestTarget.y) : WORLD_CONFIG.GROUND_Y;
       gameSocket.sendAttack({ skill: 'finisher', facing: this.localFacing, targetX: aimX, targetY: aimY });
       return true;
     }

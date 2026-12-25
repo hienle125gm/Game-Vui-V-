@@ -291,22 +291,23 @@ export function bakeBossFinisherSpritesheets(scene: Phaser.Scene): void {
     ctx.ellipse(62, cy, 12, 48 + ((idx + 1) % 2) * 6, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // TWO spiraling turquoise & electric-cyan helices (Makankosappo style!)
-    for (let helix = 0; helix < 2; helix++) {
-      const hOffset = helix * Math.PI;
-      ctx.strokeStyle = helix === 0 ? 'rgba(99, 230, 190, 0.96)' : 'rgba(56, 217, 255, 0.96)';
-      ctx.lineWidth = helix === 0 ? 7 : 5.5;
+    // THREE spiraling turquoise, electric-cyan & white-hot helices (2.5x Makankosappo NRO style!)
+    for (let helix = 0; helix < 3; helix++) {
+      const hOffset = (helix * Math.PI * 2) / 3;
+      ctx.strokeStyle =
+        helix === 0 ? 'rgba(99, 230, 190, 0.98)' : helix === 1 ? 'rgba(56, 217, 255, 0.98)' : 'rgba(225, 254, 255, 0.95)';
+      ctx.lineWidth = helix === 2 ? 4.5 : 8;
       ctx.beginPath();
-      for (let x = 28; x <= w - 8; x += 8) {
-        const y = cy + Math.sin((x - 28) * 0.036 - phase + hOffset) * 44;
+      for (let x = 28; x <= w - 8; x += 6) {
+        const y = cy + Math.sin((x - 28) * 0.036 - phase + hOffset) * 56;
         if (x === 28) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
 
       // Inner bright white highlight inside helix
-      ctx.strokeStyle = 'rgba(240, 255, 255, 0.85)';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     }
   });

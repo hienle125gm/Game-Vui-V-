@@ -2079,6 +2079,45 @@ export class GameWorld {
     });
   }
 
+  private findPriorityFinisherTarget(player: ServerPlayer): { x: number; y: number } | null {
+    if (player.mapId !== 'lang_linh_thu') {
+      let bestBoss: ServerMonster | null = null;
+      let bestBossDist = Infinity;
+      let bestMob: ServerMonster | null = null;
+      let bestMobDist = Infinity;
+      for (const m of this.monsters.values()) {
+        if (!m.alive || m.mapId !== player.mapId) continue;
+        const d = Math.abs(m.x - player.x);
+        const isBoss =
+          m.type === 'dai_ma_vuong' ||
+          m.type === 'ma_ton_van_cot' ||
+          m.type === 'cuu_vi_ho_tien' ||
+          m.type.startsWith('dt_boss_');
+        if (isBoss && d < bestBossDist) {
+          bestBossDist = d;
+          bestBoss = m;
+        } else if (d < bestMobDist) {
+          bestMobDist = d;
+          bestMob = m;
+        }
+      }
+      const chosen = bestBoss || bestMob;
+      if (chosen) return { x: Math.round(chosen.x), y: Math.round(chosen.y) };
+    } else {
+      let bestDummy: ServerDummy | null = null;
+      let bestDist = Infinity;
+      for (const d of this.dummies.values()) {
+        const dist = Math.abs(d.x - player.x);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestDummy = d;
+        }
+      }
+      if (bestDummy) return { x: Math.round(bestDummy.x), y: Math.round(bestDummy.y) };
+    }
+    return null;
+  }
+
   private handleFinisherSkill(player: ServerPlayer, payload: AttackPayload, now: number): void {
     const def = CLASS_DEFINITIONS[player.classId];
     const skill = def.skills.finisher;
@@ -2089,9 +2128,17 @@ export class GameWorld {
     const chargeMs = skill.chargeMs || 1500;
     player.lastFinisherAt = now;
     player.charging = false;
-    player.facing = payload.facing === -1 ? -1 : 1;
+
+    // Auto-face nearest Boss/enemy right at cast start (crucial for Phong Ảnh & Thiết Quyền!)
+    const initialTarget = this.findPriorityFinisherTarget(player);
+    if (initialTarget && (player.classId === 'phong_anh' || player.classId === 'thiet_quyen')) {
+      player.facing = initialTarget.x >= player.x ? 1 : -1;
+    } else {
+      player.facing = payload.facing === -1 ? -1 : 1;
+    }
+
     player.anim = 'charge';
-    player.attackAnimUntil = now + chargeMs + 500;
+    player.attackAnimUntil = now + chargeMs + 600;
     player.lastCombatAt = now;
 
     // Count allies in the same map for Thiết Quyền Spirit Bomb resonance (+10% per ally, max +50%)
@@ -2103,7 +2150,7 @@ export class GameWorld {
     }
     const allyBonusPct = player.classId === 'thiet_quyen' ? Math.min(50, allyCount * 10) : 0;
 
-    // Consume KI upfront (Hỏa Linh consumes 100% KI & 80% HP at release!)
+    // Consume KI upfront (Hỏa Linh consumes 100% KI & 90% HP at release!)
     if (player.classId === 'hoa_linh') {
       player.mp = 0;
     } else {
@@ -2113,13 +2160,14 @@ export class GameWorld {
     const mapW = MAP_CONFIGS[player.mapId].width;
     const castX = Math.round(player.x);
     const castY = Math.round(player.y);
-    const lockedTargetX =
-      typeof payload.targetX === 'number'
+    const lockedTargetX = initialTarget
+      ? initialTarget.x
+      : typeof payload.targetX === 'number'
         ? Math.max(80, Math.min(mapW - 80, Math.round(payload.targetX)))
-        : Math.max(80, Math.min(mapW - 80, Math.round(player.x + player.facing * 260)));
+        : Math.max(80, Math.min(mapW - 80, Math.round(player.x + player.facing * 320)));
 
     this.pushSystemMessage(
-      `🔥 ${player.name} đang tụ lực Tuyệt Kỹ Trảm Boss [${skill.name.toUpperCase()}]!`
+      `🔥 ${player.name} đang tụ lực Tuyệt Kỹ Trảm Boss TOÀN MAP [${skill.name.toUpperCase()}]!`
     );
 
     // Phase 1: Broadcast CAST / CHARGE-UP immediately to all players on the map
@@ -2134,28 +2182,34 @@ export class GameWorld {
       x: castX,
       y: castY,
       targetX: lockedTargetX,
-      targetY: WORLD_CONFIG.GROUND_Y,
+      targetY: initialTarget ? initialTarget.y : WORLD_CONFIG.GROUND_Y,
       facing: player.facing,
     });
 
     const castClass = player.classId;
     const castMapId = player.mapId;
-    const castFacing = player.facing;
 
-    // Phase 2: Release & Impact after chargeMs
+    // Phase 2: Release & FULL-MAP NRO Impact after chargeMs
     setTimeout(() => {
       if (!player.alive || player.mapId !== castMapId || player.classId !== castClass) return;
 
       const releaseNow = Date.now();
+      // Re-resolve live Boss/enemy position so Spirit Bomb homes accurately & Phong Ảnh faces target cleanly!
+      const liveTarget = this.findPriorityFinisherTarget(player);
+      if (liveTarget && (castClass === 'phong_anh' || castClass === 'thiet_quyen')) {
+        player.facing = liveTarget.x >= player.x ? 1 : -1;
+      }
+      const releaseFacing = player.facing;
+
       player.anim = 'blast';
-      player.attackAnimUntil = releaseNow + 600;
+      player.attackAnimUntil = releaseNow + 700;
       player.lastCombatAt = releaseNow;
 
       const maxSkillLv = Math.max(player.skillLevels.punch || 1, player.skillLevels.blast || 1);
-      const levelBonus = (player.level - 1) * 14;
+      const levelBonus = (player.level - 1) * 16;
       const upgradeBonus =
-        Math.max(player.upgrades.punch, player.upgrades.blast) * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel * 2.2;
-      const gearAtkBonus = this.computeGearAtk(player) * 2.4;
+        Math.max(player.upgrades.punch, player.upgrades.blast) * STAT_UPGRADE_CONFIGS.blast.bonusPerLevel * 2.4;
+      const gearAtkBonus = this.computeGearAtk(player) * 2.6;
       const eventBuffMult = player.buffAtkUntil && releaseNow < player.buffAtkUntil ? 2.0 : 1.0;
       const basePower =
         (skill.damage + levelBonus + upgradeBonus + gearAtkBonus) *
@@ -2163,111 +2217,93 @@ export class GameWorld {
         eventBuffMult;
 
       let executeTriggered = false;
-      let finalTargetX = lockedTargetX;
+      let finalTargetX = liveTarget ? liveTarget.x : lockedTargetX;
+      let finalTargetY = liveTarget ? liveTarget.y : WORLD_CONFIG.GROUND_Y;
 
       if (castClass === 'thiet_quyen') {
-        // VẠN VẬT QUY NGUYÊN: Massive Golden Spirit Bomb AoE (340px) + Ally Resonance (+50% max) + x2.0 Execute (<20% HP)
+        // VẠN VẬT QUY NGUYÊN (NRO Quả Cầu Kênh Khi): Homing Spirit Bomb flies straight into Boss/enemy -> FULL-MAP Golden Bagua Explosion!
         const resonanceMult = 1 + allyBonusPct / 100;
-        const spiritDmg = Math.round(basePower * 3.4 * resonanceMult);
+        const spiritDmg = Math.round(basePower * 3.8 * resonanceMult);
 
         if (player.mapId !== 'lang_linh_thu') {
           for (const m of this.monsters.values()) {
             if (!m.alive || m.mapId !== player.mapId) continue;
-            if (Math.abs(m.x - finalTargetX) <= 340) {
-              const isExec = m.hp / Math.max(1, m.maxHp) <= 0.22;
-              if (isExec) executeTriggered = true;
-              const dmg = isExec ? spiritDmg * 2 : spiritDmg;
-              this.damageMonster(m, player, dmg, 'blast', 5, true);
-              m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + 2500);
-            }
+            const isExec = m.hp / Math.max(1, m.maxHp) <= 0.22;
+            if (isExec) executeTriggered = true;
+            const dmg = isExec ? Math.round(spiritDmg * 2.5) : spiritDmg;
+            this.damageMonster(m, player, dmg, 'blast', 5, true);
+            m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + 2600);
           }
         } else {
           for (const d of this.dummies.values()) {
-            if (Math.abs(d.x - finalTargetX) <= 340) {
-              this.damageDummy(d, player, spiritDmg, 'blast', 5, true);
-            }
-          }
-        }
-        if (player.duelOpponentId) {
-          const opp = this.players.get(player.duelOpponentId);
-          if (opp && opp.alive && opp.mapId === player.mapId && Math.abs(opp.x - finalTargetX) <= 340) {
-            this.damagePvpPlayer(opp, player, Math.round(spiritDmg * 0.45), 'blast', 5);
-          }
-        }
-      } else if (castClass === 'phong_anh') {
-        // PHÁ THIÊN CỰC QUANG: 920px Piercing Laser Beam, 100% Crit, Armor-Piercing, x2.2 Last-Hit (<25% HP)
-        const beamDmg = Math.round(basePower * 3.2);
-        const startX = player.x;
-        const endX = Math.max(40, Math.min(mapW - 40, startX + castFacing * 920));
-        finalTargetX = Math.round(endX);
-
-        if (player.mapId !== 'lang_linh_thu') {
-          for (const m of this.monsters.values()) {
-            if (!m.alive || m.mapId !== player.mapId) continue;
-            const inBeam =
-              castFacing === 1
-                ? m.x >= startX - 30 && m.x <= startX + 940
-                : m.x <= startX + 30 && m.x >= startX - 940;
-            if (inBeam) {
-              const isExec = m.hp / Math.max(1, m.maxHp) <= 0.26;
-              if (isExec) executeTriggered = true;
-              const dmg = isExec ? Math.round(beamDmg * 2.2) : beamDmg;
-              this.damageMonster(m, player, dmg, 'blast', 5, true);
-              m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + 1400);
-            }
-          }
-        } else {
-          for (const d of this.dummies.values()) {
-            const inBeam =
-              castFacing === 1
-                ? d.x >= startX - 30 && d.x <= startX + 940
-                : d.x <= startX + 30 && d.x >= startX - 940;
-            if (inBeam) {
-              this.damageDummy(d, player, beamDmg, 'blast', 5, true);
-            }
+            this.damageDummy(d, player, spiritDmg, 'blast', 5, true);
           }
         }
         if (player.duelOpponentId) {
           const opp = this.players.get(player.duelOpponentId);
           if (opp && opp.alive && opp.mapId === player.mapId) {
-            const inBeam =
-              castFacing === 1
-                ? opp.x >= startX - 30 && opp.x <= startX + 940
-                : opp.x <= startX + 30 && opp.x >= startX - 940;
-            if (inBeam) this.damagePvpPlayer(opp, player, Math.round(beamDmg * 0.45), 'blast', 5);
+            this.damagePvpPlayer(opp, player, Math.round(spiritDmg * 0.42), 'blast', 5);
           }
         }
-      } else if (castClass === 'hoa_linh') {
-        // PHẦN TÂM TỰ BẠO: Sacrifice 80% current HP (min 1 HP + 2s brief invuln) -> Highest AoE Nuke in game (420px)!
-        const sacrificedHp = Math.max(0, Math.floor(player.hp * 0.8));
-        if (!player.godMode) {
-          player.hp = Math.max(1, player.hp - sacrificedHp);
-          player.invulnUntil = Math.max(player.invulnUntil, releaseNow + 2200);
-        }
-        const nukeDmg = Math.round(basePower * 4.6 + sacrificedHp * 1.2);
-        finalTargetX = Math.round(player.x);
+      } else if (castClass === 'phong_anh') {
+        // PHÁ THIÊN CỰC QUANG (NRO Makankosappo): Auto-rotates hero toward Boss -> 100% Full-Map Piercing Laser Beam!
+        const beamDmg = Math.round(basePower * 3.6);
+        finalTargetX = liveTarget ? liveTarget.x : Math.max(40, Math.min(mapW - 40, Math.round(player.x + releaseFacing * 1200)));
 
         if (player.mapId !== 'lang_linh_thu') {
           for (const m of this.monsters.values()) {
             if (!m.alive || m.mapId !== player.mapId) continue;
-            if (Math.abs(m.x - player.x) <= 420) {
-              const isExec = m.hp / Math.max(1, m.maxHp) <= 0.3;
+            const inBeam =
+              releaseFacing === 1 ? m.x >= player.x - 60 : m.x <= player.x + 60;
+            if (inBeam) {
+              const isExec = m.hp / Math.max(1, m.maxHp) <= 0.26;
               if (isExec) executeTriggered = true;
-              const dmg = isExec ? Math.round(nukeDmg * 1.5) : nukeDmg;
+              const dmg = isExec ? Math.round(beamDmg * 2.5) : beamDmg;
               this.damageMonster(m, player, dmg, 'blast', 5, true);
-              m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + 2600);
+              m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + 1800);
             }
           }
         } else {
           for (const d of this.dummies.values()) {
-            if (Math.abs(d.x - player.x) <= 420) {
-              this.damageDummy(d, player, nukeDmg, 'blast', 5, true);
-            }
+            const inBeam = releaseFacing === 1 ? d.x >= player.x - 60 : d.x <= player.x + 60;
+            if (inBeam) this.damageDummy(d, player, beamDmg, 'blast', 5, true);
           }
         }
         if (player.duelOpponentId) {
           const opp = this.players.get(player.duelOpponentId);
-          if (opp && opp.alive && opp.mapId === player.mapId && Math.abs(opp.x - player.x) <= 420) {
+          if (opp && opp.alive && opp.mapId === player.mapId) {
+            const inBeam = releaseFacing === 1 ? opp.x >= player.x - 60 : opp.x <= player.x + 60;
+            if (inBeam) this.damagePvpPlayer(opp, player, Math.round(beamDmg * 0.42), 'blast', 5);
+          }
+        }
+      } else if (castClass === 'hoa_linh') {
+        // PHẦN TÂM TỰ BẠO (NRO Tự Sát Xayda): Sacrifice 90% current HP (min 1 HP + 2.2s brief invuln) + 100% KI -> FULL-MAP Cataclysmic Nuke!
+        const sacrificedHp = Math.max(0, Math.floor(player.hp * 0.9));
+        if (!player.godMode) {
+          player.hp = Math.max(1, player.hp - sacrificedHp);
+          player.invulnUntil = Math.max(player.invulnUntil, releaseNow + 2200);
+        }
+        const nukeDmg = Math.round(basePower * 5.4 + sacrificedHp * 1.35);
+        finalTargetX = Math.round(player.x);
+        finalTargetY = Math.round(player.y);
+
+        if (player.mapId !== 'lang_linh_thu') {
+          for (const m of this.monsters.values()) {
+            if (!m.alive || m.mapId !== player.mapId) continue;
+            const isExec = m.hp / Math.max(1, m.maxHp) <= 0.3;
+            if (isExec) executeTriggered = true;
+            const dmg = isExec ? Math.round(nukeDmg * 1.6) : nukeDmg;
+            this.damageMonster(m, player, dmg, 'blast', 5, true);
+            m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + 2800);
+          }
+        } else {
+          for (const d of this.dummies.values()) {
+            this.damageDummy(d, player, nukeDmg, 'blast', 5, true);
+          }
+        }
+        if (player.duelOpponentId) {
+          const opp = this.players.get(player.duelOpponentId);
+          if (opp && opp.alive && opp.mapId === player.mapId) {
             this.damagePvpPlayer(opp, player, Math.round(nukeDmg * 0.42), 'blast', 5);
           }
         }
@@ -2285,8 +2321,8 @@ export class GameWorld {
         x: Math.round(player.x),
         y: Math.round(player.y),
         targetX: finalTargetX,
-        targetY: WORLD_CONFIG.GROUND_Y,
-        facing: castFacing,
+        targetY: finalTargetY,
+        facing: releaseFacing,
       });
     }, chargeMs);
   }
