@@ -63,7 +63,11 @@ if (clientDist) {
 }
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', game: 'Võ Hiệp Online' });
+  res.json({
+    status: 'ok',
+    game: 'Võ Hiệp Online',
+    storage: accountStore.isCloudEnabled ? 'supabase' : 'local_disk',
+  });
 });
 
 if (clientDist) {
@@ -273,14 +277,30 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     console.log(`[Socket] Disconnected: ${socket.id}`);
     world.removePlayer(socket.id);
+    accountStore.flushNow();
+    void accountStore.flushCloudNow();
   });
 });
 
-world.start();
+async function bootstrap(): Promise<void> {
+  await accountStore.init();
+  world.start();
 
-server.listen(PORT, () => {
-  console.log(`==============================================`);
-  console.log(`  VÕ HIỆP ONLINE - Game Server đang chạy!`);
-  console.log(`  URL: http://localhost:${PORT}`);
-  console.log(`==============================================`);
-});
+  server.listen(PORT, () => {
+    console.log(`==============================================`);
+    console.log(`  VÕ HIỆP ONLINE - Game Server đang chạy!`);
+    console.log(`  URL: http://localhost:${PORT}`);
+    console.log(`  Storage: ${accountStore.isCloudEnabled ? 'Supabase Cloud PostgreSQL' : 'Local Disk (accounts.json)'}`);
+    console.log(`==============================================`);
+  });
+}
+
+const gracefulShutdown = async () => {
+  accountStore.flushNow();
+  await accountStore.flushCloudNow();
+  process.exit(0);
+};
+process.on('SIGINT', () => void gracefulShutdown());
+process.on('SIGTERM', () => void gracefulShutdown());
+
+void bootstrap();

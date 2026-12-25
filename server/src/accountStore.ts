@@ -57,15 +57,161 @@ interface AccountRecord {
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
+const DEFAULT_SUPABASE_URL = 'https://hoaritvcxcxkirofgiyd.supabase.co';
+
+interface SupabaseAccountRow {
+  username: string;
+  password_salt: string;
+  password_hash: string;
+  is_admin: boolean;
+  character: SavedCharacterData;
+  created_at: string;
+  updated_at: string;
+}
 
 export class AccountStore {
   private accounts = new Map<string, AccountRecord>();
+  private dirtyUsernames = new Set<string>();
   private saveTimer: NodeJS.Timeout | null = null;
+  private cloudSyncTimer: NodeJS.Timeout | null = null;
+  private supabaseUrl: string;
+  private supabaseKey: string;
+  private initialized = false;
 
   constructor() {
+    this.supabaseUrl = (process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
+    this.supabaseKey = (
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.SUPABASE_SECRET_KEY ||
+      ''
+    ).trim();
     this.loadFromDisk();
     if (ENABLE_ADMIN_TEST) {
       this.ensureAdminTestAccount();
+    }
+  }
+
+  public get isCloudEnabled(): boolean {
+    return Boolean(this.supabaseUrl && this.supabaseKey);
+  }
+
+  public async init(): Promise<void> {
+    if (this.initialized) return;
+    this.initialized = true;
+
+    if (!this.isCloudEnabled) {
+      console.log('[AccountStore] Running in LOCAL DISK mode (set SUPABASE_SERVICE_ROLE_KEY to enable Supabase Cloud).');
+      return;
+    }
+
+    try {
+      const res = await fetch(`${this.supabaseUrl}/rest/v1/game_accounts?select=*`, {
+        method: 'GET',
+        headers: {
+          apikey: this.supabaseKey,
+          Authorization: `Bearer ${this.supabaseKey}`,
+          Accept: 'application/json',
+        },
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        console.error(`[AccountStore] Supabase load failed (${res.status}):`, body);
+        return;
+      }
+      const rows = (await res.json()) as SupabaseAccountRow[];
+      let loadedCount = 0;
+      for (const row of rows) {
+        const key = row.username.toLowerCase();
+        const cloudUpdated = Date.parse(row.updated_at) || Date.now();
+        const cloudCreated = Date.parse(row.created_at) || cloudUpdated;
+        const localRec = this.accounts.get(key);
+        if (!localRec || cloudUpdated >= localRec.updatedAt) {
+          this.accounts.set(key, {
+            username: key,
+            passwordSalt: row.password_salt,
+            passwordHash: row.password_hash,
+            isAdmin: Boolean(row.is_admin),
+            createdAt: cloudCreated,
+            updatedAt: cloudUpdated,
+            character: row.character,
+          });
+          loadedCount++;
+        } else {
+          // Local copy is newer; queue upload to cloud
+          this.dirtyUsernames.add(key);
+        }
+      }
+
+      // Queue any local-only accounts to be uploaded to Supabase
+      const cloudKeys = new Set(rows.map((r) => r.username.toLowerCase()));
+      for (const key of this.accounts.keys()) {
+        if (!cloudKeys.has(key)) {
+          this.dirtyUsernames.add(key);
+        }
+      }
+
+      if (ENABLE_ADMIN_TEST) {
+        this.ensureAdminTestAccount();
+      }
+      this.flushNow();
+      await this.flushCloudNow();
+      console.log(`[AccountStore] Supabase Cloud connected! Synced ${this.accounts.size} account(s) (${loadedCount} from cloud).`);
+    } catch (err) {
+      console.error('[AccountStore] Supabase init error:', err);
+    }
+  }
+
+  private scheduleCloudSync(username: string): void {
+    if (!this.isCloudEnabled) return;
+    this.dirtyUsernames.add(username.toLowerCase());
+    if (this.cloudSyncTimer) return;
+    this.cloudSyncTimer = setTimeout(() => {
+      this.cloudSyncTimer = null;
+      void this.flushCloudNow();
+    }, 1200);
+  }
+
+  public async flushCloudNow(): Promise<void> {
+    if (!this.isCloudEnabled || this.dirtyUsernames.size === 0) return;
+    const keys = Array.from(this.dirtyUsernames);
+    this.dirtyUsernames.clear();
+
+    const payload: SupabaseAccountRow[] = [];
+    for (const k of keys) {
+      const rec = this.accounts.get(k);
+      if (!rec) continue;
+      payload.push({
+        username: rec.username,
+        password_salt: rec.passwordSalt,
+        password_hash: rec.passwordHash,
+        is_admin: Boolean(rec.isAdmin),
+        character: rec.character,
+        created_at: new Date(rec.createdAt || Date.now()).toISOString(),
+        updated_at: new Date(rec.updatedAt || Date.now()).toISOString(),
+      });
+    }
+    if (payload.length === 0) return;
+
+    try {
+      const res = await fetch(`${this.supabaseUrl}/rest/v1/game_accounts?on_conflict=username`, {
+        method: 'POST',
+        headers: {
+          apikey: this.supabaseKey,
+          Authorization: `Bearer ${this.supabaseKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        console.error(`[AccountStore] Supabase upsert failed (${res.status}):`, errText);
+        // Re-queue failed keys so next tick retries
+        for (const k of keys) this.dirtyUsernames.add(k);
+      }
+    } catch (err) {
+      console.error('[AccountStore] Supabase upsert error:', err);
+      for (const k of keys) this.dirtyUsernames.add(k);
     }
   }
 
@@ -258,6 +404,8 @@ export class AccountStore {
       character,
     });
     this.flushNow();
+    this.dirtyUsernames.add(username);
+    void this.flushCloudNow();
     return { ok: true, username, character };
   }
 
@@ -299,6 +447,7 @@ export class AccountStore {
     rec.character = data;
     rec.updatedAt = Date.now();
     this.scheduleDiskWrite();
+    this.scheduleCloudSync(key);
   }
 
   public getLeaderboardEntries(): Array<{
