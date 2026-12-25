@@ -1248,8 +1248,14 @@ export class GameWorld {
     if (!player || !CLASS_DEFINITIONS[newClassId]) return null;
     const def = CLASS_DEFINITIONS[newClassId];
     player.classId = newClassId;
+    player.lastPunchAt = 0;
+    player.lastBlastAt = 0;
+    player.lastTacticalAt = 0;
+    player.lastUltimateAt = 0;
     player.maxHp = this.computeMaxHp(player);
     player.hp = player.maxHp;
+    player.maxMp = this.computeMaxMp(player);
+    player.mp = player.maxMp;
     player.alive = true;
     player.respawnAt = undefined;
     this.persistPlayer(player);
@@ -1732,6 +1738,10 @@ export class GameWorld {
             ? 'hoa_linh'
             : 'thiet_quyen';
       player.classId = targetClass;
+      player.lastPunchAt = 0;
+      player.lastBlastAt = 0;
+      player.lastTacticalAt = 0;
+      player.lastUltimateAt = 0;
       player.maxHp = this.computeMaxHp(player);
       player.hp = player.maxHp;
       player.maxMp = this.computeMaxMp(player);

@@ -379,6 +379,10 @@ function updateClassIcons(classId: MartialClassId): void {
   skillNameBlast.textContent = def.skills.blast.name;
   skillNameTactical.textContent = def.skills.tactical.name;
   skillNameUltimate.textContent = def.skills.ultimate.name;
+  cooldownEnds.punch = 0;
+  cooldownEnds.blast = 0;
+  cooldownEnds.tactical = 0;
+  cooldownEnds.ultimate = 0;
 }
 
 const cooldownEnds: Record<SkillType | 'dash', number> = { punch: 0, blast: 0, tactical: 0, ultimate: 0, dash: 0 };

@@ -1172,6 +1172,10 @@ export class GameScene extends Phaser.Scene {
     gameSocket.onClassSwitched((player) => {
       if (player.id === this.selfId) {
         this.selfPlayer = player;
+        this.lastPunchClientAt = 0;
+        this.lastBlastClientAt = 0;
+        this.lastTacticalClientAt = 0;
+        this.lastUltimateClientAt = 0;
         this.hudBridge.onSelfStateUpdate(player);
       }
     });
@@ -1226,7 +1230,14 @@ export class GameScene extends Phaser.Scene {
       if (p.id === this.selfId) {
         const wasAlive = this.selfPlayer?.alive ?? true;
         const prevMap = this.selfPlayer?.mapId;
+        const prevClass = this.selfPlayer?.classId;
         this.selfPlayer = p;
+        if (prevClass && prevClass !== p.classId) {
+          this.lastPunchClientAt = 0;
+          this.lastBlastClientAt = 0;
+          this.lastTacticalClientAt = 0;
+          this.lastUltimateClientAt = 0;
+        }
         const serverMounted = Boolean(p.isMounted && p.equippedMount);
         if (serverMounted !== this.isMounted) {
           this.isMounted = serverMounted;
@@ -1748,7 +1759,7 @@ export class GameScene extends Phaser.Scene {
           .sprite(pr.x, pr.y - 14, texKey)
           .setOrigin(0.55, 0.5)
           .setBlendMode(Phaser.BlendModes.SCREEN)
-          .setAlpha(isMax ? 0.84 : 0.78)
+          .setAlpha(isMax ? 0.98 : 0.94)
           .setScale(targetScale * 0.45)
           .setDepth(50);
         this.tweens.add({
@@ -2194,7 +2205,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: titleBanner, y: titleBanner.y - 26, alpha: 0, delay: 560, duration: 360, onComplete: () => titleBanner.destroy() });
 
     if (event.classId === 'thiet_quyen' && event.skill === 'tactical') {
-      // [U] KIM CANG HỘ THỂ — Soft translucent golden Vajra Shield burst
+      // [U] KIM CANG HỘ THỂ — Balanced radiant golden Vajra Shield burst
       soundFX.playLevelUp();
       this.cameras.main.shake(90, 0.004);
       if (this.textures.exists('vfx_tq_shield')) {
@@ -2202,7 +2213,7 @@ export class GameScene extends Phaser.Scene {
           .image(cx, cy - 52, 'vfx_tq_shield')
           .setBlendMode(Phaser.BlendModes.SCREEN)
           .setScale(0.2)
-          .setAlpha(0.66)
+          .setAlpha(0.86)
           .setDepth(54);
         this.tweens.add({ targets: burst, scale: 0.62, angle: 55, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => burst.destroy() });
       }
@@ -2219,7 +2230,7 @@ export class GameScene extends Phaser.Scene {
           .setFlipX(event.facing === -1)
           .setBlendMode(Phaser.BlendModes.SCREEN)
           .setScale(0.32)
-          .setAlpha(0.68)
+          .setAlpha(0.88)
           .setDepth(56);
         this.tweens.add({
           targets: lion,
@@ -2259,7 +2270,7 @@ export class GameScene extends Phaser.Scene {
           .setOrigin(0.5, 0.97)
           .setScale(0.26 * (cx >= startX ? 1 : -1), 0.26)
           .setTint(0x66f0ff)
-          .setAlpha(0.45 - i * 0.1)
+          .setAlpha(0.54 - i * 0.1)
           .setDepth(48);
         this.tweens.add({ targets: ghost, alpha: 0, duration: 300 + i * 50, onComplete: () => ghost.destroy() });
       }
@@ -2269,7 +2280,7 @@ export class GameScene extends Phaser.Scene {
           .setFlipX(event.facing === -1)
           .setBlendMode(Phaser.BlendModes.SCREEN)
           .setScale(0.3)
-          .setAlpha(0.68)
+          .setAlpha(0.88)
           .setDepth(56);
         this.tweens.add({
           targets: slash,
@@ -2286,14 +2297,14 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.shake(110, 0.006);
       this.spawnBurstParticles(tx, cy - 52, 0x38d9ff, 14);
     } else if (event.classId === 'phong_anh' && event.skill === 'ultimate') {
-      // [I] VẠN KIẾM QUY TÔNG — Instant Sky Ring + 12 soft glowing Spirit Swords (0ms start!)
+      // [I] VẠN KIẾM QUY TÔNG — Instant Sky Ring + 12 luminous Spirit Swords (0ms start!)
       soundFX.playMegaExplosion();
       if (this.textures.exists('vfx_pa_ring')) {
         const ring = this.add
           .image(tx, 148, 'vfx_pa_ring')
           .setBlendMode(Phaser.BlendModes.SCREEN)
           .setScale(0.24, 0.09)
-          .setAlpha(0.64)
+          .setAlpha(0.84)
           .setDepth(52);
         this.tweens.add({
           targets: ring,
@@ -2323,7 +2334,7 @@ export class GameScene extends Phaser.Scene {
               .setBlendMode(Phaser.BlendModes.SCREEN)
               .setScale(0.34)
               .setAngle(-18)
-              .setAlpha(0.72)
+              .setAlpha(0.92)
               .setDepth(55);
             this.tweens.add({
               targets: sword,
@@ -2340,7 +2351,7 @@ export class GameScene extends Phaser.Scene {
         }
       }
     } else if (event.classId === 'hoa_linh' && event.skill === 'tactical') {
-      // [U] HỎA LIÊN BỘC PHÁT — Translucent blooming Fire Lotus
+      // [U] HỎA LIÊN BỘC PHÁT — Rich blooming Fire Lotus
       soundFX.playMegaPunch();
       this.cameras.main.shake(140, 0.008);
       if (this.textures.exists('vfx_hl_lotus')) {
@@ -2348,7 +2359,7 @@ export class GameScene extends Phaser.Scene {
           .image(cx, cy - 42, 'vfx_hl_lotus')
           .setBlendMode(Phaser.BlendModes.SCREEN)
           .setScale(0.22)
-          .setAlpha(0.68)
+          .setAlpha(0.88)
           .setDepth(55);
         this.tweens.add({
           targets: lotus,
@@ -2363,7 +2374,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.spawnBurstParticles(cx, cy - 40, 0xff6b2b, 16);
     } else if (event.classId === 'hoa_linh' && event.skill === 'ultimate') {
-      // [I] PHẦN THIÊN HỎA VŨ — Instant Sky Vortex + 5 translucent Flaming Meteors (0ms start!)
+      // [I] PHẦN THIÊN HỎA VŨ — Instant Sky Vortex + 5 vivid Flaming Meteors (0ms start!)
       soundFX.playMegaExplosion();
       if (this.textures.exists('vfx_pa_ring')) {
         const skyVortex = this.add
@@ -2371,7 +2382,7 @@ export class GameScene extends Phaser.Scene {
           .setTint(0xff6b2b)
           .setBlendMode(Phaser.BlendModes.SCREEN)
           .setScale(0.24, 0.09)
-          .setAlpha(0.62)
+          .setAlpha(0.82)
           .setDepth(52);
         this.tweens.add({
           targets: skyVortex,
@@ -2393,7 +2404,7 @@ export class GameScene extends Phaser.Scene {
             .image(landX - 175, 102, 'vfx_hl_meteor')
             .setBlendMode(Phaser.BlendModes.SCREEN)
             .setScale(0.44)
-            .setAlpha(0.74)
+            .setAlpha(0.94)
             .setDepth(56);
           this.tweens.add({
             targets: meteor,
@@ -2412,7 +2423,7 @@ export class GameScene extends Phaser.Scene {
                   .image(landX, WORLD_CONFIG.GROUND_Y - 30, 'vfx_hl_lotus')
                   .setBlendMode(Phaser.BlendModes.SCREEN)
                   .setScale(0.24)
-                  .setAlpha(0.66)
+                  .setAlpha(0.86)
                   .setDepth(55);
                 this.tweens.add({ targets: boom, scale: 0.7, alpha: 0, duration: 300, onComplete: () => boom.destroy() });
               }
@@ -2475,7 +2486,7 @@ export class GameScene extends Phaser.Scene {
         .setFlipX(event.facing === -1)
         .setBlendMode(Phaser.BlendModes.SCREEN)
         .setScale(targetScale * 0.38)
-        .setAlpha(isMax ? 0.78 : 0.74)
+        .setAlpha(isMax ? 0.96 : 0.92)
         .setDepth(50);
 
       this.tweens.add({
@@ -3682,7 +3693,23 @@ export class GameScene extends Phaser.Scene {
     if (skill === 'tactical' || skill === 'ultimate') {
       const mpCost = skillDef.mpCost || 24;
       const lastAt = skill === 'tactical' ? this.lastTacticalClientAt : this.lastUltimateClientAt;
-      if (now - lastAt < skillDef.cooldownMs) return false;
+      const elapsed = now - lastAt;
+      if (elapsed < skillDef.cooldownMs) {
+        const rem = ((skillDef.cooldownMs - elapsed) / 1000).toFixed(1);
+        const cdTip = this.add
+          .text(this.localX, this.localY - 118, `Đang hồi chiêu (${rem}s)`, {
+            fontFamily: '"Segoe UI", sans-serif',
+            fontSize: '11.5px',
+            fontStyle: 'bold',
+            color: '#ffe066',
+            stroke: '#000',
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5)
+          .setDepth(64);
+        this.tweens.add({ targets: cdTip, y: cdTip.y - 24, alpha: 0, duration: 550, onComplete: () => cdTip.destroy() });
+        return false;
+      }
       if ((this.selfPlayer.mp ?? 100) < mpCost) {
         const warn = this.add
           .text(this.localX, this.localY - 120, `Không đủ KI (${mpCost})! Giữ [C] gồng khí`, {
@@ -3710,7 +3737,7 @@ export class GameScene extends Phaser.Scene {
         .setTint(colorNum)
         .setBlendMode(Phaser.BlendModes.SCREEN)
         .setScale(1.8)
-        .setAlpha(0.7)
+        .setAlpha(0.88)
         .setDepth(54);
       this.tweens.add({ targets: pulse, scale: 4.5, alpha: 0, duration: 180, onComplete: () => pulse.destroy() });
       const aimX = locked ? Math.round(locked.x) : Math.round(this.localX + this.localFacing * 170);
@@ -3910,7 +3937,7 @@ export class GameScene extends Phaser.Scene {
             .image(riderX, riderY - 52, 'vfx_tq_shield')
             .setBlendMode(Phaser.BlendModes.SCREEN)
             .setScale(0.36)
-            .setAlpha(0.62)
+            .setAlpha(0.82)
             .setDepth(52);
         }
         vis.shieldSprite
