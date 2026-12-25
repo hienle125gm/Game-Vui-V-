@@ -150,19 +150,29 @@
               <span><i class="dot dot-mob"></i>Quái</span>
             </div>
           </div>
-          <div class="hud-quick-bar">
-            <button id="btn-open-admin" type="button" class="btn-quick-hud btn-admin-hud hidden">🛡️ Admin</button>
-            <button id="btn-open-story" type="button" class="btn-quick-hud">📖 Cốt Truyện (L)</button>
-            <button id="btn-open-mount" type="button" class="btn-quick-hud">🦢 Thú Cưỡi (M)</button>
-            <button id="btn-open-costume" type="button" class="btn-quick-hud">🎭 Cải Trang (G)</button>
-            <button id="btn-open-bag" type="button" class="btn-quick-hud">🎒 Túi Đồ (B)</button>
-            <button id="btn-toggle-touch" type="button" class="btn-quick-hud">📱 Phím Ảo</button>
-            <button id="btn-quick-mute" type="button" class="btn-quick-hud">🔊 Nhạc</button>
+          <div class="hud-menu-wrap">
+            <button id="btn-toggle-menu-drawer" type="button" class="btn-quick-hud btn-menu-master">
+              ☰ Chức Năng <span id="menu-chat-dot" class="menu-unread-dot hidden"></span>
+            </button>
+            <div id="hud-menu-drawer" class="hud-menu-drawer hidden">
+              <button id="btn-toggle-chat" type="button" class="btn-quick-hud">💬 Chat Thế Giới</button>
+              <button id="btn-open-admin" type="button" class="btn-quick-hud btn-admin-hud hidden">🛡️ Admin</button>
+              <button id="btn-open-story" type="button" class="btn-quick-hud">📖 Cốt Truyện (L)</button>
+              <button id="btn-open-mount" type="button" class="btn-quick-hud">🦢 Thú Cưỡi (M)</button>
+              <button id="btn-open-costume" type="button" class="btn-quick-hud">🎭 Cải Trang (G)</button>
+              <button id="btn-open-bag" type="button" class="btn-quick-hud">🎒 Túi Đồ (B)</button>
+              <button id="btn-toggle-touch" type="button" class="btn-quick-hud">📱 Phím Ảo</button>
+              <button id="btn-quick-mute" type="button" class="btn-quick-hud">🔊 Nhạc</button>
+            </div>
           </div>
         </div>
 
-        <!-- Góc dưới trái: Chat Thế Giới -->
-        <div class="hud-panel hud-bottom-left">
+        <!-- Góc dưới trái: Chat Thế Giới (mặc định ẩn, mở trong nút ☰ Chức Năng hoặc bấm Enter) -->
+        <div id="chat-panel" class="hud-panel hud-bottom-left hidden">
+          <div class="chat-panel-header">
+            <span>💬 Chat Thế Giới</span>
+            <button id="btn-close-chat" type="button" class="pcm-close" title="Ẩn khung chat">✕</button>
+          </div>
           <div id="chat-messages" class="chat-messages"></div>
           <div class="chat-input-row">
             <input id="chat-input" type="text" maxlength="140" placeholder="Nhấn Enter để chat Thế Giới..." />

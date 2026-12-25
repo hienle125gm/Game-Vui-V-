@@ -2200,13 +2200,13 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('vfx_tq_shield')) {
         const burst = this.add
           .image(cx, cy - 52, 'vfx_tq_shield')
-          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(0xffb703)
           .setScale(0.18)
-          .setAlpha(0.95)
+          .setAlpha(0.98)
           .setDepth(54);
-        this.tweens.add({ targets: burst, scale: 0.62, angle: 60, alpha: 0, duration: 480, ease: 'Cubic.easeOut', onComplete: () => burst.destroy() });
+        this.tweens.add({ targets: burst, scale: 0.64, angle: 60, alpha: 0, duration: 500, ease: 'Cubic.easeOut', onComplete: () => burst.destroy() });
       }
-      this.spawnBurstParticles(cx, cy - 52, 0xffd43b, 22);
+      this.spawnBurstParticles(cx, cy - 52, 0xffaa00, 24);
     } else if (event.classId === 'thiet_quyen' && event.skill === 'ultimate') {
       // [I] ĐỊA LIỆT SƯ TỬ HỐNG — Colossal Golden Spectral Lion Head roaring upward + Earth Fissure!
       soundFX.playMegaExplosion();
@@ -2220,23 +2220,23 @@ export class GameScene extends Phaser.Scene {
           .image(tx, WORLD_CONFIG.GROUND_Y + 12, 'vfx_tq_lion')
           .setOrigin(0.5, 0.92)
           .setFlipX(event.facing === -1)
-          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(0xffaa00)
           .setScale(0.28)
-          .setAlpha(0.96)
+          .setAlpha(0.98)
           .setDepth(56);
         this.tweens.add({
           targets: lion,
-          scale: 0.96,
+          scale: 0.98,
           y: WORLD_CONFIG.GROUND_Y - 14,
           duration: 280,
           ease: 'Back.easeOut',
           onComplete: () => {
             this.tweens.add({
               targets: lion,
-              scale: 1.12,
+              scale: 1.14,
               y: lion.y - 24,
               alpha: 0,
-              delay: 380,
+              delay: 420,
               duration: 460,
               ease: 'Cubic.easeOut',
               onComplete: () => lion.destroy(),
@@ -2244,8 +2244,8 @@ export class GameScene extends Phaser.Scene {
           },
         });
       }
-      this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 70, 0xffd43b, 32);
-      this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 40, 0xff922b, 22);
+      this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 70, 0xff9f1c, 34);
+      this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 40, 0xe8590c, 24);
     } else if (event.classId === 'phong_anh' && event.skill === 'tactical') {
       // [U] THUẤN BỘ ẢO ẢNH — Blink behind target + 3 cyan afterimages + blazing crescent slash!
       soundFX.playDash();
@@ -2262,33 +2262,33 @@ export class GameScene extends Phaser.Scene {
           .image(gx, cy, texKey)
           .setOrigin(0.5, 0.97)
           .setScale(0.26 * (cx >= startX ? 1 : -1), 0.26)
-          .setTint(0x38d9ff)
-          .setAlpha(0.65 - i * 0.14)
+          .setTint(0x00b4d8)
+          .setAlpha(0.78 - i * 0.14)
           .setDepth(48);
-        this.tweens.add({ targets: ghost, alpha: 0, duration: 360 + i * 70, onComplete: () => ghost.destroy() });
+        this.tweens.add({ targets: ghost, alpha: 0, duration: 380 + i * 70, onComplete: () => ghost.destroy() });
       }
       if (this.textures.exists('vfx_pa_crescent')) {
         const slash = this.add
           .image(tx, cy - 54, 'vfx_pa_crescent')
           .setFlipX(event.facing === -1)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(0.26)
-          .setAlpha(0.95)
+          .setTint(0x00d9ff)
+          .setScale(0.28)
+          .setAlpha(0.98)
           .setDepth(56);
         this.tweens.add({
           targets: slash,
-          scale: 0.72,
+          scale: 0.76,
           x: tx + event.facing * 36,
           angle: event.facing * 22,
           duration: 180,
           ease: 'Cubic.easeOut',
           onComplete: () => {
-            this.tweens.add({ targets: slash, scale: 0.86, alpha: 0, duration: 240, onComplete: () => slash.destroy() });
+            this.tweens.add({ targets: slash, scale: 0.9, alpha: 0, duration: 250, onComplete: () => slash.destroy() });
           },
         });
       }
       this.cameras.main.shake(150, 0.008);
-      this.spawnBurstParticles(tx, cy - 52, 0x38d9ff, 22);
+      this.spawnBurstParticles(tx, cy - 52, 0x00b4d8, 24);
     } else if (event.classId === 'phong_anh' && event.skill === 'ultimate') {
       // [I] VẠN KIẾM QUY TÔNG — Sky Emerald Formation Ring + 12 Spirit Swords raining diagonally!
       soundFX.playMegaExplosion();
@@ -2296,13 +2296,13 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('vfx_pa_ring')) {
         const ring = this.add
           .image(tx, 145, 'vfx_pa_ring')
-          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(0x00d9b8)
           .setScale(0.12, 0.05)
-          .setAlpha(0.92)
+          .setAlpha(0.96)
           .setDepth(52);
         this.tweens.add({
           targets: ring,
-          scaleX: 0.82,
+          scaleX: 0.84,
           scaleY: 0.28,
           duration: 260,
           ease: 'Cubic.easeOut',
@@ -2325,10 +2325,10 @@ export class GameScene extends Phaser.Scene {
             const landX = tx + Phaser.Math.Between(-220, 220);
             const sword = this.add
               .image(landX - 75, 130 + Phaser.Math.Between(-25, 25), 'vfx_pa_sword')
-              .setBlendMode(Phaser.BlendModes.ADD)
-              .setScale(0.32)
+              .setTint(0x00e5c0)
+              .setScale(0.35)
               .setAngle(-18)
-              .setAlpha(0.96)
+              .setAlpha(1)
               .setDepth(55);
             this.tweens.add({
               targets: sword,
@@ -2338,8 +2338,8 @@ export class GameScene extends Phaser.Scene {
               ease: 'Quad.easeIn',
               onComplete: () => {
                 this.cameras.main.shake(65, 0.004);
-                this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 12, 0x38d9ff, 7);
-                this.tweens.add({ targets: sword, alpha: 0, scaleY: 0.16, duration: 220, onComplete: () => sword.destroy() });
+                this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 12, 0x00c896, 8);
+                this.tweens.add({ targets: sword, alpha: 0, scaleY: 0.16, duration: 230, onComplete: () => sword.destroy() });
               },
             });
           });
@@ -2352,23 +2352,23 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('vfx_hl_lotus')) {
         const lotus = this.add
           .image(cx, cy - 42, 'vfx_hl_lotus')
-          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(0xff4d00)
           .setScale(0.16)
-          .setAlpha(0.96)
+          .setAlpha(0.98)
           .setDepth(55);
         this.tweens.add({
           targets: lotus,
-          scale: 0.92,
+          scale: 0.94,
           angle: 45,
           duration: 280,
           ease: 'Back.easeOut',
           onComplete: () => {
-            this.tweens.add({ targets: lotus, scale: 1.15, angle: 90, alpha: 0, duration: 420, onComplete: () => lotus.destroy() });
+            this.tweens.add({ targets: lotus, scale: 1.16, angle: 90, alpha: 0, duration: 440, onComplete: () => lotus.destroy() });
           },
         });
       }
-      this.spawnBurstParticles(cx, cy - 40, 0xff6b2b, 28);
-      this.spawnBurstParticles(cx, cy - 40, 0xffd43b, 18);
+      this.spawnBurstParticles(cx, cy - 40, 0xe83100, 30);
+      this.spawnBurstParticles(cx, cy - 40, 0xff922b, 20);
     } else if (event.classId === 'hoa_linh' && event.skill === 'ultimate') {
       // [I] PHẦN THIÊN HỎA VŨ — Blazing Sky Vortex + 5 Colossal Flaming Meteors!
       soundFX.playMegaExplosion();
@@ -2376,14 +2376,13 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('vfx_pa_ring')) {
         const skyVortex = this.add
           .image(tx - 90, 118, 'vfx_pa_ring')
-          .setTint(0xff4d1f)
-          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(0xe02800)
           .setScale(0.15, 0.06)
-          .setAlpha(0.9)
+          .setAlpha(0.95)
           .setDepth(52);
         this.tweens.add({
           targets: skyVortex,
-          scaleX: 0.9,
+          scaleX: 0.92,
           scaleY: 0.3,
           angle: 220,
           duration: 1850,
@@ -2399,31 +2398,31 @@ export class GameScene extends Phaser.Scene {
           const landX = tx + ox;
           const meteor = this.add
             .image(landX - 190, 95, 'vfx_hl_meteor')
-            .setBlendMode(Phaser.BlendModes.ADD)
-            .setScale(0.42)
-            .setAlpha(0.98)
+            .setTint(0xff4500)
+            .setScale(0.46)
+            .setAlpha(1)
             .setDepth(56);
           this.tweens.add({
             targets: meteor,
             x: landX,
             y: WORLD_CONFIG.GROUND_Y - 24,
-            scale: 0.62,
+            scale: 0.68,
             duration: 280,
             ease: 'Quad.easeIn',
             onComplete: () => {
               soundFX.playMegaExplosion();
               this.cameras.main.shake(170, 0.011);
               this.spawnGroundCrater(landX);
-              this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 26, 0xff4d1f, 22);
-              this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 20, 0xffd43b, 14);
+              this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 26, 0xd92600, 24);
+              this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 20, 0xff8c00, 16);
               if (this.textures.exists('vfx_hl_lotus')) {
                 const boom = this.add
                   .image(landX, WORLD_CONFIG.GROUND_Y - 30, 'vfx_hl_lotus')
-                  .setBlendMode(Phaser.BlendModes.ADD)
-                  .setScale(0.24)
-                  .setAlpha(0.92)
+                  .setTint(0xff3b00)
+                  .setScale(0.26)
+                  .setAlpha(0.96)
                   .setDepth(55);
-                this.tweens.add({ targets: boom, scale: 0.72, alpha: 0, duration: 360, onComplete: () => boom.destroy() });
+                this.tweens.add({ targets: boom, scale: 0.76, alpha: 0, duration: 380, onComplete: () => boom.destroy() });
               }
               meteor.destroy();
             },
@@ -2484,7 +2483,7 @@ export class GameScene extends Phaser.Scene {
         .setFlipX(event.facing === -1)
         .setBlendMode(Phaser.BlendModes.SCREEN)
         .setScale(targetScale * 0.38)
-        .setAlpha(isMax ? 0.84 : 0.78)
+        .setAlpha(isMax ? 0.96 : 0.92)
         .setDepth(50);
 
       this.tweens.add({
@@ -3907,9 +3906,9 @@ export class GameScene extends Phaser.Scene {
         if (!vis.shieldSprite || !vis.shieldSprite.active) {
           vis.shieldSprite = this.add
             .image(riderX, riderY - 52, 'vfx_tq_shield')
-            .setBlendMode(Phaser.BlendModes.ADD)
+            .setTint(0xffb703)
             .setScale(0.36)
-            .setAlpha(0.86)
+            .setAlpha(0.92)
             .setDepth(52);
         }
         vis.shieldSprite

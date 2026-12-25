@@ -2086,3 +2086,65 @@ body.touch-mode .hud-bottom-right {
   color: #fff;
   font-weight: 700;
 }
+
+/* === NÚT GOM CHỨC NĂNG GÓC PHẢI & CHAT ẨN/HIỆN === */
+.hud-menu-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.btn-menu-master {
+  position: relative;
+  background: linear-gradient(180deg, rgba(42, 30, 14, 0.96), rgba(18, 14, 10, 0.96));
+  border: 2px solid #d4a34b;
+  color: #ffe066;
+  font-weight: 800;
+  padding: 6px 14px;
+  font-size: 13px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.menu-unread-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  box-shadow: 0 0 8px #ff4d4f;
+  margin-left: 5px;
+  vertical-align: middle;
+}
+
+.hud-menu-drawer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(16, 26, 40, 0.97), rgba(10, 16, 26, 0.98));
+  border: 2px solid #d4a34b;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.78);
+  min-width: 244px;
+  z-index: 45;
+}
+
+.hud-menu-drawer .btn-quick-hud {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 7px 10px;
+}
+
+.chat-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffe066;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 212, 59, 0.25);
+}

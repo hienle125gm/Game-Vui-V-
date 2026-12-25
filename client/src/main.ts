@@ -118,6 +118,12 @@ const btnOpenCostume = document.getElementById('btn-open-costume')!;
 const btnOpenMount = document.getElementById('btn-open-mount')!;
 const btnOpenStory = document.getElementById('btn-open-story')!;
 const btnToggleTouch = document.getElementById('btn-toggle-touch')!;
+const btnToggleMenuDrawer = document.getElementById('btn-toggle-menu-drawer')!;
+const hudMenuDrawer = document.getElementById('hud-menu-drawer')!;
+const menuChatDot = document.getElementById('menu-chat-dot')!;
+const btnToggleChat = document.getElementById('btn-toggle-chat')!;
+const chatPanel = document.getElementById('chat-panel')!;
+const btnCloseChat = document.getElementById('btn-close-chat')!;
 const mobileControls = document.getElementById('mobile-controls')!;
 const btnOpenAdmin = document.getElementById('btn-open-admin')!;
 const btnQuickMute = document.getElementById('btn-quick-mute')!;
@@ -437,6 +443,9 @@ function appendChatMessage(msg: ChatMessage): void {
   }
   chatMessages.appendChild(row);
   chatMessages.scrollTop = chatMessages.scrollHeight;
+  if (chatPanel.classList.contains('hidden')) {
+    menuChatDot.classList.remove('hidden');
+  }
 }
 
 function drawMinimap(snapshot: WorldSnapshot, selfId: string, currentMap: MapId): void {
@@ -2017,6 +2026,9 @@ btnInviteDecline.addEventListener('click', () => {
   socialInviteToast.classList.add('hidden');
 });
 document.addEventListener('mousedown', (e) => {
+  if (!hudMenuDrawer.classList.contains('hidden') && !hudMenuDrawer.contains(e.target as Node) && !btnToggleMenuDrawer.contains(e.target as Node)) {
+    hudMenuDrawer.classList.add('hidden');
+  }
   if (performance.now() - contextMenuOpenedAt < 220) return;
   if (!playerContextMenu.classList.contains('hidden') && !playerContextMenu.contains(e.target as Node)) {
     hidePlayerContextMenu();
@@ -2036,11 +2048,44 @@ tabLbPower.addEventListener('click', () => {
 });
 btnEnterJianghu.addEventListener('click', closeAllModals);
 btnReplayIntro.addEventListener('click', () => openStoryIntroModal());
-btnOpenBag.addEventListener('click', () => openShopModal('bag'));
-btnOpenCostume.addEventListener('click', () => openCostumeModal());
-btnOpenMount.addEventListener('click', () => openMountModal());
-btnOpenStory.addEventListener('click', () => openStoryModal());
-btnOpenAdmin.addEventListener('click', () => openAdminModal());
+const closeMenuDrawer = () => hudMenuDrawer.classList.add('hidden');
+btnToggleMenuDrawer.addEventListener('click', (e) => {
+  e.stopPropagation();
+  hudMenuDrawer.classList.toggle('hidden');
+});
+btnToggleChat.addEventListener('click', () => {
+  const willShow = chatPanel.classList.contains('hidden');
+  chatPanel.classList.toggle('hidden', !willShow);
+  if (willShow) {
+    menuChatDot.classList.add('hidden');
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+  closeMenuDrawer();
+});
+btnCloseChat.addEventListener('click', () => {
+  chatPanel.classList.add('hidden');
+  chatInput.blur();
+});
+btnOpenBag.addEventListener('click', () => {
+  closeMenuDrawer();
+  openShopModal('bag');
+});
+btnOpenCostume.addEventListener('click', () => {
+  closeMenuDrawer();
+  openCostumeModal();
+});
+btnOpenMount.addEventListener('click', () => {
+  closeMenuDrawer();
+  openMountModal();
+});
+btnOpenStory.addEventListener('click', () => {
+  closeMenuDrawer();
+  openStoryModal();
+});
+btnOpenAdmin.addEventListener('click', () => {
+  closeMenuDrawer();
+  openAdminModal();
+});
 
 // === MOBILE / TOUCH CONTROLS (Multi-Touch Pointer Events + Auto-Detect) ===
 let isTouchMode = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 960;
@@ -2188,7 +2233,11 @@ window.addEventListener('keydown', (e) => {
   ) {
     e.preventDefault();
     if (isChatFocused) submitChat();
-    else chatInput.focus();
+    else {
+      chatPanel.classList.remove('hidden');
+      menuChatDot.classList.add('hidden');
+      chatInput.focus();
+    }
   }
 });
 
