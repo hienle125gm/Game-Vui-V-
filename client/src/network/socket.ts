@@ -5,6 +5,7 @@ import {
   AttackPayload,
   ChatMessage,
   DamageEvent,
+  DiscipleMode,
   EquipSlot,
   JoinPayload,
   LeaderboardPayload,
@@ -181,6 +182,10 @@ export class GameSocket {
 
   public sendAdminAction(action: AdminActionType): void {
     this.socket?.emit('admin:action', { action });
+  }
+
+  public setDiscipleMode(mode: DiscipleMode): void {
+    this.socket?.emit('disciple:mode', { mode });
   }
 
   public sendChat(text: string): void {

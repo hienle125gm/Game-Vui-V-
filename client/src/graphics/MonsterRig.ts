@@ -395,6 +395,7 @@ export class MonsterAnimController {
   public monsterType: MonsterTypeId;
   public exactSheet: boolean;
   public boss10Sheet: boolean;
+  public boss8Sheet: boolean;
   private jumpSlamElapsed = 0;
 
   private baseScale: number;
@@ -421,12 +422,14 @@ export class MonsterAnimController {
     baseScale: number,
     baseShadowScale: number,
     exactSheet = false,
-    boss10Sheet = false
+    boss10Sheet = false,
+    boss8Sheet = false
   ) {
     this.monsterType = type;
     this.archetype = getMonsterArchetype(type);
     this.exactSheet = exactSheet;
     this.boss10Sheet = boss10Sheet;
+    this.boss8Sheet = boss8Sheet;
     this.curX = startX;
     this.curY = startY;
     this.baseScale = baseScale;
@@ -484,6 +487,73 @@ export class MonsterAnimController {
     let triggerStepDust = false;
     let triggerStrikeVfx = false;
     let triggerWindupGlint = false;
+
+    // 0. 8-Frame Dedicated Boss Sheet (Hắc Sát Ma Tôn: 0-1=idle, 2=walk, 3=dash, 4=windup, 5=cleave, 6=ultimate, 7=hit)
+    if (this.boss8Sheet) {
+      this.strideClock += dt * (isChasing ? 7.5 : 3.2);
+      if (this.hitElapsed < 0.22) {
+        frameIndex = 7;
+        angleDeg = -facing * 4;
+      } else if (serverState === 'dash_rush' || serverState === 'teleport_strike') {
+        frameIndex = 3;
+        angleDeg = facing * 6;
+        offY = -6;
+        triggerStepDust = Math.floor(this.strideClock) !== this.lastStepIndex;
+        this.lastStepIndex = Math.floor(this.strideClock);
+      } else if (serverState === 'windup') {
+        frameIndex = 4;
+        sx = this.baseScale * 1.04;
+        sy = this.baseScale * 0.97;
+      } else if (serverState === 'blast' || serverState === 'jump_slam') {
+        frameIndex = 6;
+        sx = this.baseScale * 1.05;
+        sy = this.baseScale * 1.03;
+      } else if (this.attackActive || serverState === 'attack') {
+        this.attackElapsed += dt;
+        if (this.attackElapsed < 0.18) {
+          frameIndex = 4; // Windup sword overhead
+          offX -= this.attackFacing * 10;
+        } else if (this.attackElapsed < 0.48) {
+          frameIndex = 5; // Heavy crimson crescent cleave!
+          offX += this.attackFacing * 24;
+          if (!this.attackStrikeFired) {
+            this.attackStrikeFired = true;
+            triggerStrikeVfx = true;
+          }
+        } else {
+          this.attackActive = false;
+          frameIndex = 0;
+        }
+      } else if (isMoving) {
+        frameIndex = Math.floor(this.strideClock) % 2 === 0 ? 2 : 3;
+        const bob = Math.abs(Math.sin(this.strideClock * Math.PI * 0.5)) * 7;
+        offY = -bob;
+        angleDeg = facing * 2.5;
+        if (Math.floor(this.strideClock) !== this.lastStepIndex) {
+          this.lastStepIndex = Math.floor(this.strideClock);
+          triggerStepDust = true;
+        }
+      } else {
+        frameIndex = Math.floor(this.strideClock * 0.65) % 2; // Smooth idle 1 <-> idle 2!
+        const breathe = Math.sin(this.strideClock * 1.4 + this.phase) * 0.025;
+        sy = this.baseScale * (1 + breathe);
+        sx = this.baseScale * (1 - breathe * 0.5);
+      }
+      return {
+        x: this.curX + offX,
+        y: this.curY + offY,
+        frameIndex,
+        scaleX: sx,
+        scaleY: sy,
+        angleDeg,
+        shadowX: this.curX,
+        shadowScaleX: this.baseShadowScale,
+        shadowAlpha: 0.5,
+        triggerStepDust,
+        triggerStrikeVfx,
+        triggerWindupGlint,
+      };
+    }
 
     // 1. Flying Demon Bat (exact reference sheet: 0=fly_wide, 1=fly_flap, 2=swoop, 3=crimson_slash)
     if (this.archetype === 'flyer') {

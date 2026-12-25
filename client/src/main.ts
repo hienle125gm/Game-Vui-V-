@@ -5,9 +5,11 @@ import {
   ChatMessage,
   CLASS_DEFINITIONS,
   COSTUME_DEFINITIONS,
+  DiscipleMode,
   DoanhTraiLobbyInfo,
   EQUIPMENT_DEFINITIONS,
   EVENT_ITEM_DEFINITIONS,
+  getDiscipleRankTitle,
   getLevelBreakthroughCost,
   getUpgradeCost,
   LeaderboardPayload,
@@ -57,6 +59,7 @@ let isStoryOpen = false;
 let isStoryIntroOpen = false;
 let isTowerOpen = false;
 let isTradeOpen = false;
+let isDiscipleOpen = false;
 let isDialogueOpen = false;
 let dialogueToastTimer: number | null = null;
 
@@ -366,6 +369,7 @@ function closeAllModals(): void {
   isStoryIntroOpen = false;
   isTowerOpen = false;
   isTradeOpen = false;
+  isDiscipleOpen = false;
   dialogueManager.close();
   if (previewAnimTimer !== null) {
     clearInterval(previewAnimTimer);
@@ -384,8 +388,100 @@ function closeAllModals(): void {
   storyIntroModal.classList.add('hidden');
   towerModal.classList.add('hidden');
   tradeModal.classList.add('hidden');
+  discipleModal.classList.add('hidden');
   hidePlayerContextMenu();
 }
+
+const discipleModal = document.getElementById('disciple-modal')!;
+const btnCloseDisciple = document.getElementById('btn-close-disciple')!;
+const btnOpenDisciple = document.getElementById('btn-open-disciple')!;
+const discipleBody = document.getElementById('disciple-body')!;
+const discipleFeedback = document.getElementById('disciple-feedback')!;
+
+function renderDiscipleModal(): void {
+  if (!latestSelfPlayer) return;
+  const d = latestSelfPlayer.disciple;
+  if (!d) {
+    discipleBody.innerHTML = `
+      <div style="text-align:center;padding:18px 10px;background:rgba(12,18,30,0.85);border:1px solid #3c5470;border-radius:10px;">
+        <div style="font-size:36px;margin-bottom:6px;">🥋</div>
+        <div style="font-size:15px;font-weight:800;color:#ffe066;margin-bottom:6px;">Bạn chưa thu phục Tiểu Sư Đệ!</div>
+        <div style="font-size:12.5px;color:#ced4da;line-height:1.5;">
+          Hãy đi về <b>mép trái Làng Linh Thú</b> qua cổng vào <b>Vô Ảnh Ma Cốc</b>,<br/>
+          đánh bại Siêu Boss <b style="color:#ff8787;">Hắc Sát Ma Tôn (380.000 HP)</b> để nhận ngẫu nhiên 1 Tiểu Sư Đệ (Thiết Quyền / Phong Ảnh / Hỏa Linh)!
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const clsDef = CLASS_DEFINITIONS[d.classId];
+  const rank = getDiscipleRankTitle(d.level);
+  const expPct = Math.min(100, Math.round((d.exp / Math.max(1, d.maxExp)) * 100));
+  const modes: Array<{ id: DiscipleMode; icon: string; label: string; desc: string }> = [
+    { id: 'attack', icon: '⚔️', label: 'Tấn Công', desc: 'Tự lao vào đánh quái/Boss & cày EXP' },
+    { id: 'protect', icon: '🛡️', label: 'Bảo Vệ & Bơm Khí', desc: 'Chặn địch & hồi +15% HP / +25 KI mỗi 12s' },
+    { id: 'follow', icon: '👣', label: 'Đi Theo', desc: 'Chạy theo sau lưng Sư Phụ, không đánh quái' },
+    { id: 'rest', icon: '💤', label: 'Nghỉ Ngơi', desc: 'Thu đệ tử về tông môn (ẩn khỏi màn hình)' },
+  ];
+
+  discipleBody.innerHTML = `
+    <div style="display:flex;align-items:center;gap:14px;padding:12px;background:rgba(14,22,36,0.92);border:1.5px solid #d4a34b;border-radius:10px;">
+      <div style="width:74px;height:74px;border-radius:10px;border:2px solid #ffd43b;background:#0c1422;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+        <div style="width:70px;height:70px;background:url('/assets/disciple/sheet8_disciple_${d.classId}.png') 0 0 / 560px 70px no-repeat;"></div>
+      </div>
+      <div style="flex:1;">
+        <div style="font-size:15px;font-weight:900;color:#ffe066;">${d.name} <span style="font-size:12px;color:#74c0fc;">Lv.${d.level}</span></div>
+        <div style="font-size:12px;color:#69db7c;font-weight:700;">Cảnh giới: ${rank} • Phái ${clsDef.name}</div>
+        <div style="font-size:12px;color:#dee2e6;margin-top:3px;">Sức công Đệ Tử: <b>${d.atk}</b> (+25–55% công Sư Phụ) • Cộng hưởng: <b style="color:#ffd43b;">+10% HP & +10% Công</b></div>
+        <div style="margin-top:6px;height:8px;background:#111827;border-radius:99px;overflow:hidden;border:1px solid #334155;">
+          <div style="height:100%;width:${expPct}%;background:linear-gradient(90deg,#38d9ff,#69db7c);"></div>
+        </div>
+        <div style="font-size:11px;color:#adb5bd;margin-top:2px;">EXP Sư Đệ: ${d.exp}/${d.maxExp} (${expPct}%)</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+      ${modes
+        .map(
+          (m) => `
+        <button type="button" class="btn-admin-act btn-disciple-mode" data-mode="${m.id}" style="${
+          d.mode === m.id ? 'border-color:#69db7c;box-shadow:0 0 12px rgba(105,219,124,0.45);background:linear-gradient(180deg,#1a4028,#0f2618);' : ''
+        }text-align:left;padding:10px;">
+          <div style="font-size:13px;font-weight:800;">${m.icon} ${m.label} ${d.mode === m.id ? '✓' : ''}</div>
+          <div style="font-size:11px;font-weight:500;color:#ced4da;margin-top:2px;">${m.desc}</div>
+        </button>`
+        )
+        .join('')}
+    </div>
+  `;
+
+  discipleBody.querySelectorAll('.btn-disciple-mode').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = (btn as HTMLElement).dataset.mode as DiscipleMode;
+      gameSocket.setDiscipleMode(mode);
+      discipleFeedback.style.color = '#69db7c';
+      discipleFeedback.textContent = `Đã chuyển Tiểu Sư Đệ sang chế độ: ${mode.toUpperCase()}!`;
+    });
+  });
+}
+
+function openDiscipleModal(): void {
+  if (!latestSelfPlayer) return;
+  closeAllModals();
+  isDiscipleOpen = true;
+  discipleFeedback.textContent = '';
+  renderDiscipleModal();
+  discipleModal.classList.remove('hidden');
+}
+
+btnCloseDisciple.addEventListener('click', closeAllModals);
+btnOpenDisciple.addEventListener('click', () => {
+  closeMenuDrawer();
+  openDiscipleModal();
+});
+discipleModal.addEventListener('click', (e) => {
+  if (e.target === discipleModal) closeAllModals();
+});
 
 function renderClassSelection(): void {
   classGrid.innerHTML = '';
@@ -1663,6 +1759,7 @@ const hudBridge: HudBridge = {
     if (isMountOpen) renderMountModal();
     if (isStoryOpen) renderStoryModal();
     if (isTradeOpen) renderTradeModal();
+    if (isDiscipleOpen) renderDiscipleModal();
     duelHudBanner.classList.toggle('hidden', !player.duelOpponentId);
 
     respawnBanner.classList.toggle('hidden', player.alive);
@@ -1760,6 +1857,7 @@ const hudBridge: HudBridge = {
     isStoryIntroOpen ||
     isTowerOpen ||
     isTradeOpen ||
+    isDiscipleOpen ||
     isDialogueOpen ||
     isChatFocused,
 };
@@ -2289,6 +2387,13 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (isStoryOpen) closeAllModals();
     else openStoryModal();
+    return;
+  }
+
+  if (!isChatFocused && (e.key === 'p' || e.key === 'P')) {
+    e.preventDefault();
+    if (isDiscipleOpen) closeAllModals();
+    else openDiscipleModal();
     return;
   }
 

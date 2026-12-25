@@ -270,6 +270,11 @@ io.on('connection', (socket) => {
     socket.emit('player:action_result', { action: 'admin_action', ...result });
   });
 
+  socket.on('disciple:mode', (payload: { mode: 'follow' | 'attack' | 'protect' | 'rest' }) => {
+    const result = world.setDiscipleMode(socket.id, payload?.mode || 'follow');
+    socket.emit('player:action_result', { action: 'disciple_mode', ...result });
+  });
+
   socket.on('chat:send', (payload: { text: string }) => {
     world.handleChat(socket.id, payload?.text || '');
   });

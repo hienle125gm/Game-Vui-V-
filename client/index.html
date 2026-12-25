@@ -158,6 +158,7 @@
               <button id="btn-toggle-chat" type="button" class="btn-quick-hud">💬 Chat Thế Giới</button>
               <button id="btn-open-admin" type="button" class="btn-quick-hud btn-admin-hud hidden">🛡️ Admin</button>
               <button id="btn-open-story" type="button" class="btn-quick-hud">📖 Cốt Truyện (L)</button>
+              <button id="btn-open-disciple" type="button" class="btn-quick-hud">🥋 Tiểu Sư Đệ (P)</button>
               <button id="btn-open-mount" type="button" class="btn-quick-hud">🦢 Thú Cưỡi (M)</button>
               <button id="btn-open-costume" type="button" class="btn-quick-hud">🎭 Cải Trang (G)</button>
               <button id="btn-open-bag" type="button" class="btn-quick-hud">🎒 Túi Đồ (B)</button>
@@ -439,6 +440,8 @@
             <button type="button" class="btn-admin-act" data-admin="teleport_forest">🌲 Dịch Chuyển → Rừng Linh Thú</button>
             <button type="button" class="btn-admin-act" data-admin="teleport_van_yeu">🌙 Dịch Chuyển → Cấm Địa Vạn Yêu</button>
             <button type="button" class="btn-admin-act" data-admin="teleport_boss">👹 Dịch Chuyển → Cấm Địa Ma Thú</button>
+            <button type="button" class="btn-admin-act" data-admin="teleport_vo_anh">⚔️ Dịch Chuyển → Vô Ảnh Ma Cốc (Boss Đệ Tử)</button>
+            <button type="button" class="btn-admin-act" data-admin="grant_disciple">🥋 Nhận / Quay Lại Tiểu Sư Đệ (Ngẫu Nhiên)</button>
           </div>
           <div style="margin-top: 12px;">
             <div style="font-size: 13px; color: #ffe066; font-weight: 700; margin-bottom: 6px;">⚔️ Đổi Trường Phái Nhanh (Giữ nguyên Lv & MAX Skill):</div>
@@ -464,6 +467,21 @@
           </div>
           <div id="mount-list" class="upgrade-list"></div>
           <div id="mount-feedback" class="upgrade-feedback"></div>
+        </div>
+      </div>
+
+      <!-- 8b. Bảng Quản Lý Tiểu Sư Đệ (Phím P) -->
+      <div id="disciple-modal" class="overlay hidden">
+        <div class="upgrade-card">
+          <div class="upgrade-header">
+            <div>
+              <h2>🥋 Quản Lý Tiểu Sư Đệ (Đồ Đệ)</h2>
+              <div class="upgrade-subtitle">Phím <kbd>P</kbd> mở nhanh • Khi ra trận cộng +10% HP & +10% Công cho Sư Phụ!</div>
+            </div>
+            <button id="btn-close-disciple" type="button" class="btn-icon-close">✕</button>
+          </div>
+          <div id="disciple-body" style="display:flex;flex-direction:column;gap:12px;"></div>
+          <div id="disciple-feedback" class="upgrade-feedback"></div>
         </div>
       </div>
 

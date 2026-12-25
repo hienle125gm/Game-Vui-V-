@@ -3,6 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import {
   COSTUME_DEFINITIONS,
+  DiscipleState,
   EQUIPMENT_DEFINITIONS,
   MartialClassId,
   PlayerQuestProgress,
@@ -42,6 +43,7 @@ export interface SavedCharacterData {
   doanhTraiClears?: number;
   combatPower?: number;
   friends?: string[];
+  disciple?: DiscipleState | null;
   quests: Record<string, PlayerQuestProgress>;
 }
 

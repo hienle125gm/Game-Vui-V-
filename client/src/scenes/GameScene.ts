@@ -43,6 +43,12 @@ interface PlayerVisual {
   hpBar: Phaser.GameObjects.Rectangle;
   hitZone?: Phaser.GameObjects.Zone;
   shieldSprite?: Phaser.GameObjects.Image;
+  discipleSprite?: Phaser.GameObjects.Sprite;
+  discipleShadow?: Phaser.GameObjects.Image;
+  discipleName?: Phaser.GameObjects.Text;
+  discipleCurX?: number;
+  discipleCurY?: number;
+  discipleClassId?: MartialClassId;
   latestState: PlayerState;
   curX: number;
   curY: number;
@@ -165,6 +171,7 @@ export class GameScene extends Phaser.Scene {
 
   private forestContainer!: Phaser.GameObjects.Container;
   private villageContainer!: Phaser.GameObjects.Container;
+  private voAnhContainer!: Phaser.GameObjects.Container;
   private vanYeuContainer!: Phaser.GameObjects.Container;
   private bossContainer!: Phaser.GameObjects.Container;
   private thienTienDaoContainer!: Phaser.GameObjects.Container;
@@ -285,6 +292,24 @@ export class GameScene extends Phaser.Scene {
     for (const k of skillV2Vfx) {
       this.load.image(k, `/assets/skills_v2/${k}.png`);
     }
+    // Map Vô Ảnh Ma Cốc + Boss Hắc Sát Ma Tôn (8-frame) + Tiểu Sư Đệ (3 classes x 8-frame)
+    this.load.image('bg_vo_anh_ma_coc', '/assets/maps/map_vo_anh_ma_coc.jpg');
+    this.load.spritesheet('sheet8_hac_sat_ma_ton', '/assets/boss/sheet8_hac_sat_ma_ton.png', {
+      frameWidth: 320,
+      frameHeight: 320,
+    });
+    this.load.spritesheet('sheet8_disciple_thiet_quyen', '/assets/disciple/sheet8_disciple_thiet_quyen.png', {
+      frameWidth: 224,
+      frameHeight: 224,
+    });
+    this.load.spritesheet('sheet8_disciple_phong_anh', '/assets/disciple/sheet8_disciple_phong_anh.png', {
+      frameWidth: 224,
+      frameHeight: 224,
+    });
+    this.load.spritesheet('sheet8_disciple_hoa_linh', '/assets/disciple/sheet8_disciple_hoa_linh.png', {
+      frameWidth: 224,
+      frameHeight: 224,
+    });
   }
 
   public create(): void {
@@ -295,6 +320,7 @@ export class GameScene extends Phaser.Scene {
     generateAllMountTextures(this);
     this.buildForestMap();
     this.buildVillageMap();
+    this.buildVoAnhMaCocMap();
     this.buildVanYeuMap();
     this.buildBossMap();
     this.buildThienTienDaoMap();
@@ -642,6 +668,26 @@ export class GameScene extends Phaser.Scene {
     const portal = this.add.image(VILLAGE_NPCS.PORTAL_TO_FOREST_X, WORLD_CONFIG.GROUND_Y - 62, 'portal_vortex');
     portal.setScale(0.95);
     this.portalSprites.push(portal);
+
+    // Left Portal in Làng Linh Thú -> Vô Ảnh Ma Cốc (Boss Nhận Tiểu Sư Đệ!)
+    const voAnhPortal = this.add
+      .image(VILLAGE_NPCS.PORTAL_TO_VO_ANH_X, WORLD_CONFIG.GROUND_Y - 62, 'portal_vortex')
+      .setTint(0xff4d6d)
+      .setScale(0.95);
+    this.portalSprites.push(voAnhPortal);
+    const voAnhLabel = this.add
+      .text(VILLAGE_NPCS.PORTAL_TO_VO_ANH_X + 76, WORLD_CONFIG.GROUND_Y - 146, '⚔️ Vô Ảnh Ma Cốc – Boss Đệ Tử (← Đi trái)', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ff8787',
+        backgroundColor: 'rgba(36, 10, 18, 0.88)',
+        padding: { x: 8, y: 4 },
+        stroke: '#000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+    this.villageContainer.add([voAnhPortal, voAnhLabel]);
     const portalLabel = this.add
       .text(VILLAGE_NPCS.PORTAL_TO_FOREST_X - 24, WORLD_CONFIG.GROUND_Y - 146, '⛩ Cổng Rừng Linh Thú (Đi phải →)', {
         fontFamily: '"Segoe UI", sans-serif',
@@ -770,6 +816,45 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.vanYeuContainer.add([leftPortal, leftLabel, rightPortal, rightLabel]);
+  }
+
+  private buildVoAnhMaCocMap(): void {
+    this.voAnhContainer = this.add.container(0, 0).setDepth(0).setVisible(false);
+    const W = MAP_CONFIGS.vo_anh_ma_coc.width;
+    const H = WORLD_CONFIG.HEIGHT;
+
+    const bg = this.add.image(W / 2, H / 2, 'bg_vo_anh_ma_coc').setDepth(0);
+    bg.setDisplaySize(W, H);
+    this.voAnhContainer.add(bg);
+
+    // Subtle right-edge portal label matching the dragon stone archway painted on the artwork!
+    const exitLabel = this.add
+      .text(VILLAGE_NPCS.VO_ANH_PORTAL_TO_VILLAGE_X - 40, WORLD_CONFIG.GROUND_Y - 165, '⛩ Về Làng Linh Thú (Đi phải →)', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12.5px',
+        fontStyle: 'bold',
+        color: '#a5f3fc',
+        backgroundColor: 'rgba(12, 22, 36, 0.86)',
+        padding: { x: 8, y: 4 },
+        stroke: '#000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+    const sealTitle = this.add
+      .text(680, WORLD_CONFIG.GROUND_Y - 220, '🔥 ĐÀI PHONG ẤN ĐỆ TỬ – HẠ HẮC SÁT MA TÔN ĐỂ NHẬN TIỂU SƯ ĐỆ!', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12.5px',
+        fontStyle: 'bold',
+        color: '#ffd43b',
+        backgroundColor: 'rgba(32, 8, 16, 0.82)',
+        padding: { x: 10, y: 4 },
+        stroke: '#000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+    this.voAnhContainer.add([exitLabel, sealTitle]);
   }
 
   private buildBossMap(): void {
@@ -1062,6 +1147,7 @@ export class GameScene extends Phaser.Scene {
     this.currentMap = mapId;
     this.forestContainer.setVisible(mapId === 'rung_linh_thu');
     this.villageContainer.setVisible(mapId === 'lang_linh_thu');
+    this.voAnhContainer.setVisible(mapId === 'vo_anh_ma_coc');
     this.vanYeuContainer.setVisible(mapId === 'cam_dia_van_yeu');
     this.bossContainer.setVisible(mapId === 'cam_dia_ma_thu');
     this.thienTienDaoContainer.setVisible(mapId === 'map_thien_tien_dao');
@@ -1629,7 +1715,8 @@ export class GameScene extends Phaser.Scene {
       vis.hpBar.setVisible(show);
 
       if (show) {
-        const isBigBoss = m.type === 'dai_ma_vuong' || m.type === 'ma_ton_van_cot' || m.type === 'cuu_vi_ho_tien';
+        const isBigBoss =
+          m.type === 'dai_ma_vuong' || m.type === 'hac_sat_ma_ton' || m.type === 'ma_ton_van_cot' || m.type === 'cuu_vi_ho_tien';
         vis.sprite.setFlipX(m.facing === -1);
         const hpRatio = Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
         const newW = (isBigBoss ? 120 : 56) * hpRatio;
@@ -1637,7 +1724,13 @@ export class GameScene extends Phaser.Scene {
         vis.hpBar.width = newW;
         if (vis.hpTrail.width < newW) vis.hpTrail.width = newW;
 
-        if (m.type === 'dai_ma_vuong') {
+        if (m.type === 'hac_sat_ma_ton') {
+          activeBoss = {
+            name: `⚔️ HẮC SÁT MA TÔN – Vô Ảnh Ma Cốc (Phase ${m.bossPhase || 1}/3)`,
+            hp: m.hp,
+            maxHp: m.maxHp,
+          };
+        } else if (m.type === 'dai_ma_vuong') {
           activeBoss = { name: 'ĐẠI MA VƯƠNG – Cấm Địa Ma Thú (WORLD BOSS)', hp: m.hp, maxHp: m.maxHp };
         } else if (m.type === 'ma_ton_van_cot') {
           activeBoss = {
@@ -1955,9 +2048,10 @@ export class GameScene extends Phaser.Scene {
 
   private createMonsterVisual(m: MonsterState): MonsterVisual {
     const isDaiMaVuong = m.type === 'dai_ma_vuong';
+    const isHacSat = m.type === 'hac_sat_ma_ton';
     const isMaTon = m.type === 'ma_ton_van_cot';
     const isCuuVi = m.type === 'cuu_vi_ho_tien';
-    const isBigBoss = isDaiMaVuong || isMaTon || isCuuVi;
+    const isBigBoss = isDaiMaVuong || isHacSat || isMaTon || isCuuVi;
     // Exact 3.0x Player displayed height (~104px * 3 = 312px) for Raid Bosses!
     const isDtBoss =
       m.type === 'dt_boss_thiet_khoi' ||
@@ -1966,7 +2060,9 @@ export class GameScene extends Phaser.Scene {
       m.type === 'dt_boss_chien_than';
     const targetHeight = isDaiMaVuong
       ? 312
-      : isMaTon
+      : isHacSat
+        ? 290
+        : isMaTon
         ? 305
         : isCuuVi
           ? 275
@@ -2032,6 +2128,7 @@ export class GameScene extends Phaser.Scene {
       dt_phan_than: 'sheet_dt_boss_anh_sat',
       dt_ve_binh: 'sheet_dt_ve_binh',
       dt_boss_chien_than: 'sheet10_dt_boss_chien_than',
+      hac_sat_ma_ton: 'sheet8_hac_sat_ma_ton',
     };
     const wixelKey = wixelLivingMap[m.type];
     const useWixelLiving = Boolean(wixelKey && this.textures.exists(wixelKey));
@@ -2078,7 +2175,9 @@ export class GameScene extends Phaser.Scene {
         m.y - labelY,
         isDaiMaVuong
           ? '👹 ĐẠI MA VƯƠNG (BOSS)'
-          : isMaTon
+          : isHacSat
+            ? '⚔️ HẮC SÁT MA TÔN (BOSS ĐỆ TỬ)'
+            : isMaTon
             ? '💀 MA TÔN VẠN CỐT (BOSS)'
             : isCuuVi
               ? '🦊 CỬU VĨ HỒ TIÊN (BOSS)'
@@ -2139,7 +2238,7 @@ export class GameScene extends Phaser.Scene {
       phaseOffset: Math.random() * Math.PI * 2,
       bossRig: isDaiMaVuong ? new BossAnimationRig(baseScale) : undefined,
       animCtrl: !isDaiMaVuong
-        ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, useWixelLiving && !isDtBoss, isDtBoss)
+        ? new MonsterAnimController(m.type, m.x, m.y, baseScale, baseShadowScale, useWixelLiving && !isDtBoss && !isHacSat, isDtBoss, isHacSat)
         : undefined,
       bossActionKind: 'none',
       bossActionStartedAt: 0,
@@ -3874,6 +3973,12 @@ export class GameScene extends Phaser.Scene {
       } else if (this.currentMap === 'rung_linh_thu' && this.localX >= VILLAGE_NPCS.FOREST_PORTAL_TO_BOSS_X - 18) {
         this.lastPortalAt = now;
         gameSocket.changeMap('cam_dia_van_yeu');
+      } else if (this.currentMap === 'lang_linh_thu' && this.localX <= VILLAGE_NPCS.PORTAL_TO_VO_ANH_X + 18) {
+        this.lastPortalAt = now;
+        gameSocket.changeMap('vo_anh_ma_coc');
+      } else if (this.currentMap === 'vo_anh_ma_coc' && this.localX >= VILLAGE_NPCS.VO_ANH_PORTAL_TO_VILLAGE_X - 24) {
+        this.lastPortalAt = now;
+        gameSocket.changeMap('lang_linh_thu');
       } else if (this.currentMap === 'lang_linh_thu' && this.localX >= VILLAGE_NPCS.PORTAL_TO_FOREST_X - 18) {
         this.lastPortalAt = now;
         gameSocket.changeMap('rung_linh_thu');
@@ -4387,17 +4492,91 @@ export class GameScene extends Phaser.Scene {
       } else if (vis.shieldSprite) {
         vis.shieldSprite.setVisible(false);
       }
+
+      // Render Tiểu Sư Đệ (8-frame smooth companion following & fighting alongside Master!)
+      const disc = vis.latestState.disciple;
+      const showDisc = Boolean(disc && disc.mode !== 'rest' && vis.alive && vis.mapId === this.currentMap);
+      if (showDisc && disc) {
+        const dKey = `sheet8_disciple_${disc.classId}`;
+        if (!vis.discipleSprite || !vis.discipleSprite.active || vis.discipleClassId !== disc.classId) {
+          vis.discipleSprite?.destroy();
+          vis.discipleShadow?.destroy();
+          vis.discipleName?.destroy();
+          vis.discipleClassId = disc.classId;
+          vis.discipleCurX = disc.x;
+          vis.discipleCurY = disc.y;
+          vis.discipleShadow = this.add
+            .image(disc.x, WORLD_CONFIG.GROUND_Y - 2, 'shadow_ellipse')
+            .setScale(0.54)
+            .setAlpha(0.45)
+            .setDepth(22);
+          vis.discipleSprite = this.add
+            .sprite(disc.x, disc.y, this.textures.exists(dKey) ? dKey : 'sheet8_disciple_thiet_quyen', 0)
+            .setOrigin(0.5, 0.96)
+            .setScale(0.38)
+            .setDepth(38);
+          vis.discipleName = this.add
+            .text(disc.x, disc.y - 88, `${disc.name} Lv.${disc.level}`, {
+              fontFamily: '"Segoe UI", sans-serif',
+              fontSize: '10.5px',
+              fontStyle: 'bold',
+              color: disc.classId === 'phong_anh' ? '#66f0ff' : disc.classId === 'hoa_linh' ? '#ffa94d' : '#ffe066',
+              stroke: '#000',
+              strokeThickness: 3,
+            })
+            .setOrigin(0.5)
+            .setDepth(59);
+        }
+        const alphaSmooth = 1 - Math.exp(-14 * dt);
+        vis.discipleCurX = Phaser.Math.Linear(vis.discipleCurX ?? disc.x, disc.x, alphaSmooth);
+        vis.discipleCurY = Phaser.Math.Linear(vis.discipleCurY ?? disc.y, disc.y, alphaSmooth);
+
+        let dFrame = 0;
+        let bobY = 0;
+        if (disc.anim === 'protect') {
+          dFrame = 7;
+        } else if (disc.anim === 'blast') {
+          dFrame = 6;
+        } else if (disc.anim === 'punch') {
+          dFrame = 5;
+        } else if (disc.anim === 'jump') {
+          dFrame = 4;
+        } else if (disc.anim === 'run') {
+          dFrame = Math.floor(t * 2.2) % 2 === 0 ? 2 : 3;
+          bobY = -Math.abs(Math.sin(t * 3.5)) * 5;
+        } else {
+          dFrame = Math.floor(t * 0.9) % 2;
+          bobY = Math.sin(t * 1.4) * 2;
+        }
+        vis.discipleSprite
+          .setVisible(true)
+          .setPosition(vis.discipleCurX, vis.discipleCurY + bobY)
+          .setFlipX(disc.facing === -1)
+          .setFrame(dFrame);
+        vis.discipleShadow?.setVisible(true).setPosition(vis.discipleCurX, WORLD_CONFIG.GROUND_Y - 2);
+        vis.discipleName
+          ?.setVisible(true)
+          .setPosition(vis.discipleCurX, vis.discipleCurY - 88 + bobY)
+          .setText(`🥋 ${disc.name} Lv.${disc.level}`);
+      } else {
+        vis.discipleSprite?.setVisible(false);
+        vis.discipleShadow?.setVisible(false);
+        vis.discipleName?.setVisible(false);
+      }
     }
 
     if (this.currentMap !== 'lang_linh_thu') {
       for (const vis of this.monsterVisuals.values()) {
         if (!vis.alive || vis.mapId !== this.currentMap) continue;
         const isRaidBoss = vis.type === 'dai_ma_vuong';
+        const isHacSat = vis.type === 'hac_sat_ma_ton';
         const isMaTon = vis.type === 'ma_ton_van_cot';
         const isCuuVi = vis.type === 'cuu_vi_ho_tien';
         const targetHeight = isRaidBoss
           ? 285
-          : isMaTon
+          : isHacSat
+            ? 290
+            : isMaTon
             ? 305
             : isCuuVi
               ? 275

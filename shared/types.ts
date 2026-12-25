@@ -25,7 +25,8 @@ export type MonsterTypeId =
   | 'dt_boss_anh_sat'
   | 'dt_phan_than'
   | 'dt_ve_binh'
-  | 'dt_boss_chien_than';
+  | 'dt_boss_chien_than'
+  | 'hac_sat_ma_ton';
 
 export type SkillType = 'punch' | 'blast' | 'tactical' | 'ultimate' | 'finisher';
 
@@ -33,6 +34,7 @@ export type StatUpgradeType = 'hp' | 'punch' | 'blast' | 'speed';
 
 export type MapId =
   | 'lang_linh_thu'
+  | 'vo_anh_ma_coc'
   | 'rung_linh_thu'
   | 'cam_dia_van_yeu'
   | 'cam_dia_ma_thu'
@@ -41,6 +43,36 @@ export type MapId =
   | 'dt_map2'
   | 'dt_map3'
   | 'dt_map4';
+
+export type DiscipleMode = 'follow' | 'attack' | 'protect' | 'rest';
+export type DiscipleAnimState = 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'protect';
+
+export interface DiscipleState {
+  classId: MartialClassId;
+  name: string;
+  level: number;
+  exp: number;
+  maxExp: number;
+  mode: DiscipleMode;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  anim: DiscipleAnimState;
+  hp: number;
+  maxHp: number;
+  atk: number;
+}
+
+export function getDiscipleExpRequired(level: number): number {
+  return Math.round(120 + level * level * 35);
+}
+
+export function getDiscipleRankTitle(level: number): string {
+  if (level >= 60) return 'Tuyệt Thế Kiếm Đồng';
+  if (level >= 35) return 'Đại Sư Đệ';
+  if (level >= 15) return 'Chân Truyền Đệ Tử';
+  return 'Võ Đồng Sơ Nhập';
+}
 
 export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
 
@@ -165,6 +197,8 @@ export type AdminActionType =
   | 'teleport_van_yeu'
   | 'teleport_boss'
   | 'teleport_thien_tien_dao'
+  | 'teleport_vo_anh'
+  | 'grant_disciple'
   | 'switch_class_thiet_quyen'
   | 'switch_class_phong_anh'
   | 'switch_class_hoa_linh';
@@ -371,6 +405,7 @@ export const MAP_UNLOCK_REQUIREMENTS: Record<
   dt_map2: { tier: 5, tierLabel: 'Doanh Trại – Ải 2: Doanh Trại Luyện Binh' },
   dt_map3: { tier: 5, tierLabel: 'Doanh Trại – Ải 3: Mật Đạo Ảnh Sát' },
   dt_map4: { tier: 5, tierLabel: 'Doanh Trại – Ải 4: Đại Điện Chiến Thần' },
+  vo_anh_ma_coc: { tier: 5, tierLabel: 'Cấm Cốc – Siêu Boss Nhận Tiểu Sư Đệ' },
 };
 
 export interface PlayerQuestProgress {
@@ -403,6 +438,12 @@ export const MAP_CONFIGS: Record<MapId, { id: MapId; name: string; width: number
     name: 'Làng Linh Thú',
     width: 1800,
     safeZone: true,
+  },
+  vo_anh_ma_coc: {
+    id: 'vo_anh_ma_coc',
+    name: 'Vô Ảnh Ma Cốc (Boss Đệ Tử)',
+    width: 2000,
+    safeZone: false,
   },
   rung_linh_thu: {
     id: 'rung_linh_thu',
@@ -460,6 +501,8 @@ export const VILLAGE_NPCS = {
   SHOP_X: 560,
   CHEST_X: 820,
   MASTER_X: 985,
+  PORTAL_TO_VO_ANH_X: 72,
+  VO_ANH_PORTAL_TO_VILLAGE_X: 1895,
   PORTAL_TO_FOREST_X: 1710,
   FOREST_PORTAL_TO_VILLAGE_X: 70,
   FOREST_PORTAL_TO_BOSS_X: 2330,
@@ -2148,6 +2191,20 @@ export const MONSTER_DEFINITIONS: Record<MonsterTypeId, MonsterDefinition> = {
     width: 185,
     height: 280,
   },
+  hac_sat_ma_ton: {
+    id: 'hac_sat_ma_ton',
+    name: 'Hắc Sát Ma Tôn (BOSS ĐỆ TỬ Lv.70)',
+    maxHp: 380000,
+    damage: 310,
+    exp: 12000,
+    gold: 2500,
+    speed: 96,
+    aggroRange: 900,
+    attackRange: 165,
+    attackCooldownMs: 1600,
+    width: 175,
+    height: 265,
+  },
 
   // === DOANH TRẠI THÍ LUYỆN (4 ẢI KIỂU NGỌC RỒNG ONLINE) ===
   dt_linh_giap: {
@@ -2354,6 +2411,7 @@ export interface PlayerState {
   combatPower?: number;
   friends?: string[];
   duelOpponentId?: string | null;
+  disciple?: DiscipleState | null;
   quests: Record<string, PlayerQuestProgress>;
   alive: boolean;
   anim: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';

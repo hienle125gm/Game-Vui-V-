@@ -7,10 +7,14 @@ import {
   COMBAT_CONFIG,
   COSTUME_DEFINITIONS,
   DamageEvent,
+  DiscipleMode,
+  DiscipleState,
   DoanhTraiLobbyInfo,
   DummyState,
   EQUIPMENT_DEFINITIONS,
   EVENT_ITEM_DEFINITIONS,
+  getDiscipleExpRequired,
+  getDiscipleRankTitle,
   getLevelBreakthroughCost,
   getSkillCooldownMultiplier,
   getSkillDamageMultiplier,
@@ -59,6 +63,9 @@ interface ServerPlayer extends PlayerState {
   comboStep: 1 | 2 | 3;
   comboExpiresAt: number;
   invulnUntil: number;
+  discipleLastAttackAt?: number;
+  discipleLastHealAt?: number;
+  discipleAnimUntil?: number;
 }
 
 interface ServerMonster extends MonsterState {
@@ -148,6 +155,8 @@ const MONSTER_SPAWNS: Array<{ type: MonsterTypeId; mapId: MapId; x: number; y?: 
   { type: 'ma_ton_van_cot', mapId: 'cam_dia_van_yeu', x: 1840 },
   // WORLD RAID BOSS: ĐẠI MA VƯƠNG (Cấm Địa Ma Thú, xRatio = 0.68 -> 1224)
   { type: 'dai_ma_vuong', mapId: 'cam_dia_ma_thu', x: 1224 },
+  // SIÊU BOSS NHẬN TIỂU SƯ ĐỆ: HẮC SÁT MA TÔN (Vô Ảnh Ma Cốc — bên trái Làng Linh Thú!)
+  { type: 'hac_sat_ma_ton', mapId: 'vo_anh_ma_coc', x: 680 },
   // THẦN TIÊN ĐẢO (Data-driven spawns across Zones B, C, D, E)
   ...THAN_TIEN_DAO_CONFIG.SPAWNS.map((s) => ({
     type: s.type,
@@ -213,7 +222,10 @@ export class GameWorld {
         maxHp: def.maxHp,
         alive: true,
         state: 'walk',
-        bossPhase: spawn.type === 'ma_ton_van_cot' || spawn.type === 'cuu_vi_ho_tien' ? 1 : undefined,
+        bossPhase:
+          spawn.type === 'ma_ton_van_cot' || spawn.type === 'cuu_vi_ho_tien' || spawn.type === 'hac_sat_ma_ton'
+            ? 1
+            : undefined,
         patrolDir: index % 2 === 0 ? 1 : -1,
         patrolTimer: 900 + Math.random() * 1400,
         lastAttackAt: 0,
@@ -308,6 +320,7 @@ export class GameWorld {
       combatPower: this.computeCombatPower(p),
       friends: [...(p.friends || [])],
       duelOpponentId: p.duelOpponentId || null,
+      disciple: p.disciple ? { ...p.disciple } : null,
       quests: JSON.parse(JSON.stringify(p.quests)),
       alive: p.alive,
       anim: p.anim,
@@ -457,7 +470,9 @@ export class GameWorld {
     const upgHp = p.upgrades.hp * STAT_UPGRADE_CONFIGS.hp.bonusPerLevel;
     const gearHp = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusHp || 0), 0);
     const costumeHp = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusHp : 0;
-    return baseHp + lvHp + upgHp + gearHp + costumeHp + (p.bonusEventHp || 0);
+    const raw = baseHp + lvHp + upgHp + gearHp + costumeHp + (p.bonusEventHp || 0);
+    const discipleMult = p.disciple && p.disciple.mode !== 'rest' ? 1.1 : 1.0;
+    return Math.round(raw * discipleMult);
   }
 
   private computeSpeed(p: ServerPlayer): number {
@@ -476,7 +491,9 @@ export class GameWorld {
   private computeGearAtk(p: ServerPlayer): number {
     const gearAtk = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusAtk || 0), 0);
     const costumeAtk = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusAtk : 0;
-    return gearAtk + costumeAtk + (p.bonusEventAtk || 0);
+    const raw = gearAtk + costumeAtk + (p.bonusEventAtk || 0);
+    const discipleBonus = p.disciple && p.disciple.mode !== 'rest' ? Math.round(raw * 0.1 + p.disciple.level * 1.5) : 0;
+    return raw + discipleBonus;
   }
 
   private computeMaxMp(p: ServerPlayer): number {
@@ -513,6 +530,7 @@ export class GameWorld {
       doanhTraiClears: p.doanhTraiClears || 0,
       combatPower: this.computeCombatPower(p),
       friends: [...(p.friends || [])],
+      disciple: p.disciple ? { ...p.disciple } : null,
       quests: JSON.parse(JSON.stringify(p.quests)),
     });
   }
@@ -672,6 +690,14 @@ export class GameWorld {
       doanhTraiClears: accountData?.doanhTraiClears || 0,
       friends: accountData?.friends ? [...accountData.friends] : [],
       duelOpponentId: null,
+      disciple: accountData?.disciple
+        ? {
+            ...accountData.disciple,
+            x: WORLD_CONFIG.SPAWN_X - 58,
+            y: WORLD_CONFIG.GROUND_Y,
+            anim: 'idle',
+          }
+        : null,
       quests: initialQuests,
       alive: true,
       anim: 'idle',
@@ -695,6 +721,12 @@ export class GameWorld {
 
     this.players.set(socketId, player);
     this.pushSystemMessage(`${cleanName} (${def.name} - Lv.${player.level}) đã tiến vào thế giới Võ Hiệp!`);
+    if (player.disciple) {
+      player.disciple.x = player.x - player.facing * 58;
+      player.disciple.y = player.y;
+      player.disciple.facing = player.facing;
+    }
+
     return this.serializePlayer(player);
   }
 
@@ -1200,6 +1232,9 @@ export class GameWorld {
         player.x = 900;
         player.y = 260;
         player.facing = 1;
+      } else if (prevMap === 'vo_anh_ma_coc') {
+        player.x = VILLAGE_NPCS.PORTAL_TO_VO_ANH_X + 95;
+        player.facing = 1;
       } else if (this.isDoanhTraiMap(prevMap)) {
         player.x = VILLAGE_NPCS.TOWER_X + 60;
         player.facing = 1;
@@ -1209,6 +1244,10 @@ export class GameWorld {
         player.facing = -1;
       }
       player.hp = player.maxHp;
+    } else if (targetMap === 'vo_anh_ma_coc') {
+      player.x = VILLAGE_NPCS.VO_ANH_PORTAL_TO_VILLAGE_X - 115;
+      player.facing = -1;
+      this.pushSystemMessage(`⚔️ ${player.name} đã tiến vào Vô Ảnh Ma Cốc khiêu chiến HẮC SÁT MA TÔN (Boss Nhận Tiểu Sư Đệ)!`);
     } else if (this.isDoanhTraiMap(targetMap)) {
       player.x = 180;
       player.facing = 1;
@@ -1242,6 +1281,12 @@ export class GameWorld {
       }
     }
 
+    if (player.disciple) {
+      player.disciple.x = player.x - player.facing * 58;
+      player.disciple.y = player.y;
+      player.disciple.facing = player.facing;
+    }
+
     return this.serializePlayer(player);
   }
 
@@ -1263,6 +1308,12 @@ export class GameWorld {
     player.respawnAt = undefined;
     this.persistPlayer(player);
     this.pushSystemMessage(`${player.name} đã chuyển sang môn phái ${def.name}!`);
+    if (player.disciple) {
+      player.disciple.x = player.x - player.facing * 58;
+      player.disciple.y = player.y;
+      player.disciple.facing = player.facing;
+    }
+
     return this.serializePlayer(player);
   }
 
@@ -1729,6 +1780,10 @@ export class GameWorld {
       this.changeMap(socketId, 'map_thien_tien_dao');
     } else if (action === 'teleport_boss') {
       this.changeMap(socketId, 'cam_dia_ma_thu');
+    } else if (action === 'teleport_vo_anh') {
+      this.changeMap(socketId, 'vo_anh_ma_coc');
+    } else if (action === 'grant_disciple') {
+      this.grantRandomDisciple(player, true);
     } else if (
       action === 'switch_class_thiet_quyen' ||
       action === 'switch_class_phong_anh' ||
@@ -2548,11 +2603,22 @@ export class GameWorld {
     const isBoss =
       monster.type === 'dai_ma_vuong' ||
       monster.type === 'ma_ton_van_cot' ||
-      monster.type === 'cuu_vi_ho_tien';
-    monster.respawnAt = now + (isBoss ? 60000 : WORLD_CONFIG.MONSTER_RESPAWN_MS);
+      monster.type === 'cuu_vi_ho_tien' ||
+      monster.type === 'hac_sat_ma_ton';
+    monster.respawnAt = now + (monster.type === 'hac_sat_ma_ton' ? 90000 : isBoss ? 60000 : WORLD_CONFIG.MONSTER_RESPAWN_MS);
 
     this.grantRewards(killer, def.exp, def.gold);
-    if (monster.type === 'dai_ma_vuong') {
+    if (monster.type === 'hac_sat_ma_ton') {
+      killer.gems = (killer.gems || 0) + 15;
+      this.grantRandomDisciple(killer, false);
+      for (const [contributorId, hitTime] of monster.contributors.entries()) {
+        if (contributorId === killer.id || now - hitTime > 45000) continue;
+        const ally = this.players.get(contributorId);
+        if (ally && ally.mapId === 'vo_anh_ma_coc') {
+          this.grantRandomDisciple(ally, false);
+        }
+      }
+    } else if (monster.type === 'dai_ma_vuong') {
       killer.gems = (killer.gems || 0) + 15;
       this.persistPlayer(killer);
       this.pushSystemMessage(`🏆 CHẤN ĐỘNG VÕ LÂM! ${killer.name} đã hạ gục ĐẠI MA VƯƠNG! (+2.500 EXP, +1.200 Vàng, +15 💎)`);
@@ -2740,6 +2806,184 @@ export class GameWorld {
     return cleaned || fallback;
   }
 
+  // === TIỂU SƯ ĐỆ (ĐỆ TỬ ĐỒNG HÀNH — NGẪU NHIÊN 1 TRONG 3 PHÁI) ===
+  private grantRandomDisciple(player: ServerPlayer, forceReroll = false): void {
+    const classes: MartialClassId[] = ['thiet_quyen', 'phong_anh', 'hoa_linh'];
+    if (player.disciple && !forceReroll) {
+      this.grantDiscipleExp(player, 5000);
+      player.gold += 2500;
+      player.gems = (player.gems || 0) + 15;
+      this.persistPlayer(player);
+      this.pushSystemMessage(
+        `🌟 ${player.name} hạ gục HẮC SÁT MA TÔN! Tiểu Sư Đệ nhận +5.000 EXP (Lv.${player.disciple.level}) + 2.500 Vàng + 15 💎!`
+      );
+      return;
+    }
+
+    const rolledClass = classes[Math.floor(Math.random() * classes.length)];
+    const clsName = CLASS_DEFINITIONS[rolledClass].name;
+    const disciple: DiscipleState = {
+      classId: rolledClass,
+      name: `Tiểu Sư Đệ (${clsName})`,
+      level: 1,
+      exp: 0,
+      maxExp: getDiscipleExpRequired(1),
+      mode: 'attack',
+      x: Math.round(player.x - player.facing * 58),
+      y: Math.round(player.y),
+      facing: player.facing,
+      anim: 'idle',
+      hp: 300,
+      maxHp: 300,
+      atk: 26,
+    };
+    player.disciple = disciple;
+    player.maxHp = this.computeMaxHp(player);
+    player.hp = player.maxHp;
+    this.persistPlayer(player);
+    this.pushSystemMessage(
+      `🎉 CHẤN ĐỘNG VÕ LÂM! ${player.name} đã thu phục thành công [Tiểu Sư Đệ – Phái ${clsName}]! Bấm [P] để điều khiển Đệ Tử!`
+    );
+  }
+
+  private grantDiscipleExp(player: ServerPlayer, amount: number): void {
+    const d = player.disciple;
+    if (!d) return;
+    d.exp += amount;
+    let leveled = false;
+    while (d.exp >= d.maxExp && d.level < 99) {
+      d.exp -= d.maxExp;
+      d.level += 1;
+      d.maxExp = getDiscipleExpRequired(d.level);
+      d.maxHp = 300 + (d.level - 1) * 45;
+      d.hp = d.maxHp;
+      d.atk = 26 + (d.level - 1) * 8;
+      leveled = true;
+    }
+    if (leveled) {
+      player.maxHp = this.computeMaxHp(player);
+      this.pushSystemMessage(
+        `✨ Tiểu Sư Đệ của ${player.name} đột phá lên Cấp ${d.level} (${getDiscipleRankTitle(d.level)})!`
+      );
+      this.persistPlayer(player);
+    }
+  }
+
+  public setDiscipleMode(socketId: string, mode: DiscipleMode): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    if (!player.disciple) {
+      return { ok: false, reason: 'Bạn chưa có Tiểu Sư Đệ! Hãy sang Vô Ảnh Ma Cốc (bên trái làng) hạ Boss Hắc Sát Ma Tôn!' };
+    }
+    player.disciple.mode = mode;
+    if (mode !== 'rest') {
+      player.disciple.x = Math.round(player.x - player.facing * 58);
+      player.disciple.y = Math.round(player.y);
+      player.disciple.facing = player.facing;
+    }
+    player.maxHp = this.computeMaxHp(player);
+    player.hp = Math.min(player.maxHp, player.hp);
+    this.persistPlayer(player);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  private updateDisciples(now: number, dt: number): void {
+    for (const p of this.players.values()) {
+      const d = p.disciple;
+      if (!d || d.mode === 'rest' || !p.alive) continue;
+
+      const mapW = MAP_CONFIGS[p.mapId].width;
+      const followTargetX = Math.max(40, Math.min(mapW - 40, p.x - p.facing * 62));
+      const followTargetY = p.y;
+
+      // Protect mode: heal & restore KI for Master every 12s (or faster when Master < 50% HP)
+      if (d.mode === 'protect') {
+        const lastHeal = p.discipleLastHealAt || 0;
+        const needHeal = p.hp < p.maxHp * 0.85 || p.mp < p.maxMp * 0.7;
+        if (needHeal && now - lastHeal >= 12000) {
+          p.discipleLastHealAt = now;
+          p.discipleAnimUntil = now + 900;
+          d.anim = 'protect';
+          const healHp = Math.round(p.maxHp * 0.15);
+          p.hp = Math.min(p.maxHp, p.hp + healHp);
+          p.mp = Math.min(p.maxMp, p.mp + 25);
+          this.pushSystemMessage(`🛡️ Tiểu Sư Đệ truyền Chân Khí hồi +${healHp} HP & +25 KI cho ${p.name}!`);
+        }
+      }
+
+      // Find combat target in Attack or Protect mode
+      let targetMob: ServerMonster | null = null;
+      let targetDummy: ServerDummy | null = null;
+      const searchRange = d.mode === 'attack' ? 460 : d.mode === 'protect' ? 210 : 0;
+      if (searchRange > 0) {
+        if (p.mapId !== 'lang_linh_thu') {
+          let bestDist = searchRange;
+          for (const m of this.monsters.values()) {
+            if (!m.alive || m.mapId !== p.mapId) continue;
+            const distToMaster = Math.abs(m.x - p.x);
+            if (distToMaster < bestDist) {
+              bestDist = distToMaster;
+              targetMob = m;
+            }
+          }
+        } else if (d.mode === 'attack') {
+          let bestDist = 300;
+          for (const dm of this.dummies.values()) {
+            const distToMaster = Math.abs(dm.x - p.x);
+            if (distToMaster < bestDist) {
+              bestDist = distToMaster;
+              targetDummy = dm;
+            }
+          }
+        }
+      }
+
+      const combatTargetX = targetMob ? targetMob.x : targetDummy ? targetDummy.x : null;
+      const desiredX = combatTargetX !== null ? combatTargetX + (d.x < combatTargetX ? -54 : 54) : followTargetX;
+      const desiredY = combatTargetX !== null ? WORLD_CONFIG.GROUND_Y : followTargetY;
+      const dx = desiredX - d.x;
+      const dy = desiredY - d.y;
+      const moveSpeed = 275;
+
+      if (Math.abs(dx) > 14) {
+        d.x = Math.max(36, Math.min(mapW - 36, d.x + Math.sign(dx) * Math.min(Math.abs(dx), moveSpeed * dt)));
+        d.facing = dx >= 0 ? 1 : -1;
+      } else if (combatTargetX !== null) {
+        d.facing = combatTargetX >= d.x ? 1 : -1;
+      } else {
+        d.facing = p.facing;
+      }
+
+      if (Math.abs(dy) > 8) {
+        d.y += Math.sign(dy) * Math.min(Math.abs(dy), 320 * dt);
+      } else {
+        d.y = desiredY;
+      }
+
+      // Autonomous attack strike
+      if ((targetMob || targetDummy) && Math.abs(dx) <= 92 && now - (p.discipleLastAttackAt || 0) >= 1250) {
+        p.discipleLastAttackAt = now;
+        p.discipleAnimUntil = now + 420;
+        const useBlast = Math.random() < 0.42;
+        d.anim = useBlast ? 'blast' : 'punch';
+        const masterScale = Math.min(0.55, 0.25 + d.level * 0.005);
+        const masterAtk = 20 + p.level * 5 + this.computeGearAtk(p);
+        const dmg = Math.max(12, Math.round((d.atk + masterAtk * masterScale) * (useBlast ? 1.35 : 1.0)));
+
+        if (targetMob && targetMob.alive) {
+          this.damageMonster(targetMob, p, dmg, useBlast ? 'blast' : 'punch', 2, useBlast);
+          this.grantDiscipleExp(p, 16);
+        } else if (targetDummy) {
+          this.damageDummy(targetDummy, p, dmg, useBlast ? 'blast' : 'punch', 2, useBlast);
+        }
+      } else if (now > (p.discipleAnimUntil || 0)) {
+        if (d.y < WORLD_CONFIG.GROUND_Y - 12) d.anim = 'jump';
+        else if (Math.abs(dx) > 16) d.anim = 'run';
+        else d.anim = 'idle';
+      }
+    }
+  }
+
   private tick(): void {
     const now = Date.now();
     const dt = Math.min(0.1, (now - this.lastTickAt) / 1000);
@@ -2749,6 +2993,7 @@ export class GameWorld {
     this.updateProjectiles(dt);
     this.updateMonsters(now, dt);
     this.updateDummies(now);
+    this.updateDisciples(now, dt);
 
     if (this.dtActiveRun && now >= this.dtRunEndsAt) {
       this.endDoanhTraiRun(false, '⏱️ Hết 15 phút Doanh Trại Thí Luyện! Toàn đội được đưa trở về Làng Linh Thú.');
@@ -3002,7 +3247,7 @@ export class GameWorld {
           this.pushSystemMessage('🥷 Ảnh Sát Ma Đao thi triển [PHÂN THÂN THUẬT] triệu hồi 2 bóng ảnh sát thủ!');
         }
       }
-      if (monster.type === 'dt_boss_chien_than') {
+      if (monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton') {
         const r = monster.hp / Math.max(1, monster.maxHp);
         monster.bossPhase = r <= 0.3 ? 3 : r <= 0.65 ? 2 : 1;
       }
@@ -3398,7 +3643,8 @@ export class GameWorld {
           monster.type === 'dt_boss_thiet_khoi' ||
           monster.type === 'dt_boss_thanh_phong' ||
           monster.type === 'dt_boss_anh_sat' ||
-          monster.type === 'dt_boss_chien_than'
+          monster.type === 'dt_boss_chien_than' ||
+          monster.type === 'hac_sat_ma_ton'
         ) {
           const mapW = MAP_CONFIGS[monster.mapId].width;
           const dist = Math.abs(dx);
@@ -3569,7 +3815,7 @@ export class GameWorld {
           }
 
           // 4) BOSS 4: CHIẾN THẦN THIẾT MA — Trọng Giáp Lao Húc + Nhảy Dậm 3 Cột Lửa + Pháo Hủy Diệt
-          if (monster.type === 'dt_boss_chien_than') {
+          if (monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton') {
             const phase = monster.bossPhase || 1;
             const cd = phase >= 3 ? 3000 : phase === 2 ? 3600 : 4200;
             if (dist <= 760 && now - monster.lastBlastAt >= cd) {
@@ -3881,13 +4127,14 @@ export class GameWorld {
               monster.type === 'dt_cung_thu' ||
               monster.type === 'dt_phap_su' ||
               monster.type === 'dt_boss_thanh_phong' ||
-              monster.type === 'dt_boss_chien_than'
+              monster.type === 'dt_boss_chien_than' ||
+              monster.type === 'hac_sat_ma_ton'
             ) {
               monster.state = 'blast';
               monster.actionAnimUntil = now + 560;
               const mobRef = monster;
               const projStyle =
-                monster.type === 'dt_boss_chien_than'
+                monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton'
                   ? 'boss_crimson'
                   : monster.type === 'dt_boss_thanh_phong'
                     ? 'petal_fan'
