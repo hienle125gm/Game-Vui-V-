@@ -81,6 +81,55 @@ class SoundFXManager {
     osc.stop(now + 0.032);
   }
 
+  public playFinisherCharge(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 1.05);
+    gain.gain.setValueAtTime(0.015, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.9);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 1.18);
+  }
+
+  public playFinisherRelease(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Deep sub-bass cataclysmic boom
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(150, now);
+    sub.frequency.exponentialRampToValueAtTime(32, now + 0.65);
+    subGain.gain.setValueAtTime(0.28, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.75);
+
+    // High resonant chime burst
+    const hi = ctx.createOscillator();
+    const hiGain = ctx.createGain();
+    hi.type = 'triangle';
+    hi.frequency.setValueAtTime(780, now);
+    hi.frequency.exponentialRampToValueAtTime(220, now + 0.42);
+    hiGain.gain.setValueAtTime(0.14, now);
+    hiGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    hi.connect(hiGain);
+    hiGain.connect(ctx.destination);
+    hi.start(now);
+    hi.stop(now + 0.46);
+  }
+
   public playCoin(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

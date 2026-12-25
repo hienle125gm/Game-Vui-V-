@@ -31,6 +31,7 @@ import {
   WorldSnapshot,
 } from '@shared/types';
 import { getPortraitDataUrl, getSkillIconDataUrl } from './graphics/PixelArtGenerator';
+import { getFinisherIconDataUrl } from './graphics/BossFinisherSprites';
 import { getEquipmentIconUrl } from './graphics/EquipmentIcons';
 import { CostumePose, getCostumePreviewDataUrl } from './graphics/CostumePixelArt';
 import { gameSocket } from './network/socket';
@@ -199,19 +200,23 @@ const skillIconPunch = document.getElementById('skill-icon-punch') as HTMLImageE
 const skillIconBlast = document.getElementById('skill-icon-blast') as HTMLImageElement;
 const skillIconTactical = document.getElementById('skill-icon-tactical') as HTMLImageElement;
 const skillIconUltimate = document.getElementById('skill-icon-ultimate') as HTMLImageElement;
+const skillIconFinisher = document.getElementById('skill-icon-finisher') as HTMLImageElement;
 const skillNamePunch = document.getElementById('skill-name-punch')!;
 const skillNameBlast = document.getElementById('skill-name-blast')!;
 const skillNameTactical = document.getElementById('skill-name-tactical')!;
 const skillNameUltimate = document.getElementById('skill-name-ultimate')!;
+const skillNameFinisher = document.getElementById('skill-name-finisher')!;
 const skillCdPunch = document.getElementById('skill-cd-punch')!;
 const skillCdBlast = document.getElementById('skill-cd-blast')!;
 const skillCdTactical = document.getElementById('skill-cd-tactical')!;
 const skillCdUltimate = document.getElementById('skill-cd-ultimate')!;
+const skillCdFinisher = document.getElementById('skill-cd-finisher')!;
 const skillCdDash = document.getElementById('skill-cd-dash')!;
 const skillSlotPunch = document.getElementById('skill-slot-punch')!;
 const skillSlotBlast = document.getElementById('skill-slot-blast')!;
 const skillSlotTactical = document.getElementById('skill-slot-tactical')!;
 const skillSlotUltimate = document.getElementById('skill-slot-ultimate')!;
+const skillSlotFinisher = document.getElementById('skill-slot-finisher')!;
 const skillSlotDash = document.getElementById('skill-slot-dash')!;
 const skillLvPunch = document.getElementById('skill-lv-punch')!;
 const skillLvBlast = document.getElementById('skill-lv-blast')!;
@@ -430,22 +435,25 @@ function updateClassIcons(classId: MartialClassId): void {
   skillIconBlast.src = getSkillIconDataUrl(classId, 'blast');
   if (def.skills.tactical.iconPath) skillIconTactical.src = def.skills.tactical.iconPath;
   if (def.skills.ultimate.iconPath) skillIconUltimate.src = def.skills.ultimate.iconPath;
+  skillIconFinisher.src = getFinisherIconDataUrl(classId);
   skillNamePunch.textContent = def.skills.punch.name;
   skillNameBlast.textContent = def.skills.blast.name;
   skillNameTactical.textContent = def.skills.tactical.name;
   skillNameUltimate.textContent = def.skills.ultimate.name;
+  skillNameFinisher.textContent = def.skills.finisher.name;
   cooldownEnds.punch = 0;
   cooldownEnds.blast = 0;
   cooldownEnds.tactical = 0;
   cooldownEnds.ultimate = 0;
+  cooldownEnds.finisher = 0;
 }
 
-const cooldownEnds: Record<SkillType | 'dash', number> = { punch: 0, blast: 0, tactical: 0, ultimate: 0, dash: 0 };
+const cooldownEnds: Record<SkillType | 'dash', number> = { punch: 0, blast: 0, tactical: 0, ultimate: 0, finisher: 0, dash: 0 };
 
 function startCooldownTicker(): void {
   const tick = () => {
     const now = performance.now();
-    (['punch', 'blast', 'tactical', 'ultimate', 'dash'] as Array<SkillType | 'dash'>).forEach((sk) => {
+    (['punch', 'blast', 'tactical', 'ultimate', 'finisher', 'dash'] as Array<SkillType | 'dash'>).forEach((sk) => {
       const el =
         sk === 'punch'
           ? skillCdPunch
@@ -455,7 +463,9 @@ function startCooldownTicker(): void {
               ? skillCdTactical
               : sk === 'ultimate'
                 ? skillCdUltimate
-                : skillCdDash;
+                : sk === 'finisher'
+                  ? skillCdFinisher
+                  : skillCdDash;
       const remain = cooldownEnds[sk] - now;
       if (remain > 0) {
         el.classList.remove('hidden');
@@ -2011,6 +2021,7 @@ skillSlotPunch.addEventListener('click', () => activeScene?.tryTriggerSkill('pun
 skillSlotBlast.addEventListener('click', () => activeScene?.tryTriggerSkill('blast'));
 skillSlotTactical.addEventListener('click', () => activeScene?.tryTriggerSkill('tactical'));
 skillSlotUltimate.addEventListener('click', () => activeScene?.tryTriggerSkill('ultimate'));
+skillSlotFinisher.addEventListener('click', () => activeScene?.tryTriggerSkill('finisher'));
 skillSlotDash.addEventListener('click', () => activeScene?.tryTriggerDash());
 
 function syncSoundButtons(): void {
@@ -2181,6 +2192,7 @@ document.querySelectorAll<HTMLElement>('[data-touch]').forEach((btn) => {
       else if (action === 'blast') v.blastJustPressed = true;
       else if (action === 'tactical') v.tacticalJustPressed = true;
       else if (action === 'ultimate') v.ultimateJustPressed = true;
+      else if (action === 'finisher') v.finisherJustPressed = true;
       else if (action === 'dash') v.dashJustPressed = true;
       else if (action === 'interact') v.interactJustPressed = true;
       else if (action === 'mount') v.mountJustPressed = true;

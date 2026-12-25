@@ -29,6 +29,7 @@ import { generateAllCostumeTextures, preloadCostumeAssets } from '../graphics/Co
 import { generateAllMountTextures, MountRig } from '../graphics/MountRenderer';
 import { BossAnimationRig } from '../graphics/BossController';
 import { bakeAnimatedMonsterSheets, MonsterAnimController } from '../graphics/MonsterRig';
+import { bakeBossFinisherSpritesheets } from '../graphics/BossFinisherSprites';
 import { CharacterRig } from '../graphics/CharacterRig';
 import { gameSocket, JoinedData } from '../network/socket';
 import { soundFX } from '../audio/SoundFX';
@@ -141,6 +142,7 @@ export class GameScene extends Phaser.Scene {
   private lastBlastClientAt = 0;
   private lastTacticalClientAt = 0;
   private lastUltimateClientAt = 0;
+  private lastFinisherClientAt = 0;
   private lastDashClientAt = 0;
   private lastMoveSentAt = 0;
   private lastDustAt = 0;
@@ -209,6 +211,7 @@ export class GameScene extends Phaser.Scene {
     K: Phaser.Input.Keyboard.Key;
     U: Phaser.Input.Keyboard.Key;
     I: Phaser.Input.Keyboard.Key;
+    O: Phaser.Input.Keyboard.Key;
     E: Phaser.Input.Keyboard.Key;
     C: Phaser.Input.Keyboard.Key;
     SHIFT: Phaser.Input.Keyboard.Key;
@@ -233,6 +236,7 @@ export class GameScene extends Phaser.Scene {
     blastJustPressed: false,
     tacticalJustPressed: false,
     ultimateJustPressed: false,
+    finisherJustPressed: false,
     dashJustPressed: false,
     interactJustPressed: false,
     mountJustPressed: false,
@@ -286,6 +290,7 @@ export class GameScene extends Phaser.Scene {
   public create(): void {
     generateAllGameTextures(this);
     bakeAnimatedMonsterSheets(this);
+    bakeBossFinisherSpritesheets(this);
     generateAllCostumeTextures(this);
     generateAllMountTextures(this);
     this.buildForestMap();
@@ -1153,6 +1158,7 @@ export class GameScene extends Phaser.Scene {
       K: kb.addKey(Phaser.Input.Keyboard.KeyCodes.K, false),
       U: kb.addKey(Phaser.Input.Keyboard.KeyCodes.U, false),
       I: kb.addKey(Phaser.Input.Keyboard.KeyCodes.I, false),
+      O: kb.addKey(Phaser.Input.Keyboard.KeyCodes.O, false),
       E: kb.addKey(Phaser.Input.Keyboard.KeyCodes.E, false),
       C: kb.addKey(Phaser.Input.Keyboard.KeyCodes.C, false),
       SHIFT: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT, false),
@@ -1176,6 +1182,7 @@ export class GameScene extends Phaser.Scene {
         this.lastBlastClientAt = 0;
         this.lastTacticalClientAt = 0;
         this.lastUltimateClientAt = 0;
+        this.lastFinisherClientAt = 0;
         this.hudBridge.onSelfStateUpdate(player);
       }
     });
@@ -1237,6 +1244,7 @@ export class GameScene extends Phaser.Scene {
           this.lastBlastClientAt = 0;
           this.lastTacticalClientAt = 0;
           this.lastUltimateClientAt = 0;
+          this.lastFinisherClientAt = 0;
         }
         const serverMounted = Boolean(p.isMounted && p.equippedMount);
         if (serverMounted !== this.isMounted) {
@@ -2478,6 +2486,313 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private playFinisherSkillVfx(event: AttackBroadcast): void {
+    const cx = event.x;
+    const cy = event.y;
+    const tx = typeof event.targetX === 'number' ? event.targetX : cx + event.facing * 260;
+    const skillDef = CLASS_DEFINITIONS[event.classId].skills.finisher;
+    const chargeMs = skillDef.chargeMs || 1500;
+    const cam = this.cameras.main;
+
+    // ==================== PHASE 1: CAST / MUZZLE (4-FRAME ANIM) ====================
+    if (event.finisherPhase === 'cast') {
+      soundFX.playFinisherCharge();
+
+      // Dramatic dark raid-boss vignette while charging
+      const vignette = this.add
+        .rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0x050814, 0)
+        .setScrollFactor(0)
+        .setDepth(45);
+      this.tweens.add({
+        targets: vignette,
+        alpha: 0.36,
+        duration: 240,
+        hold: Math.max(200, chargeMs - 260),
+        yoyo: true,
+        onComplete: () => vignette.destroy(),
+      });
+
+      const bonusSuffix =
+        event.classId === 'thiet_quyen' && (event.allyBonusPct || 0) > 0
+          ? ` (+${event.allyBonusPct}% ĐỒNG ĐỘI)`
+          : '';
+      const banner = this.add
+        .text(cx, cy - 155, `⚡ TỤ LỰC: ${skillDef.name.toUpperCase()}${bonusSuffix}!`, {
+          fontFamily: '"Segoe UI", sans-serif',
+          fontSize: '16px',
+          fontStyle: 'bold',
+          color: skillDef.color,
+          backgroundColor: 'rgba(12, 10, 22, 0.92)',
+          padding: { x: 12, y: 4 },
+          stroke: '#000',
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5)
+        .setDepth(68);
+      this.tweens.add({
+        targets: banner,
+        y: banner.y - 24,
+        alpha: 0,
+        delay: Math.max(300, chargeMs - 200),
+        duration: 320,
+        onComplete: () => banner.destroy(),
+      });
+
+      if (event.classId === 'thiet_quyen') {
+        // 4-frame Cast animation overhead growing into a colossal Spirit Bomb
+        const castOrb = this.add
+          .sprite(cx, cy - 175, 'tq_fin_cast', 0)
+          .setScale(0.35)
+          .setDepth(56);
+        castOrb.play('anim_tq_fin_cast');
+        this.tweens.add({
+          targets: castOrb,
+          scale: 1.25,
+          y: cy - 205,
+          duration: chargeMs - 60,
+          ease: 'Cubic.easeOut',
+          onComplete: () => castOrb.destroy(),
+        });
+
+        // Converging golden Yuan Qi energy streams from allies & ground into overhead orb!
+        for (const [pid, pVis] of this.playerVisuals.entries()) {
+          if (pid === event.playerId || pVis.mapId !== event.mapId || !pVis.alive) continue;
+          for (let s = 0; s < 4; s++) {
+            this.time.delayedCall(s * 320, () => {
+              if (this.currentMap !== event.mapId) return;
+              const orb = this.add
+                .image(pVis.curX, pVis.curY - 56, 'spark_px')
+                .setTint(0xffe066)
+                .setBlendMode(Phaser.BlendModes.ADD)
+                .setScale(1.4)
+                .setDepth(57);
+              this.tweens.add({
+                targets: orb,
+                x: cx,
+                y: cy - 195,
+                scale: 0.3,
+                alpha: 0.2,
+                duration: 420,
+                ease: 'Quad.easeIn',
+                onComplete: () => orb.destroy(),
+              });
+            });
+          }
+        }
+        // Ambient ground energy rising into the Spirit Bomb
+        for (let k = 0; k < 10; k++) {
+          this.time.delayedCall(k * 140, () => {
+            if (this.currentMap !== event.mapId) return;
+            const spark = this.add
+              .image(cx + Phaser.Math.Between(-170, 170), WORLD_CONFIG.GROUND_Y - 6, 'spark_px')
+              .setTint(k % 2 === 0 ? 0xffe066 : 0xffa94d)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(1.1)
+              .setDepth(55);
+            this.tweens.add({
+              targets: spark,
+              x: cx,
+              y: cy - 195,
+              scale: 0.2,
+              alpha: 0,
+              duration: 460,
+              ease: 'Cubic.easeIn',
+              onComplete: () => spark.destroy(),
+            });
+          });
+        }
+      } else if (event.classId === 'phong_anh') {
+        // 4-frame Cast animation compressed at hero's fingertips
+        const muzzleX = cx + event.facing * 42;
+        const muzzleY = cy - 54;
+        const castFlare = this.add
+          .sprite(muzzleX, muzzleY, 'pa_fin_cast', 0)
+          .setScale(0.32)
+          .setDepth(57);
+        castFlare.play('anim_pa_fin_cast');
+        this.tweens.add({
+          targets: castFlare,
+          scale: 1.05,
+          duration: chargeMs - 50,
+          ease: 'Cubic.easeOut',
+          onComplete: () => castFlare.destroy(),
+        });
+      } else if (event.classId === 'hoa_linh') {
+        // 4-frame Cast phoenix flame vortex swirling inward around caster
+        const castVortex = this.add
+          .sprite(cx, cy - 56, 'hl_fin_cast', 0)
+          .setScale(0.45)
+          .setDepth(56);
+        castVortex.play('anim_hl_fin_cast');
+        this.tweens.add({
+          targets: castVortex,
+          scale: 1.32,
+          angle: 160,
+          duration: chargeMs - 50,
+          ease: 'Cubic.easeIn',
+          onComplete: () => castVortex.destroy(),
+        });
+        this.cameras.main.shake(chargeMs - 100, 0.004);
+      }
+      return;
+    }
+
+    // ==================== PHASE 2 & 3: TRAVEL (4f LOOP) -> IMPACT (6f) ====================
+    soundFX.playFinisherRelease();
+    this.cameras.main.shake(380, 0.016);
+    if (event.playerId === this.selfId) {
+      this.triggerCameraZoomPulse(1.06, 360);
+    }
+
+    if (event.executeBonus) {
+      const execTxt = this.add
+        .text(tx, WORLD_CONFIG.GROUND_Y - 210, '☠️ TRẢM BOSS! ĐÒN KẾT LIỄU! ☠️', {
+          fontFamily: '"Segoe UI", sans-serif',
+          fontSize: '24px',
+          fontStyle: 'bold',
+          color: '#ffe066',
+          backgroundColor: 'rgba(135, 12, 12, 0.92)',
+          padding: { x: 14, y: 5 },
+          stroke: '#000',
+          strokeThickness: 5,
+        })
+        .setOrigin(0.5)
+        .setDepth(72);
+      this.tweens.add({
+        targets: execTxt,
+        y: execTxt.y - 46,
+        alpha: 0,
+        delay: 750,
+        duration: 500,
+        onComplete: () => execTxt.destroy(),
+      });
+    }
+
+    if (event.classId === 'thiet_quyen') {
+      // TRAVEL (4-frame loop): Colossal Spirit Bomb hurling down from sky onto targetX
+      const bomb = this.add
+        .sprite(cx, cy - 205, 'tq_fin_travel', 0)
+        .setScale(1.18)
+        .setDepth(58);
+      bomb.play('anim_tq_fin_travel');
+      this.tweens.add({
+        targets: bomb,
+        x: tx,
+        y: WORLD_CONFIG.GROUND_Y - 72,
+        scale: 1.42,
+        duration: 340,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          bomb.destroy();
+          // IMPACT (6-frame Golden Bagua Explosion)
+          this.cameras.main.shake(340, 0.018);
+          this.spawnGroundCrater(tx);
+          this.spawnGroundCrater(tx - 80);
+          this.spawnGroundCrater(tx + 80);
+          const impact = this.add
+            .sprite(tx, WORLD_CONFIG.GROUND_Y - 78, 'tq_fin_impact', 0)
+            .setScale(1.55)
+            .setDepth(60);
+          impact.play('anim_tq_fin_impact');
+          impact.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => impact.destroy());
+          this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 70, 0xffe066, 30);
+          this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 70, 0xff922b, 20);
+        },
+      });
+    } else if (event.classId === 'phong_anh') {
+      // TRAVEL (4-frame looping double-helix Piercing Cyan Laser Beam across entire screen!)
+      const startX = cx + event.facing * 36;
+      const beamY = cy - 54;
+      const beam = this.add
+        .sprite(startX, beamY, 'pa_fin_travel', 0)
+        .setOrigin(0, 0.5)
+        .setScale(event.facing * 1.48, 0.25)
+        .setDepth(59);
+      beam.play('anim_pa_fin_travel');
+      this.tweens.add({
+        targets: beam,
+        scaleY: 1.22,
+        duration: 90,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          this.tweens.add({
+            targets: beam,
+            scaleY: 0.1,
+            alpha: 0,
+            delay: 460,
+            duration: 210,
+            ease: 'Cubic.easeIn',
+            onComplete: () => beam.destroy(),
+          });
+        },
+      });
+
+      // IMPACT (6-frame piercing exit shockwaves on struck enemies along the beam!)
+      let hitAnyVisual = false;
+      for (const mVis of this.monsterVisuals.values()) {
+        if (!mVis.alive || mVis.mapId !== event.mapId) continue;
+        const inBeam =
+          event.facing === 1
+            ? mVis.sprite.x >= cx - 30 && mVis.sprite.x <= cx + 940
+            : mVis.sprite.x <= cx + 30 && mVis.sprite.x >= cx - 940;
+        if (inBeam) {
+          hitAnyVisual = true;
+          const imp = this.add
+            .sprite(mVis.sprite.x + event.facing * 38, beamY, 'pa_fin_impact', 0)
+            .setFlipX(event.facing === -1)
+            .setScale(1.15)
+            .setDepth(61);
+          imp.play('anim_pa_fin_impact');
+          imp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => imp.destroy());
+          this.spawnBurstParticles(mVis.sprite.x + event.facing * 30, beamY, 0x38d9ff, 18);
+        }
+      }
+      if (!hitAnyVisual) {
+        const impX = cx + event.facing * 420;
+        const imp = this.add
+          .sprite(impX, beamY, 'pa_fin_impact', 0)
+          .setFlipX(event.facing === -1)
+          .setScale(1.15)
+          .setDepth(61);
+        imp.play('anim_pa_fin_impact');
+        imp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => imp.destroy());
+      }
+    } else if (event.classId === 'hoa_linh') {
+      // TRAVEL (4-frame expanding Cataclysmic Phoenix Flame Sphere) -> IMPACT (6-frame Magma Nova)
+      const flash = this.add
+        .rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0xfff3bf, 0.55)
+        .setScrollFactor(0)
+        .setDepth(70);
+      this.tweens.add({ targets: flash, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: () => flash.destroy() });
+
+      const dome = this.add
+        .sprite(cx, cy - 64, 'hl_fin_travel', 0)
+        .setScale(0.32)
+        .setDepth(58);
+      dome.play('anim_hl_fin_travel');
+      this.tweens.add({
+        targets: dome,
+        scale: 1.95,
+        duration: 340,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          dome.destroy();
+          this.spawnGroundCrater(cx);
+          this.spawnGroundCrater(cx - 120);
+          this.spawnGroundCrater(cx + 120);
+          const impact = this.add
+            .sprite(cx, cy - 68, 'hl_fin_impact', 0)
+            .setScale(1.85)
+            .setDepth(60);
+          impact.play('anim_hl_fin_impact');
+          impact.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => impact.destroy());
+          this.spawnBurstParticles(cx, cy - 70, 0xff5722, 34);
+          this.spawnBurstParticles(cx, cy - 70, 0xffe066, 26);
+        },
+      });
+    }
+  }
+
   private handleAttackBroadcast(event: AttackBroadcast): void {
     if (event.mapId !== this.currentMap) return;
     const vis = this.playerVisuals.get(event.playerId);
@@ -2491,6 +2806,10 @@ export class GameScene extends Phaser.Scene {
 
     if (event.skill === 'tactical' || event.skill === 'ultimate') {
       this.playSpecialSkillVfx(event);
+      return;
+    }
+    if (event.skill === 'finisher') {
+      this.playFinisherSkillVfx(event);
       return;
     }
 
@@ -3439,6 +3758,13 @@ export class GameScene extends Phaser.Scene {
         }
         this.tryTriggerSkill('ultimate');
       }
+      if (Phaser.Input.Keyboard.JustDown(this.keys.O) || this.virtualInput.finisherJustPressed) {
+        if (this.isLocalCharging) {
+          this.isLocalCharging = false;
+          gameSocket.setCharging(false);
+        }
+        this.tryTriggerSkill('finisher');
+      }
 
       // E interaction with NPCs/Chest in Làng Linh Thú
       const nearby = this.getNearestVillageTarget();
@@ -3461,6 +3787,7 @@ export class GameScene extends Phaser.Scene {
     this.virtualInput.blastJustPressed = false;
     this.virtualInput.tacticalJustPressed = false;
     this.virtualInput.ultimateJustPressed = false;
+    this.virtualInput.finisherJustPressed = false;
     this.virtualInput.dashJustPressed = false;
     this.virtualInput.interactJustPressed = false;
     this.virtualInput.mountJustPressed = false;
@@ -3732,6 +4059,50 @@ export class GameScene extends Phaser.Scene {
     const now = performance.now();
     const skillDef = CLASS_DEFINITIONS[this.selfPlayer.classId].skills[skill];
     const locked = this.getLockedTarget();
+
+    if (skill === 'finisher') {
+      const mpCost = skillDef.mpCost || 75;
+      const elapsed = now - this.lastFinisherClientAt;
+      if (elapsed < skillDef.cooldownMs) {
+        const rem = ((skillDef.cooldownMs - elapsed) / 1000).toFixed(1);
+        const cdTip = this.add
+          .text(this.localX, this.localY - 122, `Tuyệt Kỹ Trảm Boss đang hồi (${rem}s)`, {
+            fontFamily: '"Segoe UI", sans-serif',
+            fontSize: '12px',
+            fontStyle: 'bold',
+            color: '#ffd43b',
+            stroke: '#000',
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5)
+          .setDepth(65);
+        this.tweens.add({ targets: cdTip, y: cdTip.y - 26, alpha: 0, duration: 650, onComplete: () => cdTip.destroy() });
+        return false;
+      }
+      if ((this.selfPlayer.mp ?? 100) < mpCost) {
+        const warn = this.add
+          .text(this.localX, this.localY - 122, `Cần ${mpCost} KI để tụ Tuyệt Kỹ Trảm Boss! Giữ [C] gồng khí`, {
+            fontFamily: '"Segoe UI", sans-serif',
+            fontSize: '12px',
+            fontStyle: 'bold',
+            color: '#74c0fc',
+            stroke: '#000',
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5)
+          .setDepth(65);
+        this.tweens.add({ targets: warn, y: warn.y - 30, alpha: 0, duration: 950, onComplete: () => warn.destroy() });
+        return false;
+      }
+      this.lastFinisherClientAt = now;
+      this.hudBridge.onCooldownTrigger('finisher', skillDef.cooldownMs);
+      this.localAttackAnim = 'blast';
+      this.localAttackUntil = this.time.now + (skillDef.chargeMs || 1500) + 450;
+      const aimX = locked ? Math.round(locked.x) : Math.round(this.localX + this.localFacing * 260);
+      const aimY = locked ? Math.round(locked.y) : WORLD_CONFIG.GROUND_Y;
+      gameSocket.sendAttack({ skill: 'finisher', facing: this.localFacing, targetX: aimX, targetY: aimY });
+      return true;
+    }
 
     if (skill === 'tactical' || skill === 'ultimate') {
       const mpCost = skillDef.mpCost || 24;

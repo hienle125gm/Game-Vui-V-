@@ -27,7 +27,7 @@ export type MonsterTypeId =
   | 'dt_ve_binh'
   | 'dt_boss_chien_than';
 
-export type SkillType = 'punch' | 'blast' | 'tactical' | 'ultimate';
+export type SkillType = 'punch' | 'blast' | 'tactical' | 'ultimate' | 'finisher';
 
 export type StatUpgradeType = 'hp' | 'punch' | 'blast' | 'speed';
 
@@ -1692,10 +1692,11 @@ export function getLevelBreakthroughCost(level: number): number {
 
 export interface SkillDefinition {
   id: SkillType;
-  key: 'J' | 'K' | 'U' | 'I';
+  key: 'J' | 'K' | 'U' | 'I' | 'O';
   name: string;
   damage: number;
   cooldownMs: number;
+  chargeMs?: number;
   mpCost?: number;
   iconPath?: string;
   range: number;
@@ -1717,6 +1718,7 @@ export interface ClassDefinition {
     blast: SkillDefinition;
     tactical: SkillDefinition;
     ultimate: SkillDefinition;
+    finisher: SkillDefinition;
   };
 }
 
@@ -1799,6 +1801,17 @@ export const CLASS_DEFINITIONS: Record<MartialClassId, ClassDefinition> = {
         range: 340,
         color: '#ff922b',
       },
+      finisher: {
+        id: 'finisher',
+        key: 'O',
+        name: 'Vạn Vật Quy Nguyên',
+        damage: 260,
+        cooldownMs: 45000,
+        chargeMs: 1800,
+        mpCost: 80,
+        range: 340,
+        color: '#ffd43b',
+      },
     },
   },
   phong_anh: {
@@ -1852,6 +1865,17 @@ export const CLASS_DEFINITIONS: Record<MartialClassId, ClassDefinition> = {
         range: 300,
         color: '#51cf66',
       },
+      finisher: {
+        id: 'finisher',
+        key: 'O',
+        name: 'Phá Thiên Cực Quang',
+        damage: 235,
+        cooldownMs: 40000,
+        chargeMs: 1100,
+        mpCost: 75,
+        range: 920,
+        color: '#38d9ff',
+      },
     },
   },
   hoa_linh: {
@@ -1904,6 +1928,17 @@ export const CLASS_DEFINITIONS: Record<MartialClassId, ClassDefinition> = {
         iconPath: '/assets/skills_v2/icon_hl_i.png',
         range: 360,
         color: '#ff3b5c',
+      },
+      finisher: {
+        id: 'finisher',
+        key: 'O',
+        name: 'Phần Tâm Tự Bạo',
+        damage: 340,
+        cooldownMs: 55000,
+        chargeMs: 1500,
+        mpCost: 60,
+        range: 420,
+        color: '#ff5722',
       },
     },
   },
@@ -2506,6 +2541,9 @@ export interface AttackBroadcast {
   skill: SkillType;
   skillLevel: number;
   comboStep?: 1 | 2 | 3;
+  finisherPhase?: 'cast' | 'release';
+  allyBonusPct?: number;
+  executeBonus?: boolean;
   x: number;
   y: number;
   fromX?: number;
