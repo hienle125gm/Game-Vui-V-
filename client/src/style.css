@@ -2393,8 +2393,8 @@ body.touch-mode .hud-bottom-right {
 }
 
 .dlg-choices {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin-top: 2px;
 }
@@ -2402,15 +2402,15 @@ body.touch-mode .hud-bottom-right {
 .dlg-choice-btn {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 8px 12px;
+  padding: 7px 10px;
   border-radius: 9px;
   border: 1.5px solid #3c5470;
   background: linear-gradient(180deg, rgba(28, 42, 62, 0.94), rgba(18, 28, 44, 0.96));
   color: #f1f3f5;
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.1s ease, border-color 0.14s ease, background 0.14s ease;

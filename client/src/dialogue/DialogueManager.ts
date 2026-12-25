@@ -403,7 +403,11 @@ export class DialogueManager {
 
     if (opensModal || !nextId || !this.currentNodes[nextId]) {
       this.close();
-      this.triggerEvents(events);
+      if (events) {
+        for (const ev of events) {
+          if (ev.type !== 'set_flag') this.callbacks.onEvent(ev);
+        }
+      }
       return;
     }
 
