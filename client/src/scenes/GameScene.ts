@@ -2256,7 +2256,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 60, 0xffb300, 18);
     } else if (event.classId === 'phong_anh' && event.skill === 'tactical') {
-      // [U] THUẤN BỘ ẢO ẢNH — Instant blink + airy cyan afterimages + crescent slash
+      // [U] THUẤN BỘ ẢO ẢNH — Instant blink + rich cyan afterimages + crescent slash + 3s Stun!
       soundFX.playDash();
       if (event.playerId === this.selfId) {
         this.localX = event.x;
@@ -2271,8 +2271,8 @@ export class GameScene extends Phaser.Scene {
           .image(gx, cy, texKey)
           .setOrigin(0.5, 0.97)
           .setScale(0.26 * (cx >= startX ? 1 : -1), 0.26)
-          .setTint(0x66f0ff)
-          .setAlpha(0.54 - i * 0.1)
+          .setTint(0x38d9ff)
+          .setAlpha(0.64 - i * 0.1)
           .setDepth(48);
         this.tweens.add({ targets: ghost, alpha: 0, duration: 300 + i * 50, onComplete: () => ghost.destroy() });
       }
@@ -2280,9 +2280,10 @@ export class GameScene extends Phaser.Scene {
         const slash = this.add
           .image(tx, cy - 54, 'vfx_pa_crescent')
           .setFlipX(event.facing === -1)
-          .setBlendMode(Phaser.BlendModes.SCREEN)
+          .setBlendMode(Phaser.BlendModes.NORMAL)
+          .setTint(0x66ecff)
           .setScale(0.3)
-          .setAlpha(0.88)
+          .setAlpha(0.94)
           .setDepth(56);
         this.tweens.add({
           targets: slash,
@@ -2296,17 +2297,56 @@ export class GameScene extends Phaser.Scene {
           },
         });
       }
+      // Show 3s Stun callout + orbiting stars on struck monsters within slash radius
+      for (const mVis of this.monsterVisuals.values()) {
+        if (!mVis.alive || mVis.mapId !== event.mapId) continue;
+        if (Math.abs(mVis.sprite.x - tx) <= 135) {
+          const stunLbl = this.add
+            .text(mVis.sprite.x, mVis.sprite.y - 115, '⚡ CHOÁNG 3s!', {
+              fontFamily: '"Segoe UI", sans-serif',
+              fontSize: '13px',
+              fontStyle: 'bold',
+              color: '#66f0ff',
+              stroke: '#001a2c',
+              strokeThickness: 4,
+            })
+            .setOrigin(0.5)
+            .setDepth(64);
+          this.tweens.add({ targets: stunLbl, y: stunLbl.y - 26, alpha: 0, delay: 900, duration: 400, onComplete: () => stunLbl.destroy() });
+          if (this.textures.exists('vfx_stun_stars_hd')) {
+            const stars = this.add
+              .image(mVis.sprite.x, mVis.sprite.y - 95, 'vfx_stun_stars_hd')
+              .setScale(0.34)
+              .setDepth(59);
+            this.tweens.add({
+              targets: stars,
+              angle: 360,
+              repeat: 3,
+              duration: 750,
+              onUpdate: () => {
+                if (mVis.alive && mVis.sprite.active) {
+                  stars.setPosition(mVis.sprite.x, mVis.sprite.y - 95);
+                } else {
+                  stars.setVisible(false);
+                }
+              },
+              onComplete: () => stars.destroy(),
+            });
+          }
+        }
+      }
       this.cameras.main.shake(110, 0.006);
-      this.spawnBurstParticles(tx, cy - 52, 0x38d9ff, 14);
+      this.spawnBurstParticles(tx, cy - 52, 0x38d9ff, 16);
     } else if (event.classId === 'phong_anh' && event.skill === 'ultimate') {
-      // [I] VẠN KIẾM QUY TÔNG — Instant Sky Ring + 12 luminous Spirit Swords (0ms start!)
+      // [I] VẠN KIẾM QUY TÔNG — Instant Sky Ring + 12 vivid cyan Spirit Swords (+20% deeper!)
       soundFX.playMegaExplosion();
       if (this.textures.exists('vfx_pa_ring')) {
         const ring = this.add
           .image(tx, 148, 'vfx_pa_ring')
-          .setBlendMode(Phaser.BlendModes.SCREEN)
+          .setBlendMode(Phaser.BlendModes.NORMAL)
+          .setTint(0x5ce1ff)
           .setScale(0.24, 0.09)
-          .setAlpha(0.84)
+          .setAlpha(0.9)
           .setDepth(52);
         this.tweens.add({
           targets: ring,
@@ -2333,10 +2373,11 @@ export class GameScene extends Phaser.Scene {
             const landX = tx + Phaser.Math.Between(-210, 210);
             const sword = this.add
               .image(landX - 70, 136 + Phaser.Math.Between(-20, 20), 'vfx_pa_sword')
-              .setBlendMode(Phaser.BlendModes.SCREEN)
+              .setBlendMode(Phaser.BlendModes.NORMAL)
+              .setTint(0x66ecff)
               .setScale(0.34)
               .setAngle(-18)
-              .setAlpha(0.92)
+              .setAlpha(0.95)
               .setDepth(55);
             this.tweens.add({
               targets: sword,
@@ -2345,7 +2386,7 @@ export class GameScene extends Phaser.Scene {
               duration: 175,
               ease: 'Quad.easeIn',
               onComplete: () => {
-                this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 12, 0x38d9ff, 5);
+                this.spawnBurstParticles(landX, WORLD_CONFIG.GROUND_Y - 12, 0x38d9ff, 6);
                 this.tweens.add({ targets: sword, alpha: 0, scaleY: 0.16, duration: 180, onComplete: () => sword.destroy() });
               },
             });

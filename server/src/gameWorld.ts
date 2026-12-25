@@ -1962,7 +1962,10 @@ export class GameWorld {
           if (!m.alive || m.mapId !== player.mapId) continue;
           if (Math.abs(m.x - centerX) <= radius) {
             this.damageMonster(m, player, dmg, 'blast', 5);
-            if (stunMs > 0) m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + stunMs);
+            if (stunMs > 0) {
+              m.hitStunUntil = Math.max(m.hitStunUntil, Date.now() + stunMs);
+              m.state = 'hit';
+            }
             if (knockPx > 0) {
               const dir = m.x >= centerX ? 1 : -1;
               m.x = Math.max(120, Math.min(mapW - 120, m.x + dir * knockPx));
@@ -2010,7 +2013,7 @@ export class GameWorld {
       }
       player.x = bestX;
       player.facing = targetX >= player.x ? 1 : -1;
-      dealAoE(targetX, 130, Math.round(baseDmg * 1.9), 400, 0, true);
+      dealAoE(targetX, 130, Math.round(baseDmg * 1.9), 3000, 0, true);
     } else if (player.classId === 'phong_anh' && skillType === 'ultimate') {
       // [I] Vạn Kiếm Quy Tông: 5 rapid sword-rain bursts over 2.0s!
       const zoneX = Math.max(120, Math.min(mapW - 120, targetX));
@@ -2245,7 +2248,7 @@ export class GameWorld {
     const minX = monster.mapId === 'map_thien_tien_dao' ? THAN_TIEN_DAO_CONFIG.SAFE_ZONE_MAX_X + 40 : 120;
     monster.x = Math.max(minX, Math.min(mapW - 120, monster.x + pushDir * kb));
     if (!isBoss) {
-      monster.hitStunUntil = now + (skill === 'blast' ? 210 : 160);
+      monster.hitStunUntil = Math.max(monster.hitStunUntil, now + (skill === 'blast' ? 210 : 160));
       monster.state = 'hit';
       monster.facing = -pushDir as 1 | -1;
     }
