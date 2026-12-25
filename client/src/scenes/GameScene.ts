@@ -2200,9 +2200,9 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('vfx_tq_shield')) {
         const burst = this.add
           .image(cx, cy - 52, 'vfx_tq_shield')
-          .setTint(0xffb703)
+          .setTint(0xffd43b)
           .setScale(0.18)
-          .setAlpha(0.98)
+          .setAlpha(0.76)
           .setDepth(54);
         this.tweens.add({ targets: burst, scale: 0.64, angle: 60, alpha: 0, duration: 500, ease: 'Cubic.easeOut', onComplete: () => burst.destroy() });
       }
@@ -2220,9 +2220,9 @@ export class GameScene extends Phaser.Scene {
           .image(tx, WORLD_CONFIG.GROUND_Y + 12, 'vfx_tq_lion')
           .setOrigin(0.5, 0.92)
           .setFlipX(event.facing === -1)
-          .setTint(0xffaa00)
+          .setTint(0xffcc33)
           .setScale(0.28)
-          .setAlpha(0.98)
+          .setAlpha(0.78)
           .setDepth(56);
         this.tweens.add({
           targets: lion,
@@ -2247,7 +2247,7 @@ export class GameScene extends Phaser.Scene {
       this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 70, 0xff9f1c, 34);
       this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 40, 0xe8590c, 24);
     } else if (event.classId === 'phong_anh' && event.skill === 'tactical') {
-      // [U] THUẤN BỘ ẢO ẢNH — Blink behind target + 3 cyan afterimages + blazing crescent slash!
+      // [U] THUẤN BỘ Ảo ẢNH — Blink behind target + 3 cyan afterimages + blazing crescent slash!
       soundFX.playDash();
       if (event.playerId === this.selfId) {
         this.localX = event.x;
@@ -2262,8 +2262,8 @@ export class GameScene extends Phaser.Scene {
           .image(gx, cy, texKey)
           .setOrigin(0.5, 0.97)
           .setScale(0.26 * (cx >= startX ? 1 : -1), 0.26)
-          .setTint(0x00b4d8)
-          .setAlpha(0.78 - i * 0.14)
+          .setTint(0x38d9ff)
+          .setAlpha(0.62 - i * 0.12)
           .setDepth(48);
         this.tweens.add({ targets: ghost, alpha: 0, duration: 380 + i * 70, onComplete: () => ghost.destroy() });
       }
@@ -2271,9 +2271,9 @@ export class GameScene extends Phaser.Scene {
         const slash = this.add
           .image(tx, cy - 54, 'vfx_pa_crescent')
           .setFlipX(event.facing === -1)
-          .setTint(0x00d9ff)
+          .setTint(0x48e5ff)
           .setScale(0.28)
-          .setAlpha(0.98)
+          .setAlpha(0.8)
           .setDepth(56);
         this.tweens.add({
           targets: slash,
@@ -2296,9 +2296,9 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('vfx_pa_ring')) {
         const ring = this.add
           .image(tx, 145, 'vfx_pa_ring')
-          .setTint(0x00d9b8)
+          .setTint(0x38e8c6)
           .setScale(0.12, 0.05)
-          .setAlpha(0.96)
+          .setAlpha(0.76)
           .setDepth(52);
         this.tweens.add({
           targets: ring,
@@ -2325,10 +2325,10 @@ export class GameScene extends Phaser.Scene {
             const landX = tx + Phaser.Math.Between(-220, 220);
             const sword = this.add
               .image(landX - 75, 130 + Phaser.Math.Between(-25, 25), 'vfx_pa_sword')
-              .setTint(0x00e5c0)
+              .setTint(0x48f0d0)
               .setScale(0.35)
               .setAngle(-18)
-              .setAlpha(1)
+              .setAlpha(0.84)
               .setDepth(55);
             this.tweens.add({
               targets: sword,
@@ -2352,9 +2352,9 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('vfx_hl_lotus')) {
         const lotus = this.add
           .image(cx, cy - 42, 'vfx_hl_lotus')
-          .setTint(0xff4d00)
+          .setTint(0xff6b2b)
           .setScale(0.16)
-          .setAlpha(0.98)
+          .setAlpha(0.78)
           .setDepth(55);
         this.tweens.add({
           targets: lotus,
@@ -2376,9 +2376,9 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('vfx_pa_ring')) {
         const skyVortex = this.add
           .image(tx - 90, 118, 'vfx_pa_ring')
-          .setTint(0xe02800)
+          .setTint(0xff592b)
           .setScale(0.15, 0.06)
-          .setAlpha(0.95)
+          .setAlpha(0.74)
           .setDepth(52);
         this.tweens.add({
           targets: skyVortex,
@@ -2398,9 +2398,9 @@ export class GameScene extends Phaser.Scene {
           const landX = tx + ox;
           const meteor = this.add
             .image(landX - 190, 95, 'vfx_hl_meteor')
-            .setTint(0xff4500)
+            .setTint(0xff6b2b)
             .setScale(0.46)
-            .setAlpha(1)
+            .setAlpha(0.84)
             .setDepth(56);
           this.tweens.add({
             targets: meteor,
@@ -2418,9 +2418,9 @@ export class GameScene extends Phaser.Scene {
               if (this.textures.exists('vfx_hl_lotus')) {
                 const boom = this.add
                   .image(landX, WORLD_CONFIG.GROUND_Y - 30, 'vfx_hl_lotus')
-                  .setTint(0xff3b00)
+                  .setTint(0xff6b2b)
                   .setScale(0.26)
-                  .setAlpha(0.96)
+                  .setAlpha(0.78)
                   .setDepth(55);
                 this.tweens.add({ targets: boom, scale: 0.76, alpha: 0, duration: 380, onComplete: () => boom.destroy() });
               }
@@ -2483,7 +2483,7 @@ export class GameScene extends Phaser.Scene {
         .setFlipX(event.facing === -1)
         .setBlendMode(Phaser.BlendModes.SCREEN)
         .setScale(targetScale * 0.38)
-        .setAlpha(isMax ? 0.96 : 0.92)
+        .setAlpha(isMax ? 0.88 : 0.84)
         .setDepth(50);
 
       this.tweens.add({
@@ -3906,9 +3906,9 @@ export class GameScene extends Phaser.Scene {
         if (!vis.shieldSprite || !vis.shieldSprite.active) {
           vis.shieldSprite = this.add
             .image(riderX, riderY - 52, 'vfx_tq_shield')
-            .setTint(0xffb703)
+            .setTint(0xffd43b)
             .setScale(0.36)
-            .setAlpha(0.92)
+            .setAlpha(0.72)
             .setDepth(52);
         }
         vis.shieldSprite
