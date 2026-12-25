@@ -2205,21 +2205,22 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: titleBanner, y: titleBanner.y - 26, alpha: 0, delay: 560, duration: 360, onComplete: () => titleBanner.destroy() });
 
     if (event.classId === 'thiet_quyen' && event.skill === 'tactical') {
-      // [U] KIM CANG HỘ THỂ — Balanced radiant golden Vajra Shield burst
+      // [U] KIM CANG HỘ THỂ — Rich golden Vajra Shield burst (+20% deeper gold on daylight maps)
       soundFX.playLevelUp();
       this.cameras.main.shake(90, 0.004);
       if (this.textures.exists('vfx_tq_shield')) {
         const burst = this.add
           .image(cx, cy - 52, 'vfx_tq_shield')
-          .setBlendMode(Phaser.BlendModes.SCREEN)
+          .setBlendMode(Phaser.BlendModes.NORMAL)
+          .setTint(0xffe082)
           .setScale(0.2)
-          .setAlpha(0.86)
+          .setAlpha(0.92)
           .setDepth(54);
         this.tweens.add({ targets: burst, scale: 0.62, angle: 55, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => burst.destroy() });
       }
-      this.spawnBurstParticles(cx, cy - 52, 0xffd43b, 14);
+      this.spawnBurstParticles(cx, cy - 52, 0xffc107, 16);
     } else if (event.classId === 'thiet_quyen' && event.skill === 'ultimate') {
-      // [I] ĐỊA LIỆT SƯ TỬ HỐNG — Crisp instant Golden Spectral Lion Roar (zero hitch!)
+      // [I] ĐỊA LIỆT SƯ TỬ HỐNG — Crisp instant Golden Spectral Lion Roar (+20% deeper amber-gold!)
       soundFX.playMegaExplosion();
       this.cameras.main.shake(220, 0.01);
       this.spawnGroundCrater(tx);
@@ -2228,9 +2229,10 @@ export class GameScene extends Phaser.Scene {
           .image(tx, WORLD_CONFIG.GROUND_Y + 10, 'vfx_tq_lion')
           .setOrigin(0.5, 0.92)
           .setFlipX(event.facing === -1)
-          .setBlendMode(Phaser.BlendModes.SCREEN)
+          .setBlendMode(Phaser.BlendModes.NORMAL)
+          .setTint(0xffdc73)
           .setScale(0.32)
-          .setAlpha(0.88)
+          .setAlpha(0.94)
           .setDepth(56);
         this.tweens.add({
           targets: lion,
@@ -2252,7 +2254,7 @@ export class GameScene extends Phaser.Scene {
           },
         });
       }
-      this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 60, 0xffd43b, 16);
+      this.spawnBurstParticles(tx, WORLD_CONFIG.GROUND_Y - 60, 0xffb300, 18);
     } else if (event.classId === 'phong_anh' && event.skill === 'tactical') {
       // [U] THUẤN BỘ ẢO ẢNH — Instant blink + airy cyan afterimages + crescent slash
       soundFX.playDash();
@@ -3935,9 +3937,10 @@ export class GameScene extends Phaser.Scene {
         if (!vis.shieldSprite || !vis.shieldSprite.active) {
           vis.shieldSprite = this.add
             .image(riderX, riderY - 52, 'vfx_tq_shield')
-            .setBlendMode(Phaser.BlendModes.SCREEN)
+            .setBlendMode(Phaser.BlendModes.NORMAL)
+            .setTint(0xffe082)
             .setScale(0.36)
-            .setAlpha(0.82)
+            .setAlpha(0.84)
             .setDepth(52);
         }
         vis.shieldSprite
