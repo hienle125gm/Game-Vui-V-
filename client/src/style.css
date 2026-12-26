@@ -2533,6 +2533,7 @@ body.touch-mode .hud-bottom-right {
 
 /* ==================== SHOP CLASS & SLOT CATEGORY FILTERS ==================== */
 .shop-filter-wrap {
+  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2580,6 +2581,7 @@ body.touch-mode .hud-bottom-right {
 }
 
 .shop-section-header {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
