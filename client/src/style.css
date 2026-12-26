@@ -2530,3 +2530,78 @@ body.touch-mode .hud-bottom-right {
     padding: 7px 10px;
   }
 }
+
+/* ==================== SHOP CLASS & SLOT CATEGORY FILTERS ==================== */
+.shop-filter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(10, 17, 28, 0.9);
+  border: 1px solid #354c66;
+  margin-bottom: 4px;
+}
+
+.shop-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shop-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #3c5470;
+  background: rgba(24, 36, 54, 0.92);
+  color: #ced4da;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.shop-pill:hover {
+  border-color: #ffd43b;
+  color: #fff3bf;
+}
+
+.shop-class-pill.active {
+  border-color: #ffd43b;
+  background: linear-gradient(180deg, rgba(112, 74, 16, 0.95), rgba(68, 44, 10, 0.95));
+  color: #ffe066;
+  box-shadow: 0 0 10px rgba(255, 212, 59, 0.35);
+}
+
+.shop-slot-pill.active {
+  border-color: #38d9ff;
+  background: linear-gradient(180deg, rgba(16, 64, 96, 0.95), rgba(10, 40, 64, 0.95));
+  color: #a5f3fc;
+}
+
+.shop-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  margin-top: 4px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(212, 163, 75, 0.2), rgba(212, 163, 75, 0.04));
+  border-left: 3px solid #ffd43b;
+  color: #ffe066;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+}
+
+.shop-section-count {
+  font-size: 11px;
+  color: #adb5bd;
+  font-weight: 700;
+}
+
+.shop-item-tier9 {
+  border-color: #ffd43b !important;
+  box-shadow: 0 0 14px rgba(255, 212, 59, 0.28), inset 0 0 12px rgba(255, 212, 59, 0.08);
+  background: linear-gradient(180deg, rgba(44, 32, 14, 0.92), rgba(20, 16, 12, 0.96)) !important;
+}

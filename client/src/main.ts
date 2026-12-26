@@ -1014,69 +1014,162 @@ function openQuestModal(): void {
   questModal.classList.remove('hidden');
 }
 
-// --- 3. Shop & Inventory Modal (4 Slots + SVG Icons!) ---
+let shopFilterClass: MartialClassId | 'common' = 'thiet_quyen';
+let shopFilterSlot: 'all' | 'weapon' | 'armor' | 'pants' | 'head' = 'all';
+
+function getWeaponCategoryLabel(cls: MartialClassId | 'common'): string {
+  if (cls === 'thiet_quyen') return '🥊 Găng Tay / Vũ Khí';
+  if (cls === 'phong_anh') return '🗡️ Kiếm / Vũ Khí';
+  if (cls === 'hoa_linh') return '🔥 Quyền Sáo / Vũ Khí';
+  return '⚔️ Vũ Khí Chung';
+}
+
+// --- 3. Shop & Inventory Modal (Sorted by Class & Slot Category!) ---
 function renderShopModal(force = false): void {
   if (!latestSelfPlayer) return;
   const p = latestSelfPlayer;
   const buffSecKey = p.buffAtkUntil && p.buffAtkUntil > Date.now() ? Math.ceil((p.buffAtkUntil - Date.now()) / 1000) : 0;
-  const key = `${shopActiveTab}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.equippedPants}|${p.equippedHead}|${p.inventory.join(',')}|${JSON.stringify(p.eventItems || {})}|${p.bonusEventHp || 0}|${p.bonusEventAtk || 0}|${buffSecKey}`;
+  const key = `${shopActiveTab}|${shopFilterClass}|${shopFilterSlot}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.equippedPants}|${p.equippedHead}|${p.inventory.join(',')}|${JSON.stringify(p.eventItems || {})}|${p.bonusEventHp || 0}|${p.bonusEventAtk || 0}|${buffSecKey}`;
   if (!force && key === lastShopRenderKey) return;
   lastShopRenderKey = key;
 
-  shopGoldSubtitle.textContent = `Vàng hiện có: ${p.gold} 🪙 • Trang bị Áo, Quần, Mũ & Kiếm sẽ hiển thị trực tiếp lên nhân vật!`;
+  shopGoldSubtitle.textContent = `Vàng hiện có: ${p.gold.toLocaleString('vi-VN')} 🪙 • Chọn Phái & Loại Trang Bị để lọc nhanh — mặc Bậc 9 biến hình Thần Trang!`;
   tabShop.classList.toggle('active', shopActiveTab === 'shop');
   tabBag.classList.toggle('active', shopActiveTab === 'bag');
   shopContent.classList.toggle('hidden', shopActiveTab !== 'shop');
   bagContent.classList.toggle('hidden', shopActiveTab !== 'bag');
 
   const slotNames: Record<string, string> = {
+    weapon: shopFilterClass === 'thiet_quyen' ? 'Găng Tay' : shopFilterClass === 'phong_anh' ? 'Kiếm' : shopFilterClass === 'hoa_linh' ? 'Quyền Sáo' : 'Vũ Khí',
     armor: 'Áo Giáp',
     pants: 'Quần',
     head: 'Mũ / Phụ Kiện',
-    weapon: 'Vũ Khí',
   };
 
   if (shopActiveTab === 'shop') {
     shopContent.innerHTML = '';
-    const newHighTierItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => (it.gearTier || 0) >= 5);
-    const classItems = Object.values(EQUIPMENT_DEFINITIONS).filter(
-      (it) => (it.gearTier || 0) < 5 && (!it.classId || it.classId === p.classId)
-    );
-    const otherItems = Object.values(EQUIPMENT_DEFINITIONS).filter(
-      (it) => (it.gearTier || 0) < 5 && it.classId && it.classId !== p.classId
-    );
-    const orderedItems = [...newHighTierItems, ...classItems, ...otherItems];
-    for (const item of orderedItems) {
-      const canBuy = p.gold >= item.price;
-      const isOwnClass = !item.classId || item.classId === p.classId;
-      const card = document.createElement('div');
-      card.className = 'upgrade-item shop-item-card';
-      if (!isOwnClass) card.style.opacity = '0.72';
-      const stats: string[] = [];
-      if (item.bonusHp) stats.push(`+${item.bonusHp} HP`);
-      if (item.bonusDef) stats.push(`+${item.bonusDef} Giáp`);
-      if (item.bonusAtk) stats.push(`+${item.bonusAtk} Công`);
-      if (item.bonusSpeed) stats.push(`+${item.bonusSpeed} Tốc độ`);
 
-      card.innerHTML = `
-        <div class="shop-item-row">
-          <img class="shop-item-icon" src="${getEquipmentIconUrl(item.id)}" alt="${item.name}" />
-          <div class="shop-item-meta">
-            <div class="upgrade-item-top">
-              <span class="upgrade-item-name" style="color:${item.color}">${item.name}</span>
-              <span class="upgrade-item-lv">${item.gearTier ? `Cấp ${item.gearTier} • ` : ''}${slotNames[item.slot]}</span>
+    // 1. Class Selector Bar + 2. Slot Category Filter Bar
+    const filterWrap = document.createElement('div');
+    filterWrap.className = 'shop-filter-wrap';
+    const classTabs: Array<{ id: MartialClassId | 'common'; label: string }> = [
+      { id: 'thiet_quyen', label: `🥊 Thiết Quyền${p.classId === 'thiet_quyen' ? ' ★' : ''}` },
+      { id: 'phong_anh', label: `🌪️ Phong Ảnh${p.classId === 'phong_anh' ? ' ★' : ''}` },
+      { id: 'hoa_linh', label: `🔥 Hỏa Linh${p.classId === 'hoa_linh' ? ' ★' : ''}` },
+      { id: 'common', label: '🌟 Thần Trang Chung' },
+    ];
+    const slotTabs: Array<{ id: 'all' | 'weapon' | 'armor' | 'pants' | 'head'; label: string }> = [
+      { id: 'all', label: '📦 Tất Cả' },
+      { id: 'weapon', label: getWeaponCategoryLabel(shopFilterClass) },
+      { id: 'armor', label: '🛡️ Áo Giáp' },
+      { id: 'pants', label: '👖 Quần' },
+      { id: 'head', label: '👑 Mũ / Đầu' },
+    ];
+    filterWrap.innerHTML = `
+      <div class="shop-filter-row">
+        ${classTabs
+          .map(
+            (ct) =>
+              `<button type="button" class="shop-pill shop-class-pill ${shopFilterClass === ct.id ? 'active' : ''}" data-cls="${ct.id}">${ct.label}</button>`
+          )
+          .join('')}
+      </div>
+      <div class="shop-filter-row">
+        ${slotTabs
+          .map(
+            (st) =>
+              `<button type="button" class="shop-pill shop-slot-pill ${shopFilterSlot === st.id ? 'active' : ''}" data-slot="${st.id}">${st.label}</button>`
+          )
+          .join('')}
+      </div>
+    `;
+    filterWrap.querySelectorAll('.shop-class-pill').forEach((b) => {
+      b.addEventListener('click', () => {
+        shopFilterClass = (b as HTMLElement).dataset.cls as MartialClassId | 'common';
+        renderShopModal(true);
+      });
+    });
+    filterWrap.querySelectorAll('.shop-slot-pill').forEach((b) => {
+      b.addEventListener('click', () => {
+        shopFilterSlot = (b as HTMLElement).dataset.slot as 'all' | 'weapon' | 'armor' | 'pants' | 'head';
+        renderShopModal(true);
+      });
+    });
+    shopContent.appendChild(filterWrap);
+
+    // Filter items by selected class & slot
+    const allItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => {
+      if (shopFilterClass === 'common') return !it.classId;
+      return it.classId === shopFilterClass;
+    });
+
+    const slotOrder: Array<'weapon' | 'armor' | 'pants' | 'head'> =
+      shopFilterSlot === 'all' ? ['weapon', 'armor', 'pants', 'head'] : [shopFilterSlot];
+
+    const slotHeaders: Record<'weapon' | 'armor' | 'pants' | 'head', string> = {
+      weapon: getWeaponCategoryLabel(shopFilterClass),
+      armor: '🛡️ ÁO GIÁP / CHIẾN BÀO',
+      pants: '👖 QUẦN / CHIẾN KHỐ',
+      head: '👑 MŨ / VƯƠNG MIỆN / PHỤ KIỆN ĐẦU',
+    };
+
+    let shownCount = 0;
+    for (const slotKey of slotOrder) {
+      const groupItems = allItems
+        .filter((it) => it.slot === slotKey)
+        .sort((a, b) => (b.gearTier || 0) - (a.gearTier || 0) || b.price - a.price);
+      if (groupItems.length === 0) continue;
+
+      const secHeader = document.createElement('div');
+      secHeader.className = 'shop-section-header';
+      secHeader.innerHTML = `<span>${slotHeaders[slotKey]}</span><span class="shop-section-count">${groupItems.length} món</span>`;
+      shopContent.appendChild(secHeader);
+
+      for (const item of groupItems) {
+        shownCount++;
+        const canBuy = p.gold >= item.price;
+        const isT9 = (item.gearTier || 0) >= 9;
+        const card = document.createElement('div');
+        card.className = `upgrade-item shop-item-card${isT9 ? ' shop-item-tier9' : ''}`;
+        const stats: string[] = [];
+        if (item.bonusHp) stats.push(`+${item.bonusHp} HP`);
+        if (item.bonusDef) stats.push(`+${item.bonusDef} Giáp`);
+        if (item.bonusAtk) stats.push(`+${item.bonusAtk} Công`);
+        if (item.bonusSpeed) stats.push(`+${item.bonusSpeed} Tốc độ`);
+
+        const tierLabel = isT9
+          ? '⭐ BẬC 9 CHÍ TÔN'
+          : item.gearTier
+            ? `Bậc ${item.gearTier}`
+            : 'Cơ bản';
+
+        card.innerHTML = `
+          <div class="shop-item-row">
+            <img class="shop-item-icon" src="${getEquipmentIconUrl(item.id)}" alt="${item.name}" />
+            <div class="shop-item-meta">
+              <div class="upgrade-item-top">
+                <span class="upgrade-item-name" style="color:${item.color}">${item.name}</span>
+                <span class="upgrade-item-lv" style="${isT9 ? 'background:rgba(255,212,59,0.22);border-color:#ffd43b;color:#ffe066;' : ''}">${tierLabel} • ${slotNames[item.slot]}</span>
+              </div>
+              <div class="upgrade-item-bonus">${stats.join(' • ')}</div>
+              <div class="upgrade-item-desc">${item.description}</div>
             </div>
-            <div class="upgrade-item-bonus">${stats.join(' • ')}</div>
-            <div class="upgrade-item-desc">${item.description}</div>
           </div>
-        </div>
-        <button type="button" class="btn-upgrade-stat" ${canBuy ? '' : 'disabled'}>
-          Mua (${item.price} Vàng 🪙)
-        </button>
-      `;
-      const btn = card.querySelector('button')!;
-      btn.addEventListener('click', () => gameSocket.buyItem(item.id));
-      shopContent.appendChild(card);
+          <button type="button" class="btn-upgrade-stat" ${canBuy ? '' : 'disabled'}>
+            Mua (${item.price.toLocaleString('vi-VN')} Vàng 🪙)
+          </button>
+        `;
+        const btn = card.querySelector('button')!;
+        btn.addEventListener('click', () => gameSocket.buyItem(item.id));
+        shopContent.appendChild(card);
+      }
+    }
+
+    if (shownCount === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'text-align:center;padding:24px;color:#adb5bd;font-size:13px;';
+      empty.textContent = 'Không có trang bị nào trong phân loại này — hãy thử chọn "Tất Cả" hoặc mục "Thần Trang Chung"!';
+      shopContent.appendChild(empty);
     }
   } else {
     const slotList: Array<{ key: 'armor' | 'pants' | 'head' | 'weapon'; label: string; itemId: string | null }> = [
@@ -1181,6 +1274,10 @@ function openShopModal(tab: 'shop' | 'bag' = 'shop'): void {
   closeAllModals();
   shopActiveTab = tab;
   isShopOpen = true;
+  if (tab === 'shop') {
+    shopFilterClass = latestSelfPlayer.classId;
+    shopFilterSlot = 'all';
+  }
   shopFeedback.textContent = '';
   renderShopModal(true);
   shopModal.classList.remove('hidden');

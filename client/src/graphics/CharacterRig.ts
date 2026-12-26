@@ -119,8 +119,12 @@ export class CharacterRig {
       }
       this.auraGlow.setTint(COSTUME_DEFINITIONS[this.costumeId].auraColor).setVisible(true);
     } else {
-      // RULE 1, 2, 3: Locked Base Character (t0 shirtless -> t1..t4 overlaid shop gear + t5..t8 radiant set aura!)
-      if (!this.scene.textures.exists(key)) {
+      // Tier 9 Chí Tôn full-art transformation when wearing Bá Vương Kim Long / Thanh Long Kiếm Thánh / Chu Tước Phượng Hoàng!
+      const t9Key = `set_t9_${this.classId}`;
+      if (this.gearTier >= 9 && this.scene.textures.exists(t9Key)) {
+        key = t9Key;
+        targetH = 126;
+      } else if (!this.scene.textures.exists(key)) {
         key = `char_${this.classId}`;
       }
       if (this.gearTier >= 4) {
