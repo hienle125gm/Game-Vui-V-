@@ -25,7 +25,7 @@ export class CharacterRig {
   private gearAuraColor: number | null = null;
   private maxEnhanceLevel = 0;
   private enhanceGroundRing!: Phaser.GameObjects.Ellipse;
-  private enhanceBackHalo!: Phaser.GameObjects.Image;
+  private enhanceBackHalo!: Phaser.GameObjects.Sprite;
   private costumeId: string | null = null;
   private weaponId: string | null = null;
   private baseScale = 0.45;
@@ -63,10 +63,11 @@ export class CharacterRig {
       .setVisible(false);
 
     this.enhanceBackHalo = scene.add
-      .image(0, -56, scene.textures.exists('vfx_tq_shield') ? 'vfx_tq_shield' : 'spark_px')
-      .setBlendMode(Phaser.BlendModes.SCREEN)
-      .setScale(0.32)
-      .setAlpha(0.75)
+      .sprite(0, 8, scene.textures.exists('aura_dbz_sheet') ? 'aura_dbz_sheet' : 'spark_px', 0)
+      .setOrigin(0.5, 0.94)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.68)
+      .setAlpha(0.88)
       .setVisible(false);
 
     this.wingsSprite = scene.add
@@ -199,13 +200,15 @@ export class CharacterRig {
       const enhColor = nextEnh >= 10 ? 0xff3b30 : nextEnh === 9 ? 0xffd43b : nextEnh === 8 ? 0xcc5de8 : 0x38d9ff;
       this.enhanceGroundRing
         .setVisible(true)
-        .setFillStyle(enhColor, nextEnh >= 10 ? 0.36 : 0.24)
-        .setStrokeStyle(nextEnh >= 9 ? 3.2 : 2.5, nextEnh >= 10 ? 0xffd43b : enhColor, 0.95);
+        .setFillStyle(enhColor, nextEnh >= 10 ? 0.34 : 0.22)
+        .setStrokeStyle(nextEnh >= 9 ? 3.2 : 2.4, nextEnh >= 10 ? 0xffd43b : enhColor, 0.92);
+      if (this.scene.textures.exists('aura_dbz_sheet') && this.enhanceBackHalo.texture.key !== 'aura_dbz_sheet') {
+        this.enhanceBackHalo.setTexture('aura_dbz_sheet', 0);
+      }
       this.enhanceBackHalo
-        .setVisible(nextEnh >= 8)
+        .setVisible(true)
         .setTint(enhColor)
-        .setAlpha(nextEnh >= 10 ? 0.92 : nextEnh === 9 ? 0.85 : 0.65)
-        .setScale(nextEnh >= 10 ? 0.42 : nextEnh === 9 ? 0.38 : 0.31);
+        .setAlpha(nextEnh >= 10 ? 0.96 : nextEnh === 9 ? 0.9 : nextEnh === 8 ? 0.84 : 0.78);
       nextAura = enhColor;
     } else {
       this.enhanceGroundRing.setVisible(false);
@@ -585,15 +588,32 @@ export class CharacterRig {
     }
 
     if (this.maxEnhanceLevel >= 7) {
-      const pulse = Math.sin(t * 1.45);
+      const pulse = Math.sin(t * 1.65);
       if (this.enhanceGroundRing.visible) {
         this.enhanceGroundRing.setScale(1 + pulse * 0.08, 1 + pulse * 0.06);
       }
-      if (this.enhanceBackHalo.visible) {
-        this.enhanceBackHalo.angle += (this.maxEnhanceLevel >= 10 ? 78 : this.maxEnhanceLevel >= 9 ? 54 : 36) * dt;
-        const baseHaloScale = this.maxEnhanceLevel >= 10 ? 0.44 : this.maxEnhanceLevel === 9 ? 0.38 : 0.32;
-        const hScale = baseHaloScale * (1 + pulse * 0.07);
-        this.enhanceBackHalo.setScale(hScale, hScale);
+      if (this.enhanceBackHalo.visible && this.scene.textures.exists('aura_dbz_sheet')) {
+        if (this.enhanceBackHalo.texture.key !== 'aura_dbz_sheet') {
+          this.enhanceBackHalo.setTexture('aura_dbz_sheet', 0);
+        }
+        // Dragon Ball / Ngọc Rồng 3-state animated Ki Flame Aura:
+        // Row 0 (0..3): Standing Idle | Row 1 (4..7): Moving/Flying Trail | Row 2 (8..11): Combat Power Burst
+        const isCombat = inPunch || inBlast || state === 'charge';
+        const isMoving = state === 'run' || state === 'fly' || state === 'dash' || state === 'jump';
+        const row = isCombat ? 2 : isMoving ? 1 : 0;
+        const fpsMs = isCombat ? 70 : isMoving ? 82 : 95;
+        const frameIdx = row * 4 + (Math.floor(now / fpsMs) % 4);
+        this.enhanceBackHalo.setFrame(frameIdx);
+
+        const tierScale =
+          this.maxEnhanceLevel >= 10 ? 0.82 : this.maxEnhanceLevel === 9 ? 0.74 : this.maxEnhanceLevel === 8 ? 0.68 : 0.62;
+        const stateBoost = isCombat ? 1.14 : isMoving ? 1.04 : 1.0;
+        const sx = tierScale * stateBoost * (1 + pulse * 0.045);
+        const sy = tierScale * stateBoost * (1 - pulse * 0.04);
+        this.enhanceBackHalo
+          .setPosition(this.curOffsetX + (isMoving ? -14 : 0), this.curOffsetY + (isMoving ? 4 : 10))
+          .setScale(sx, sy)
+          .setAngle(0);
       }
     }
   }

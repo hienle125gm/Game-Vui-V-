@@ -319,6 +319,11 @@ export class GameScene extends Phaser.Scene {
         this.load.image(`set_t9_${cls}_${pose}`, `/assets/gear/set_t9_${cls}_${pose}.png`);
       }
     }
+    // Dragon Ball / Ngọc Rồng 12-Frame Animated Enhancement Ki Flame Aura (Idle / Move / Combat)
+    this.load.spritesheet('aura_dbz_sheet', '/assets/enhance/aura_dbz_sheet.png', {
+      frameWidth: 256,
+      frameHeight: 256,
+    });
   }
 
   public create(): void {

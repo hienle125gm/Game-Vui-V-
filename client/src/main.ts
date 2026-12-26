@@ -1025,14 +1025,13 @@ function openQuestModal(): void {
   questModal.classList.remove('hidden');
 }
 
-let shopFilterClass: MartialClassId | 'common' = 'thiet_quyen';
+let shopFilterClass: MartialClassId = 'thiet_quyen';
 let shopFilterSlot: 'all' | 'weapon' | 'armor' | 'pants' | 'head' = 'all';
 
-function getWeaponCategoryLabel(cls: MartialClassId | 'common'): string {
+function getWeaponCategoryLabel(cls: MartialClassId): string {
   if (cls === 'thiet_quyen') return '🥊 Găng Tay / Vũ Khí';
   if (cls === 'phong_anh') return '🗡️ Kiếm / Vũ Khí';
-  if (cls === 'hoa_linh') return '🔥 Quyền Sáo / Vũ Khí';
-  return '⚔️ Vũ Khí Chung';
+  return '🔥 Quyền Sáo / Vũ Khí';
 }
 
 // --- 3. Shop & Inventory Modal (Sorted by Class & Slot Category!) ---
@@ -1065,11 +1064,10 @@ function renderShopModal(force = false): void {
     // 1. Class Selector Bar + 2. Slot Category Filter Bar
     const filterWrap = document.createElement('div');
     filterWrap.className = 'shop-filter-wrap';
-    const classTabs: Array<{ id: MartialClassId | 'common'; label: string }> = [
+    const classTabs: Array<{ id: MartialClassId; label: string }> = [
       { id: 'thiet_quyen', label: `🥊 Thiết Quyền${p.classId === 'thiet_quyen' ? ' ★' : ''}` },
       { id: 'phong_anh', label: `🌪️ Phong Ảnh${p.classId === 'phong_anh' ? ' ★' : ''}` },
       { id: 'hoa_linh', label: `🔥 Hỏa Linh${p.classId === 'hoa_linh' ? ' ★' : ''}` },
-      { id: 'common', label: '🌟 Thần Trang Chung' },
     ];
     const slotTabs: Array<{ id: 'all' | 'weapon' | 'armor' | 'pants' | 'head'; label: string }> = [
       { id: 'all', label: '📦 Tất Cả' },
@@ -1098,7 +1096,7 @@ function renderShopModal(force = false): void {
     `;
     filterWrap.querySelectorAll('.shop-class-pill').forEach((b) => {
       b.addEventListener('click', () => {
-        shopFilterClass = (b as HTMLElement).dataset.cls as MartialClassId | 'common';
+        shopFilterClass = (b as HTMLElement).dataset.cls as MartialClassId;
         renderShopModal(true);
       });
     });
@@ -1111,10 +1109,7 @@ function renderShopModal(force = false): void {
     shopContent.appendChild(filterWrap);
 
     // Filter items by selected class & slot
-    const allItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => {
-      if (shopFilterClass === 'common') return !it.classId;
-      return it.classId === shopFilterClass;
-    });
+    const allItems = Object.values(EQUIPMENT_DEFINITIONS).filter((it) => it.classId === shopFilterClass);
 
     const slotOrder: Array<'weapon' | 'armor' | 'pants' | 'head'> =
       shopFilterSlot === 'all' ? ['weapon', 'armor', 'pants', 'head'] : [shopFilterSlot];
@@ -1151,7 +1146,7 @@ function renderShopModal(force = false): void {
         if (item.bonusSpeed) stats.push(`+${item.bonusSpeed} Tốc độ`);
 
         const tierLabel = isT9
-          ? '⭐ BẬC 9 CHÍ TÔN'
+          ? '⭐ THẦN TRANG PHÁI'
           : item.gearTier
             ? `Bậc ${item.gearTier}`
             : 'Cơ bản';
