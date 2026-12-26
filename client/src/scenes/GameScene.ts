@@ -165,6 +165,7 @@ export class GameScene extends Phaser.Scene {
   private dashBufferUntil = 0;
   private cameraLookAheadX = 0;
   private lockedTargetId: string | null = null;
+  private manualTargetLock = false;
   private targetArrow!: Phaser.GameObjects.Text;
   private hitstopUntil = 0;
   private animClock = 0;
@@ -362,7 +363,7 @@ export class GameScene extends Phaser.Scene {
       .setDepth(25)
       .setVisible(false);
 
-    // Ngọc Rồng Online red targeting arrow above locked monster/dummy
+    // Ngọc Rồng Online red targeting arrow above locked monster/dummy/PvP opponent
     this.targetArrow = this.add
       .text(0, 0, '▼', {
         fontFamily: '"Segoe UI", sans-serif',
@@ -373,7 +374,7 @@ export class GameScene extends Phaser.Scene {
         strokeThickness: 3,
       })
       .setOrigin(0.5)
-      .setDepth(24)
+      .setDepth(68)
       .setVisible(false);
 
     this.switchActiveMap('rung_linh_thu');
@@ -1217,6 +1218,9 @@ export class GameScene extends Phaser.Scene {
 
   private switchActiveMap(mapId: MapId): void {
     this.currentMap = mapId;
+    this.lockedTargetId = null;
+    this.manualTargetLock = false;
+    this.targetArrow?.setVisible(false);
     this.forestContainer.setVisible(mapId === 'rung_linh_thu');
     this.villageContainer.setVisible(mapId === 'lang_linh_thu');
     this.voAnhContainer.setVisible(mapId === 'vo_anh_ma_coc');
@@ -2239,6 +2243,7 @@ export class GameScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     sprite.on('pointerdown', () => {
       this.lockedTargetId = m.id;
+      this.manualTargetLock = true;
     });
     const padComp = useWixelLiving ? 1.18 : useAnim && m.type !== 'huyet_anh_yeu' ? 1.24 : 1.0;
     const baseScale = (targetHeight * padComp) / Math.max(1, isDaiMaVuong ? 360 : sprite.height);
@@ -2339,6 +2344,7 @@ export class GameScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     sprite.on('pointerdown', () => {
       this.lockedTargetId = d.id;
+      this.manualTargetLock = true;
     });
     sprite.setScale(94 / Math.max(1, sprite.height));
 
@@ -3637,16 +3643,34 @@ export class GameScene extends Phaser.Scene {
 
   private getAvailableTargets(): Array<{ id: string; x: number; y: number; topY: number }> {
     const list: Array<{ id: string; x: number; y: number; topY: number }> = [];
-    if (this.currentMap === 'rung_linh_thu' || this.currentMap === 'cam_dia_ma_thu') {
-      for (const [id, vis] of this.monsterVisuals.entries()) {
-        if (!vis.alive || vis.mapId !== this.currentMap) continue;
-        const h = vis.type === 'dai_ma_vuong' ? 285 : vis.type === 'ma_thu' ? 128 : vis.type === 'soi_rung' ? 76 : 54;
-        list.push({ id, x: vis.sprite.x, y: vis.targetY, topY: vis.targetY - h - 42 });
+
+    // 1. Solo 1v1 PvP Opponent (Võ Đài Tỷ Thí or active duel on any map)
+    const duelOppId = this.selfPlayer?.duelOpponentId;
+    if (duelOppId) {
+      const oppVis = this.playerVisuals.get(duelOppId);
+      if (oppVis && oppVis.mapId === this.currentMap && oppVis.alive) {
+        const ox = oppVis.curX;
+        const oy = oppVis.curY;
+        const topY = oppVis.nameText ? oppVis.nameText.y - 24 : oy - 148;
+        list.push({ id: duelOppId, x: ox, y: oy, topY });
       }
-    } else {
+    }
+
+    // 2. Village Training Dummies (ONLY in Làng Linh Thú!)
+    if (this.currentMap === 'lang_linh_thu') {
       for (const [id, dVis] of this.dummyVisuals.entries()) {
         list.push({ id, x: dVis.x, y: dVis.y, topY: dVis.y - 134 });
       }
+      return list;
+    }
+
+    // 3. All alive Monsters & Bosses on the CURRENT combat map (works on EVERY map!)
+    for (const [id, vis] of this.monsterVisuals.entries()) {
+      if (!vis.alive || vis.mapId !== this.currentMap) continue;
+      const mx = vis.sprite.x;
+      const my = vis.sprite.y;
+      const topY = vis.nameText && vis.nameText.visible ? vis.nameText.y - 24 : my - 110;
+      list.push({ id, x: mx, y: my, topY });
     }
     return list;
   }
@@ -3655,35 +3679,57 @@ export class GameScene extends Phaser.Scene {
     const targets = this.getAvailableTargets();
     if (targets.length === 0) {
       this.lockedTargetId = null;
+      this.manualTargetLock = false;
       return null;
     }
+
+    const maxKeepDist = this.manualTargetLock ? 820 : 540;
     if (this.lockedTargetId) {
       const found = targets.find((t) => t.id === this.lockedTargetId);
-      if (found && Math.abs(found.x - this.localX) < 680) return found;
+      if (found) {
+        const dist = Phaser.Math.Distance.Between(this.localX, this.localY, found.x, found.y);
+        if (dist <= maxKeepDist) return found;
+      }
       this.lockedTargetId = null;
+      this.manualTargetLock = false;
     }
-    // Auto-lock nearest target within 440px
+
+    // Auto-lock nearest target in 2D distance within 520px
     let best: { id: string; x: number; y: number; topY: number } | null = null;
-    let bestDist = 440;
+    let bestDist = 520;
     for (const t of targets) {
-      const d = Math.abs(t.x - this.localX);
+      const d = Phaser.Math.Distance.Between(this.localX, this.localY, t.x, t.y);
       if (d < bestDist) {
         bestDist = d;
         best = t;
       }
     }
-    if (best) this.lockedTargetId = best.id;
+    if (best) {
+      this.lockedTargetId = best.id;
+      this.manualTargetLock = false;
+    }
     return best;
   }
 
   private cycleLockedTarget(): void {
     const targets = this.getAvailableTargets()
-      .filter((t) => Math.abs(t.x - this.localX) < 640)
-      .sort((a, b) => Math.abs(a.x - this.localX) - Math.abs(b.x - this.localX));
-    if (targets.length === 0) return;
+      .filter((t) => Phaser.Math.Distance.Between(this.localX, this.localY, t.x, t.y) < 760)
+      .sort(
+        (a, b) =>
+          Phaser.Math.Distance.Between(this.localX, this.localY, a.x, a.y) -
+          Phaser.Math.Distance.Between(this.localX, this.localY, b.x, b.y)
+      );
+    if (targets.length === 0) {
+      this.lockedTargetId = null;
+      this.manualTargetLock = false;
+      return;
+    }
     const idx = targets.findIndex((t) => t.id === this.lockedTargetId);
     const next = targets[(idx + 1) % targets.length];
     this.lockedTargetId = next.id;
+    this.manualTargetLock = true;
+    this.targetArrow.setScale(1.45);
+    this.tweens.add({ targets: this.targetArrow, scale: 1.0, duration: 160, ease: 'Back.easeOut' });
   }
 
   private updateLocalPlayer(dt: number): void {
@@ -4365,6 +4411,9 @@ export class GameScene extends Phaser.Scene {
         .setAlpha(0.88)
         .setDepth(54);
       this.tweens.add({ targets: pulse, scale: 4.5, alpha: 0, duration: 180, onComplete: () => pulse.destroy() });
+      if (locked) {
+        this.localFacing = locked.x >= this.localX ? 1 : -1;
+      }
       const aimX = locked ? Math.round(locked.x) : Math.round(this.localX + this.localFacing * 170);
       const aimY = locked ? Math.round(locked.y) : WORLD_CONFIG.GROUND_Y;
       gameSocket.sendAttack({ skill, facing: this.localFacing, targetX: aimX, targetY: aimY });
@@ -4381,13 +4430,19 @@ export class GameScene extends Phaser.Scene {
       if (locked) {
         const dx = locked.x - this.localX;
         const absDx = Math.abs(dx);
+        const targetIsAir = locked.y < WORLD_CONFIG.GROUND_Y - 40;
         if (absDx > 64 && absDx <= 290) {
           const dir: 1 | -1 = dx >= 0 ? 1 : -1;
           this.localFacing = dir;
           const oldX = this.localX;
           this.localX = Math.max(40, Math.min(MAP_CONFIGS[this.currentMap].width - 40, locked.x - dir * 50));
-          this.localY = WORLD_CONFIG.GROUND_Y;
-          this.isFlying = false;
+          if (targetIsAir) {
+            this.localY = locked.y;
+            this.isFlying = true;
+          } else {
+            this.localY = WORLD_CONFIG.GROUND_Y;
+            this.isFlying = false;
+          }
           this.spawnDustCloud(oldX, this.localY, -dir);
           const blur = this.add
             .image(oldX, this.localY - 46, 'spark_px')
@@ -4403,7 +4458,7 @@ export class GameScene extends Phaser.Scene {
             vx: 0,
             vy: 0,
             facing: this.localFacing,
-            anim: 'run',
+            anim: targetIsAir ? 'fly' : 'run',
           });
         } else if (absDx <= 64) {
           this.localFacing = dx >= 0 ? 1 : -1;
