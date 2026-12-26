@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { COSTUME_DEFINITIONS } from '@shared/types';
 
-export type CostumePose = 'idle' | 'run1' | 'run2' | 'attack1' | 'attack2' | 'skill';
+export type CostumePose = 'idle' | 'run1' | 'run2' | 'attack1' | 'attack2' | 'skill' | 'fly';
 
-const ALL_POSES: CostumePose[] = ['idle', 'run1', 'run2', 'attack1', 'attack2', 'skill'];
+const BASE_POSES: CostumePose[] = ['idle', 'run1', 'run2', 'attack1', 'attack2', 'skill'];
+const FLY_COSTUME_IDS = new Set(['ct_ton_ngo_khong', 'ct_bach_y_kiem_tien', 'ct_tu_la_ma_de']);
 
 export function getCostumeTextureKey(costumeId: string, pose: CostumePose = 'idle'): string {
   return `costume_${costumeId}_${pose}`;
@@ -11,7 +12,8 @@ export function getCostumeTextureKey(costumeId: string, pose: CostumePose = 'idl
 
 export function preloadCostumeAssets(scene: Phaser.Scene): void {
   for (const def of Object.values(COSTUME_DEFINITIONS)) {
-    for (const pose of ALL_POSES) {
+    const poses = FLY_COSTUME_IDS.has(def.id) ? [...BASE_POSES, 'fly' as CostumePose] : BASE_POSES;
+    for (const pose of poses) {
       const key = getCostumeTextureKey(def.id, pose);
       if (!scene.textures.exists(key)) {
         scene.load.image(key, `/assets/costumes/${def.id}_${pose}.png`);

@@ -128,13 +128,16 @@ export class CharacterRig {
     let key = `stage_${this.classId}_t${visualTier}`;
     let targetH = this.gearTier >= 4 ? 116 : 106;
 
-    // RULE 4: Full Costume Transformation ONLY when wearing 1 of the 3 special Costumes!
+    // RULE 4: Full Costume Transformation ONLY when wearing 1 of the special Costumes!
+    // Height matched 1:1 with Tier-9 Thần Trang (targetH = 124) per user request!
     if (this.costumeId && COSTUME_DEFINITIONS[this.costumeId]) {
-      const costumePose: CostumePose = pose === 'fly' ? 'run2' : pose;
+      const flyKey = getCostumeTextureKey(this.costumeId, 'fly');
+      const costumePose: CostumePose =
+        pose === 'fly' ? (this.scene.textures.exists(flyKey) ? 'fly' : 'run2') : pose;
       const cKey = getCostumeTextureKey(this.costumeId, costumePose);
       if (this.scene.textures.exists(cKey)) {
         key = cKey;
-        targetH = 114;
+        targetH = 124;
       }
       this.auraGlow.setTint(COSTUME_DEFINITIONS[this.costumeId].auraColor).setVisible(true);
     } else {
@@ -327,7 +330,7 @@ export class CharacterRig {
       } else if (state === 'mount_ride') {
         cPose = 'idle';
       } else if (state === 'fly' || state === 'jump' || state === 'dash') {
-        cPose = 'run2';
+        cPose = 'fly';
       } else if (state === 'run') {
         cPose = Math.floor(now / 115) % 2 === 0 ? 'run1' : 'run2';
       }
