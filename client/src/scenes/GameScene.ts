@@ -1376,7 +1376,8 @@ export class GameScene extends Phaser.Scene {
         p.equippedArmor,
         p.equippedPants,
         p.equippedHead,
-        p.equippedCostume
+        p.equippedCostume,
+        p.enhanceLevels
       );
 
       vis.mapId = p.mapId;
@@ -1986,7 +1987,15 @@ export class GameScene extends Phaser.Scene {
     const shadow = this.add.image(p.x, p.y - 2, 'shadow_ellipse').setScale(0.78).setAlpha(0.48).setDepth(20);
     const rig = new CharacterRig(this, p.x, p.y, p.classId);
     const mountRig = new MountRig(this, p.x, p.y, p.equippedMount || 'mount_hac_tien');
-    rig.setAppearance(p.classId, p.equippedWeapon, p.equippedArmor, p.equippedPants, p.equippedHead, p.equippedCostume);
+    rig.setAppearance(
+      p.classId,
+      p.equippedWeapon,
+      p.equippedArmor,
+      p.equippedPants,
+      p.equippedHead,
+      p.equippedCostume,
+      p.enhanceLevels
+    );
 
     const isSelf = p.id === this.selfId;
     const nameText = this.add

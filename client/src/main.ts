@@ -7,9 +7,15 @@ import {
   COSTUME_DEFINITIONS,
   DiscipleMode,
   DoanhTraiLobbyInfo,
+  ENHANCE_LEVEL_CONFIGS,
+  ENHANCE_MATERIALS,
+  EnhanceMaterialId,
   EQUIPMENT_DEFINITIONS,
+  EquipSlot,
   EVENT_ITEM_DEFINITIONS,
   getDiscipleRankTitle,
+  getEnhanceBonusMultiplier,
+  getEnhanceFramePath,
   getLevelBreakthroughCost,
   getUpgradeCost,
   LeaderboardPayload,
@@ -123,7 +129,10 @@ let selectedTradeItemIndices = new Set<number>();
 let selectedCostumeId = 'ct_kiem_khach';
 let previewPoseMode: 'idle' | 'run' | 'punch' | 'blast' | 'fly' = 'idle';
 let previewAnimTimer: number | null = null;
-let shopActiveTab: 'shop' | 'bag' = 'shop';
+let shopActiveTab: 'shop' | 'bag' | 'enhance' = 'shop';
+let selectedEnhanceSlot: EquipSlot = 'weapon';
+let enhanceUseCharm = false;
+let isForgingAnim = false;
 let isChatFocused = false;
 
 let currentClassId: MartialClassId | null = null;
@@ -248,8 +257,10 @@ const shopModal = document.getElementById('shop-modal')!;
 const shopGoldSubtitle = document.getElementById('shop-gold-subtitle')!;
 const tabShop = document.getElementById('tab-shop')!;
 const tabBag = document.getElementById('tab-bag')!;
+const tabEnhance = document.getElementById('tab-enhance')!;
 const shopContent = document.getElementById('shop-content')!;
 const bagContent = document.getElementById('bag-content')!;
+const enhanceContent = document.getElementById('enhance-content')!;
 const shopFeedback = document.getElementById('shop-feedback')!;
 const btnCloseShop = document.getElementById('btn-close-shop')!;
 
@@ -1029,15 +1040,17 @@ function renderShopModal(force = false): void {
   if (!latestSelfPlayer) return;
   const p = latestSelfPlayer;
   const buffSecKey = p.buffAtkUntil && p.buffAtkUntil > Date.now() ? Math.ceil((p.buffAtkUntil - Date.now()) / 1000) : 0;
-  const key = `${shopActiveTab}|${shopFilterClass}|${shopFilterSlot}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.equippedPants}|${p.equippedHead}|${p.inventory.join(',')}|${JSON.stringify(p.eventItems || {})}|${p.bonusEventHp || 0}|${p.bonusEventAtk || 0}|${buffSecKey}`;
+  const key = `${shopActiveTab}|${shopFilterClass}|${shopFilterSlot}|${selectedEnhanceSlot}|${enhanceUseCharm}|${isForgingAnim}|${p.gold}|${p.equippedWeapon}|${p.equippedArmor}|${p.equippedPants}|${p.equippedHead}|${p.inventory.join(',')}|${JSON.stringify(p.eventItems || {})}|${JSON.stringify(p.enhanceLevels || {})}|${JSON.stringify(p.enhanceMaterials || {})}|${p.bonusEventHp || 0}|${p.bonusEventAtk || 0}|${buffSecKey}`;
   if (!force && key === lastShopRenderKey) return;
   lastShopRenderKey = key;
 
-  shopGoldSubtitle.textContent = `Vàng hiện có: ${p.gold.toLocaleString('vi-VN')} 🪙 • Chọn Phái & Loại Trang Bị để lọc nhanh — mặc Bậc 9 biến hình Thần Trang!`;
+  shopGoldSubtitle.textContent = `Vàng hiện có: ${p.gold.toLocaleString('vi-VN')} 🪙 • Chọn Phái & Loại Trang Bị hoặc đập Cường Hóa (+7→+10 mở Hào Quang)!`;
   tabShop.classList.toggle('active', shopActiveTab === 'shop');
   tabBag.classList.toggle('active', shopActiveTab === 'bag');
+  tabEnhance.classList.toggle('active', shopActiveTab === 'enhance');
   shopContent.classList.toggle('hidden', shopActiveTab !== 'shop');
   bagContent.classList.toggle('hidden', shopActiveTab !== 'bag');
+  enhanceContent.classList.toggle('hidden', shopActiveTab !== 'enhance');
 
   const slotNames: Record<string, string> = {
     weapon: shopFilterClass === 'thiet_quyen' ? 'Găng Tay' : shopFilterClass === 'phong_anh' ? 'Kiếm' : shopFilterClass === 'hoa_linh' ? 'Quyền Sáo' : 'Vũ Khí',
@@ -1171,7 +1184,7 @@ function renderShopModal(force = false): void {
       empty.textContent = 'Không có trang bị nào trong phân loại này — hãy thử chọn "Tất Cả" hoặc mục "Thần Trang Chung"!';
       shopContent.appendChild(empty);
     }
-  } else {
+  } else if (shopActiveTab === 'bag') {
     const slotList: Array<{ key: 'armor' | 'pants' | 'head' | 'weapon'; label: string; itemId: string | null }> = [
       { key: 'armor', label: 'Áo Giáp', itemId: p.equippedArmor },
       { key: 'pants', label: 'Quần', itemId: p.equippedPants },
@@ -1182,12 +1195,22 @@ function renderShopModal(force = false): void {
     const slotsHtml = slotList
       .map((s) => {
         const it = s.itemId ? EQUIPMENT_DEFINITIONS[s.itemId] : null;
+        const enhLv = p.enhanceLevels?.[s.key] || 0;
+        const framePath = getEnhanceFramePath(enhLv);
         return `
           <div class="equipped-slot">
             <div class="equipped-slot-left">
-              ${it ? `<img class="equip-slot-icon" src="${getEquipmentIconUrl(it.id)}" alt="${it.name}" />` : `<div class="equip-slot-placeholder">${s.label[0]}</div>`}
+              ${
+                it
+                  ? `<div class="equip-icon-framed">
+                      <img class="equip-slot-icon" src="${getEquipmentIconUrl(it.id)}" alt="${it.name}" />
+                      ${framePath ? `<img class="equip-frame-overlay" src="${framePath}" alt="+${enhLv}" />` : ''}
+                      ${enhLv > 0 ? `<span class="equip-enh-badge">+${enhLv}</span>` : ''}
+                    </div>`
+                  : `<div class="equip-slot-placeholder">${s.label[0]}</div>`
+              }
               <div>
-                <div class="equip-slot-label">${s.label}</div>
+                <div class="equip-slot-label">${s.label}${enhLv > 0 ? ` <b style="color:#ffd43b">(+${enhLv})</b>` : ''}</div>
                 <b style="color:${it?.color || '#868e96'}">${it ? it.name : 'Chưa mặc'}</b>
               </div>
             </div>
@@ -1266,10 +1289,194 @@ function renderShopModal(force = false): void {
       }
       grid.appendChild(slot);
     }
+  } else {
+    // 🔨 TAB 3: CƯỜNG HÓA TRANG BỊ (+1 -> +10) & HÀO QUANG ĐẬP ĐỒ
+    const mats = p.enhanceMaterials || { stone_basic: 0, stone_epic: 0, stone_mythic: 0, charm_protect: 0 };
+    const matIds: EnhanceMaterialId[] = ['stone_basic', 'stone_epic', 'stone_mythic', 'charm_protect'];
+
+    const matStripHtml = matIds
+      .map((mid) => {
+        const m = ENHANCE_MATERIALS[mid];
+        const qty = mats[mid] || 0;
+        const canBuy = m.shopPrice && p.gold >= m.shopPrice;
+        return `
+          <div class="enhance-mat-card">
+            <img class="enhance-mat-img" src="${m.iconPath}" alt="${m.name}" />
+            <div class="enhance-mat-info">
+              <div class="enhance-mat-name" style="color:${m.color}">${m.name}</div>
+              <div class="enhance-mat-qty">Đang có: <b>x${qty}</b></div>
+            </div>
+            ${
+              m.shopPrice
+                ? `<button type="button" class="btn-buy-mat" data-mat="${mid}" ${canBuy ? '' : 'disabled'}>Mua (${m.shopPrice.toLocaleString('vi-VN')} 🪙)</button>`
+                : `<span class="enhance-mat-drop-tag">Rơi Boss</span>`
+            }
+          </div>
+        `;
+      })
+      .join('');
+
+    const slotDefs: Array<{ key: EquipSlot; label: string; itemId: string | null }> = [
+      { key: 'weapon', label: 'Vũ Khí', itemId: p.equippedWeapon },
+      { key: 'armor', label: 'Áo Giáp', itemId: p.equippedArmor },
+      { key: 'pants', label: 'Quần', itemId: p.equippedPants },
+      { key: 'head', label: 'Mũ / Đầu', itemId: p.equippedHead },
+    ];
+
+    const slotCardsHtml = slotDefs
+      .map((s) => {
+        const it = s.itemId ? EQUIPMENT_DEFINITIONS[s.itemId] : null;
+        const lv = p.enhanceLevels?.[s.key] || 0;
+        const fp = getEnhanceFramePath(lv);
+        const active = selectedEnhanceSlot === s.key;
+        return `
+          <button type="button" class="enhance-slot-btn ${active ? 'active' : ''}" data-eslot="${s.key}">
+            <div class="equip-icon-framed equip-icon-lg">
+              ${it ? `<img class="equip-slot-icon" src="${getEquipmentIconUrl(it.id)}" alt="${it.name}" />` : `<div class="equip-slot-placeholder">${s.label[0]}</div>`}
+              ${fp ? `<img class="equip-frame-overlay" src="${fp}" alt="+${lv}" />` : ''}
+              ${lv > 0 ? `<span class="equip-enh-badge">+${lv}</span>` : ''}
+            </div>
+            <div class="enhance-slot-title">${s.label}</div>
+            <div class="enhance-slot-item" style="color:${it?.color || '#868e96'}">${it ? it.name : 'Chưa mặc'}</div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const selSlotDef = slotDefs.find((s) => s.key === selectedEnhanceSlot) || slotDefs[0];
+    const selItem = selSlotDef.itemId ? EQUIPMENT_DEFINITIONS[selSlotDef.itemId] : null;
+    const curLv = p.enhanceLevels?.[selectedEnhanceSlot] || 0;
+    const nextLv = curLv + 1;
+    const cfg = ENHANCE_LEVEL_CONFIGS[nextLv];
+    const curFrame = getEnhanceFramePath(curLv);
+    const nextFrame = cfg ? getEnhanceFramePath(nextLv) : curFrame;
+    const curPct = Math.round((getEnhanceBonusMultiplier(curLv) - 1) * 100);
+    const nextPct = cfg ? Math.round((getEnhanceBonusMultiplier(nextLv) - 1) * 100) : curPct;
+
+    let anvilBodyHtml = '';
+    if (!selItem) {
+      anvilBodyHtml = `<div class="enhance-empty-warn">⚠️ Ô <b>${selSlotDef.label}</b> chưa mặc trang bị! Hãy mua ở Cửa Hàng và mặc trong Túi Đồ trước khi cường hóa.</div>`;
+    } else if (!cfg) {
+      anvilBodyHtml = `
+        <div class="enhance-max-banner">
+          <div class="equip-icon-framed equip-icon-xl">
+            <img class="equip-slot-icon" src="${getEquipmentIconUrl(selItem.id)}" alt="${selItem.name}" />
+            ${curFrame ? `<img class="equip-frame-overlay" src="${curFrame}" alt="+10" />` : ''}
+            <span class="equip-enh-badge">+10</span>
+          </div>
+          <h3 style="color:#ff6b6b;margin:6px 0 2px;">🔥 ${selItem.name} ĐÃ ĐẠT CỰC HẠN +10!</h3>
+          <p style="color:#ffd43b;font-size:12.5px;">Tăng +${curPct}% toàn bộ chỉ số gốc • Kích hoạt Hào Quang Đỏ Rực Cực Phẩm!</p>
+        </div>
+      `;
+    } else {
+      const reqMat = ENHANCE_MATERIALS[cfg.materialId];
+      const haveMat = mats[cfg.materialId] || 0;
+      const haveCharm = mats.charm_protect || 0;
+      const canForge = !isForgingAnim && p.gold >= cfg.goldCost && haveMat >= cfg.materialQty;
+      const auraHint =
+        nextLv === 7
+          ? '✨ Đạt +7 mở Hào Quang Xanh Lam quanh nhân vật!'
+          : nextLv === 8
+            ? '🔮 Đạt +8 mở Vòng Phù Văn Tím Huyền Ảo!'
+            : nextLv === 9
+              ? '👑 Đạt +9 mở Hào Quang Vàng Kim Đế Vương!'
+              : nextLv === 10
+                ? '🔥 Đạt +10 mở Hào Quang Đỏ Rực Thần Vương!'
+                : 'Đạt +7 trở lên sẽ phát sáng Hào Quang quanh nhân vật!';
+
+      anvilBodyHtml = `
+        <div class="enhance-preview-row">
+          <div class="enhance-preview-col">
+            <div class="equip-icon-framed equip-icon-xl ${isForgingAnim ? 'enhance-forging' : ''}">
+              <img class="equip-slot-icon" src="${getEquipmentIconUrl(selItem.id)}" alt="${selItem.name}" />
+              ${curFrame ? `<img class="equip-frame-overlay" src="${curFrame}" alt="+${curLv}" />` : ''}
+              ${curLv > 0 ? `<span class="equip-enh-badge">+${curLv}</span>` : ''}
+            </div>
+            <div class="enhance-lv-label">Hiện tại: <b>+${curLv}</b> (+${curPct}%)</div>
+          </div>
+          <div class="enhance-arrow">➔</div>
+          <div class="enhance-preview-col">
+            <div class="equip-icon-framed equip-icon-xl">
+              <img class="equip-slot-icon" src="${getEquipmentIconUrl(selItem.id)}" alt="${selItem.name}" />
+              ${nextFrame ? `<img class="equip-frame-overlay" src="${nextFrame}" alt="+${nextLv}" />` : ''}
+              <span class="equip-enh-badge">+${nextLv}</span>
+            </div>
+            <div class="enhance-lv-label" style="color:#69db7c">Mục tiêu: <b>+${nextLv}</b> (+${nextPct}%)</div>
+          </div>
+        </div>
+
+        <div class="enhance-req-row">
+          <span>🎲 Tỷ lệ thành công: <b style="color:${cfg.successRate >= 0.7 ? '#69db7c' : cfg.successRate >= 0.4 ? '#ffd43b' : '#ff6b6b'}">${Math.round(cfg.successRate * 100)}%</b></span>
+          <span>🪙 Vàng: <b style="color:${p.gold >= cfg.goldCost ? '#ffd43b' : '#ff6b6b'}">${cfg.goldCost.toLocaleString('vi-VN')}</b></span>
+          <span><img src="${reqMat.iconPath}" class="enhance-inline-icon" alt="" /> <b style="color:${haveMat >= cfg.materialQty ? reqMat.color : '#ff6b6b'}">${reqMat.name} (${haveMat}/${cfg.materialQty})</b></span>
+        </div>
+
+        ${
+          cfg.canDemote
+            ? `<label class="enhance-charm-check">
+                <input type="checkbox" id="chk-enhance-charm" ${enhanceUseCharm && haveCharm > 0 ? 'checked' : ''} ${haveCharm > 0 ? '' : 'disabled'} />
+                <img src="${ENHANCE_MATERIALS.charm_protect.iconPath}" class="enhance-inline-icon" alt="" />
+                <span>Dùng <b>Bùa Bảo Hộ</b> (Đang có x${haveCharm}) — chống tụt cấp nếu rèn xịt!</span>
+              </label>`
+            : `<div class="enhance-safe-note">🛡️ Cấp +1 → +4 an toàn 100% không bị tụt cấp khi rèn xịt.</div>`
+        }
+
+        <div class="enhance-aura-hint">${auraHint}</div>
+
+        <button type="button" id="btn-do-enhance" class="btn-enhance-forge" ${canForge ? '' : 'disabled'}>
+          ${isForgingAnim ? '🔥 ĐANG RÈN... KENG! KENG!' : `🔨 ĐẬP CƯỜNG HÓA +${curLv} → +${nextLv}`}
+        </button>
+      `;
+    }
+
+    enhanceContent.innerHTML = `
+      <div class="enhance-mat-strip">${matStripHtml}</div>
+      <div class="enhance-slot-grid">${slotCardsHtml}</div>
+      <div class="enhance-anvil-card">${anvilBodyHtml}</div>
+    `;
+
+    enhanceContent.querySelectorAll('.btn-buy-mat').forEach((b) => {
+      b.addEventListener('click', () => {
+        const matId = (b as HTMLElement).dataset.mat as EnhanceMaterialId;
+        gameSocket.buyEnhanceMaterial(matId);
+      });
+    });
+
+    enhanceContent.querySelectorAll('.enhance-slot-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        selectedEnhanceSlot = (b as HTMLElement).dataset.eslot as EquipSlot;
+        renderShopModal(true);
+      });
+    });
+
+    const chkCharm = enhanceContent.querySelector('#chk-enhance-charm') as HTMLInputElement | null;
+    if (chkCharm) {
+      chkCharm.addEventListener('change', () => {
+        enhanceUseCharm = chkCharm.checked;
+      });
+    }
+
+    const btnForge = enhanceContent.querySelector('#btn-do-enhance') as HTMLButtonElement | null;
+    if (btnForge) {
+      btnForge.addEventListener('click', () => {
+        if (isForgingAnim) return;
+        isForgingAnim = true;
+        shopFeedback.style.color = '#ffd43b';
+        shopFeedback.textContent = '🔥 Đang nung lò rèn... Keng! Keng!';
+        soundFX.playPunch();
+        renderShopModal(true);
+        const slotToForge = selectedEnhanceSlot;
+        const useCharmNow = enhanceUseCharm && (mats.charm_protect || 0) > 0;
+        window.setTimeout(() => {
+          isForgingAnim = false;
+          gameSocket.enhanceForge(slotToForge, useCharmNow);
+        }, 780);
+      });
+    }
   }
 }
 
-function openShopModal(tab: 'shop' | 'bag' = 'shop'): void {
+function openShopModal(tab: 'shop' | 'bag' | 'enhance' = 'shop'): void {
   if (!latestSelfPlayer) return;
   closeAllModals();
   shopActiveTab = tab;
@@ -2099,6 +2306,25 @@ function launchGameSession(playerName: string, classId: MartialClassId, accountU
         questFeedback.style.color = color;
         questFeedback.textContent = res.action === 'quest_claim' ? 'Đã nhận thưởng nhiệm vụ!' : 'Đã nhận nhiệm vụ!';
       }
+    } else if (res.action === 'enhance_forge') {
+      isForgingAnim = false;
+      if (!res.ok) {
+        shopFeedback.style.color = '#ff8787';
+        shopFeedback.textContent = res.reason || 'Không đủ nguyên liệu cường hóa!';
+      } else if (res.success) {
+        soundFX.playLevelUp();
+        shopFeedback.style.color = '#69db7c';
+        shopFeedback.textContent = res.reason || `✨ CƯỜNG HÓA THÀNH CÔNG +${res.newLevel || ''}!`;
+      } else {
+        soundFX.playHit();
+        shopFeedback.style.color = '#ffa94d';
+        shopFeedback.textContent = res.reason || '💨 Đập xịt rồi! Thử lại nhé!';
+      }
+      renderShopModal(true);
+    } else if (res.action === 'enhance_buy_mat') {
+      shopFeedback.style.color = color;
+      shopFeedback.textContent = res.ok ? '💎 Đã mua nguyên liệu cường hóa!' : msg;
+      renderShopModal(true);
     } else if (res.action === 'shop_buy' || res.action.startsWith('equip_') || res.action === 'event_use') {
       shopFeedback.style.color = color;
       shopFeedback.textContent = res.ok
@@ -2431,6 +2657,10 @@ tabShop.addEventListener('click', () => {
 });
 tabBag.addEventListener('click', () => {
   shopActiveTab = 'bag';
+  renderShopModal(true);
+});
+tabEnhance.addEventListener('click', () => {
+  shopActiveTab = 'enhance';
   renderShopModal(true);
 });
 

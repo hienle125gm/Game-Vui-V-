@@ -275,6 +275,16 @@ io.on('connection', (socket) => {
     socket.emit('player:action_result', { action: 'disciple_mode', ...result });
   });
 
+  socket.on('enhance:forge', (payload: { slot: EquipSlot; useCharm?: boolean }) => {
+    const result = world.enhanceSlot(socket.id, payload?.slot, Boolean(payload?.useCharm));
+    socket.emit('player:action_result', { action: 'enhance_forge', ...result });
+  });
+
+  socket.on('enhance:buy_mat', (payload: { matId: 'stone_basic' | 'stone_epic' | 'stone_mythic' | 'charm_protect' }) => {
+    const result = world.buyEnhanceMaterial(socket.id, payload?.matId);
+    socket.emit('player:action_result', { action: 'enhance_buy_mat', ...result });
+  });
+
   socket.on('chat:send', (payload: { text: string }) => {
     world.handleChat(socket.id, payload?.text || '');
   });

@@ -11,10 +11,15 @@ import {
   DiscipleState,
   DoanhTraiLobbyInfo,
   DummyState,
+  ENHANCE_LEVEL_CONFIGS,
+  ENHANCE_MATERIALS,
+  EnhanceMaterialId,
   EQUIPMENT_DEFINITIONS,
+  EquipSlot,
   EVENT_ITEM_DEFINITIONS,
   getDiscipleExpRequired,
   getDiscipleRankTitle,
+  getEnhanceBonusMultiplier,
   getLevelBreakthroughCost,
   getSkillCooldownMultiplier,
   getSkillDamageMultiplier,
@@ -321,6 +326,8 @@ export class GameWorld {
       friends: [...(p.friends || [])],
       duelOpponentId: p.duelOpponentId || null,
       disciple: p.disciple ? { ...p.disciple } : null,
+      enhanceLevels: { ...(p.enhanceLevels || {}) },
+      enhanceMaterials: { ...(p.enhanceMaterials || {}) },
       quests: JSON.parse(JSON.stringify(p.quests)),
       alive: p.alive,
       anim: p.anim,
@@ -468,7 +475,10 @@ export class GameWorld {
     const baseHp = CLASS_DEFINITIONS[p.classId].maxHp;
     const lvHp = (p.level - 1) * 25;
     const upgHp = p.upgrades.hp * STAT_UPGRADE_CONFIGS.hp.bonusPerLevel;
-    const gearHp = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusHp || 0), 0);
+    const gearHp = this.getEquippedItems(p).reduce(
+      (sum, it) => sum + Math.round((it.bonusHp || 0) * getEnhanceBonusMultiplier(p.enhanceLevels?.[it.slot] || 0)),
+      0
+    );
     const costumeHp = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusHp : 0;
     const raw = baseHp + lvHp + upgHp + gearHp + costumeHp + (p.bonusEventHp || 0);
     const discipleMult = p.disciple && p.disciple.mode !== 'rest' ? 1.1 : 1.0;
@@ -485,11 +495,17 @@ export class GameWorld {
   }
 
   private computeDefense(p: ServerPlayer): number {
-    return this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusDef || 0), 0);
+    return this.getEquippedItems(p).reduce(
+      (sum, it) => sum + Math.round((it.bonusDef || 0) * getEnhanceBonusMultiplier(p.enhanceLevels?.[it.slot] || 0)),
+      0
+    );
   }
 
   private computeGearAtk(p: ServerPlayer): number {
-    const gearAtk = this.getEquippedItems(p).reduce((sum, it) => sum + (it.bonusAtk || 0), 0);
+    const gearAtk = this.getEquippedItems(p).reduce(
+      (sum, it) => sum + Math.round((it.bonusAtk || 0) * getEnhanceBonusMultiplier(p.enhanceLevels?.[it.slot] || 0)),
+      0
+    );
     const costumeAtk = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusAtk : 0;
     const raw = gearAtk + costumeAtk + (p.bonusEventAtk || 0);
     const discipleBonus = p.disciple && p.disciple.mode !== 'rest' ? Math.round(raw * 0.1 + p.disciple.level * 1.5) : 0;
@@ -531,6 +547,8 @@ export class GameWorld {
       combatPower: this.computeCombatPower(p),
       friends: [...(p.friends || [])],
       disciple: p.disciple ? { ...p.disciple } : null,
+      enhanceLevels: { ...(p.enhanceLevels || {}) },
+      enhanceMaterials: { ...(p.enhanceMaterials || {}) },
       quests: JSON.parse(JSON.stringify(p.quests)),
     });
   }
@@ -698,6 +716,12 @@ export class GameWorld {
             anim: 'idle',
           }
         : null,
+      enhanceLevels: accountData?.enhanceLevels ? { ...accountData.enhanceLevels } : {},
+      enhanceMaterials: accountData?.enhanceMaterials
+        ? { ...accountData.enhanceMaterials }
+        : isAdmin
+          ? { stone_basic: 30, stone_epic: 30, stone_mythic: 30, charm_protect: 20 }
+          : { stone_basic: 3, stone_epic: 0, stone_mythic: 0, charm_protect: 0 },
       quests: initialQuests,
       alive: true,
       anim: 'idle',
@@ -1726,6 +1750,11 @@ export class GameWorld {
       player.gems += 10000;
       player.availableExp += 50000;
       player.exp += 50000;
+      player.enhanceMaterials = player.enhanceMaterials || {};
+      player.enhanceMaterials.stone_basic = (player.enhanceMaterials.stone_basic || 0) + 25;
+      player.enhanceMaterials.stone_epic = (player.enhanceMaterials.stone_epic || 0) + 25;
+      player.enhanceMaterials.stone_mythic = (player.enhanceMaterials.stone_mythic || 0) + 25;
+      player.enhanceMaterials.charm_protect = (player.enhanceMaterials.charm_protect || 0) + 15;
     } else if (action === 'max_all') {
       player.level = 99;
       player.exp = 999999;
@@ -2661,6 +2690,30 @@ export class GameWorld {
       this.persistPlayer(killer);
       this.pushSystemMessage(`🎁 [Vật Phẩm Sự Kiện] ${killer.name} nhặt được [${eDef.name}]! Mở Túi Đồ (B) để sử dụng tăng sức mạnh!`);
     }
+
+    // Enhancement Stones & Protection Charm Drops!
+    killer.enhanceMaterials = killer.enhanceMaterials || {};
+    let droppedMat: EnhanceMaterialId | null = null;
+    let droppedMatQty = 1;
+    if (isBoss) {
+      droppedMat = 'stone_mythic';
+      droppedMatQty = 2;
+      if (Math.random() <= 0.45) {
+        killer.enhanceMaterials.charm_protect = (killer.enhanceMaterials.charm_protect || 0) + 1;
+        this.pushSystemMessage(`🧧 [Cường Hóa] ${killer.name} nhặt được [Bùa Bảo Hộ Cường Hóa] từ Boss!`);
+      }
+    } else if (mapTier >= 2 && Math.random() <= 0.24) {
+      droppedMat = 'stone_epic';
+    } else if (Math.random() <= 0.34) {
+      droppedMat = 'stone_basic';
+    }
+    if (droppedMat) {
+      killer.enhanceMaterials[droppedMat] = (killer.enhanceMaterials[droppedMat] || 0) + droppedMatQty;
+      this.persistPlayer(killer);
+      this.pushSystemMessage(
+        `💎 [Đá Cường Hóa] ${killer.name} nhặt được +${droppedMatQty} [${ENHANCE_MATERIALS[droppedMat].name}]!`
+      );
+    }
     this.updateQuestProgressForKill(killer, monster.type);
 
     for (const [contributorId, hitTime] of monster.contributors.entries()) {
@@ -2866,6 +2919,111 @@ export class GameWorld {
         `✨ Tiểu Sư Đệ của ${player.name} đột phá lên Cấp ${d.level} (${getDiscipleRankTitle(d.level)})!`
       );
       this.persistPlayer(player);
+    }
+  }
+
+  // === CƯỜNG HÓA TRANG BỊ (+1 -> +10) & MUA ĐÁ CƯỜNG HÓA ===
+  public buyEnhanceMaterial(
+    socketId: string,
+    matId: EnhanceMaterialId
+  ): { ok: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+    const mat = ENHANCE_MATERIALS[matId];
+    if (!mat || !mat.shopPrice) return { ok: false, reason: 'Nguyên liệu này chỉ rơi từ Boss!' };
+    if (player.gold < mat.shopPrice) {
+      return { ok: false, reason: `Không đủ Vàng (cần ${mat.shopPrice.toLocaleString('vi-VN')} Vàng)!` };
+    }
+    player.gold -= mat.shopPrice;
+    player.enhanceMaterials = player.enhanceMaterials || {};
+    player.enhanceMaterials[matId] = (player.enhanceMaterials[matId] || 0) + 1;
+    this.persistPlayer(player);
+    return { ok: true, player: this.serializePlayer(player) };
+  }
+
+  public enhanceSlot(
+    socketId: string,
+    slot: EquipSlot,
+    useCharm: boolean
+  ): { ok: boolean; success?: boolean; newLevel?: number; demoted?: boolean; player?: PlayerState; reason?: string } {
+    const player = this.players.get(socketId);
+    if (!player) return { ok: false, reason: 'Không tìm thấy nhân vật.' };
+
+    const equippedId =
+      slot === 'weapon'
+        ? player.equippedWeapon
+        : slot === 'armor'
+          ? player.equippedArmor
+          : slot === 'pants'
+            ? player.equippedPants
+            : player.equippedHead;
+    if (!equippedId || !EQUIPMENT_DEFINITIONS[equippedId]) {
+      return { ok: false, reason: 'Hãy mặc trang bị vào ô này trước khi cường hóa!' };
+    }
+
+    player.enhanceLevels = player.enhanceLevels || {};
+    player.enhanceMaterials = player.enhanceMaterials || {};
+    const curLv = player.enhanceLevels[slot] || 0;
+    if (curLv >= 10) return { ok: false, reason: 'Trang bị này đã đạt cấp Cường Hóa tối đa (+10 MAX)!' };
+
+    const cfg = ENHANCE_LEVEL_CONFIGS[curLv + 1];
+    if (!cfg) return { ok: false, reason: 'Cấp cường hóa không hợp lệ.' };
+    if (player.gold < cfg.goldCost) {
+      return { ok: false, reason: `Không đủ Vàng (cần ${cfg.goldCost.toLocaleString('vi-VN')} Vàng)!` };
+    }
+    const haveMat = player.enhanceMaterials[cfg.materialId] || 0;
+    if (haveMat < cfg.materialQty) {
+      return { ok: false, reason: `Thiếu ${cfg.materialQty}x [${ENHANCE_MATERIALS[cfg.materialId].name}]!` };
+    }
+    const wantCharm = Boolean(useCharm && cfg.canDemote);
+    if (wantCharm && (player.enhanceMaterials.charm_protect || 0) < 1) {
+      return { ok: false, reason: 'Bạn không có Bùa Bảo Hộ Cường Hóa!' };
+    }
+
+    // Consume resources
+    player.gold -= cfg.goldCost;
+    player.enhanceMaterials[cfg.materialId] = haveMat - cfg.materialQty;
+    if (wantCharm) {
+      player.enhanceMaterials.charm_protect = (player.enhanceMaterials.charm_protect || 1) - 1;
+    }
+
+    const itemName = EQUIPMENT_DEFINITIONS[equippedId].name;
+    const roll = Math.random();
+    if (roll <= cfg.successRate) {
+      const nextLv = curLv + 1;
+      player.enhanceLevels[slot] = nextLv;
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = Math.min(player.maxHp, player.hp + 100);
+      this.persistPlayer(player);
+      if (nextLv >= 7) {
+        this.pushSystemMessage(
+          `🔥 CHẤN ĐỘNG LÒ RÈN! ${player.name} vừa cường hóa thành công [${itemName} +${nextLv}] — Hào quang bùng sáng!`
+        );
+      }
+      return { ok: true, success: true, newLevel: nextLv, demoted: false, player: this.serializePlayer(player) };
+    } else {
+      let demoted = false;
+      let nextLv = curLv;
+      if (cfg.canDemote && !wantCharm && curLv > 0) {
+        nextLv = curLv - 1;
+        player.enhanceLevels[slot] = nextLv;
+        demoted = true;
+      }
+      player.maxHp = this.computeMaxHp(player);
+      player.hp = Math.min(player.maxHp, player.hp);
+      this.persistPlayer(player);
+      return {
+        ok: true,
+        success: false,
+        newLevel: nextLv,
+        demoted,
+        player: this.serializePlayer(player),
+        reason: demoted
+          ? `Rất tiếc! Cường hóa thất bại — [${itemName}] tụt xuống +${nextLv}!`
+          : wantCharm
+            ? `Cường hóa thất bại — Bùa Bảo Hộ đã giữ nguyên cấp +${curLv}!`
+            : `Cường hóa thất bại — giữ nguyên cấp +${curLv}!`,
+      };
     }
   }
 

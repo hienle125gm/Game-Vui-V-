@@ -4,7 +4,9 @@ import crypto from 'crypto';
 import {
   COSTUME_DEFINITIONS,
   DiscipleState,
+  EnhanceMaterialId,
   EQUIPMENT_DEFINITIONS,
+  EquipSlot,
   MartialClassId,
   PlayerQuestProgress,
   PlayerSkillLevels,
@@ -44,6 +46,8 @@ export interface SavedCharacterData {
   combatPower?: number;
   friends?: string[];
   disciple?: DiscipleState | null;
+  enhanceLevels?: Partial<Record<EquipSlot, number>>;
+  enhanceMaterials?: Partial<Record<EnhanceMaterialId, number>>;
   quests: Record<string, PlayerQuestProgress>;
 }
 

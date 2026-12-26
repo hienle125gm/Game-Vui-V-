@@ -6,6 +6,7 @@ import {
   ChatMessage,
   DamageEvent,
   DiscipleMode,
+  EnhanceMaterialId,
   EquipSlot,
   JoinPayload,
   LeaderboardPayload,
@@ -31,6 +32,9 @@ export interface JoinedData {
 export interface ActionResult {
   action: string;
   ok: boolean;
+  success?: boolean;
+  newLevel?: number;
+  demoted?: boolean;
   player?: PlayerState;
   reason?: string;
 }
@@ -186,6 +190,14 @@ export class GameSocket {
 
   public setDiscipleMode(mode: DiscipleMode): void {
     this.socket?.emit('disciple:mode', { mode });
+  }
+
+  public enhanceForge(slot: EquipSlot, useCharm: boolean): void {
+    this.socket?.emit('enhance:forge', { slot, useCharm });
+  }
+
+  public buyEnhanceMaterial(matId: EnhanceMaterialId): void {
+    this.socket?.emit('enhance:buy_mat', { matId });
   }
 
   public sendChat(text: string): void {

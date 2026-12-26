@@ -23,6 +23,9 @@ export class CharacterRig {
   private classId: MartialClassId;
   private gearTier = 0;
   private gearAuraColor: number | null = null;
+  private maxEnhanceLevel = 0;
+  private enhanceGroundRing!: Phaser.GameObjects.Ellipse;
+  private enhanceBackHalo!: Phaser.GameObjects.Image;
   private costumeId: string | null = null;
   private weaponId: string | null = null;
   private baseScale = 0.45;
@@ -52,6 +55,18 @@ export class CharacterRig {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setScale(3.0)
       .setAlpha(0.3)
+      .setVisible(false);
+
+    this.enhanceGroundRing = scene.add
+      .ellipse(0, -2, 84, 24, 0x38d9ff, 0.28)
+      .setStrokeStyle(2.5, 0x38d9ff, 0.9)
+      .setVisible(false);
+
+    this.enhanceBackHalo = scene.add
+      .image(0, -56, scene.textures.exists('vfx_tq_shield') ? 'vfx_tq_shield' : 'spark_px')
+      .setBlendMode(Phaser.BlendModes.SCREEN)
+      .setScale(0.32)
+      .setAlpha(0.75)
       .setVisible(false);
 
     this.wingsSprite = scene.add
@@ -94,6 +109,8 @@ export class CharacterRig {
     this.weaponPivot.add(this.weaponSprite);
 
     this.root.add([
+      this.enhanceGroundRing,
+      this.enhanceBackHalo,
       this.auraGlow,
       this.wingsSprite,
       this.cycloneSprite,
@@ -151,9 +168,10 @@ export class CharacterRig {
     equippedArmor: string | null,
     equippedPants: string | null = null,
     equippedHead: string | null = null,
-    equippedCostume: string | null = null
+    equippedCostume: string | null = null,
+    enhanceLevels?: Partial<Record<'weapon' | 'armor' | 'pants' | 'head', number>>
   ): void {
-    // Compute highest equipped gear tier (0 = Lv.1 shirtless base, 1..8 = shop gear!)
+    // Compute highest equipped gear tier (0 = Lv.1 shirtless base, 1..9 = shop gear!)
     const equippedIds = [equippedArmor, equippedPants, equippedWeapon, equippedHead];
     let nextTier = 0;
     let nextAura: number | null = null;
@@ -164,6 +182,31 @@ export class CharacterRig {
         nextTier = item.gearTier;
         if (item.gearTier >= 5) nextAura = item.tintHex;
       }
+    }
+
+    const nextEnh = Math.max(
+      equippedWeapon ? enhanceLevels?.weapon || 0 : 0,
+      equippedArmor ? enhanceLevels?.armor || 0 : 0,
+      equippedPants ? enhanceLevels?.pants || 0 : 0,
+      equippedHead ? enhanceLevels?.head || 0 : 0
+    );
+    this.maxEnhanceLevel = nextEnh;
+
+    if (nextEnh >= 7) {
+      const enhColor = nextEnh >= 10 ? 0xff3b30 : nextEnh === 9 ? 0xffd43b : nextEnh === 8 ? 0xcc5de8 : 0x38d9ff;
+      this.enhanceGroundRing
+        .setVisible(true)
+        .setFillStyle(enhColor, nextEnh >= 10 ? 0.36 : 0.24)
+        .setStrokeStyle(nextEnh >= 9 ? 3.2 : 2.5, nextEnh >= 10 ? 0xffd43b : enhColor, 0.95);
+      this.enhanceBackHalo
+        .setVisible(nextEnh >= 8)
+        .setTint(enhColor)
+        .setAlpha(nextEnh >= 10 ? 0.92 : nextEnh === 9 ? 0.85 : 0.65)
+        .setScale(nextEnh >= 10 ? 0.42 : nextEnh === 9 ? 0.38 : 0.31);
+      nextAura = enhColor;
+    } else {
+      this.enhanceGroundRing.setVisible(false);
+      this.enhanceBackHalo.setVisible(false);
     }
 
     if (
@@ -522,6 +565,18 @@ export class CharacterRig {
       this.auraGlow.setPosition(this.curOffsetX, this.curOffsetY - 48);
       this.auraGlow.setScale(2.9 + Math.sin(t * 0.9) * 0.25);
       this.auraGlow.setAlpha(0.22 + Math.abs(Math.sin(t * 0.9)) * 0.14);
+    }
+
+    if (this.maxEnhanceLevel >= 7) {
+      const pulse = Math.sin(t * 1.45);
+      if (this.enhanceGroundRing.visible) {
+        this.enhanceGroundRing.setScale(1 + pulse * 0.06, 1 + pulse * 0.04);
+      }
+      if (this.enhanceBackHalo.visible) {
+        this.enhanceBackHalo.angle += (this.maxEnhanceLevel >= 10 ? 78 : this.maxEnhanceLevel >= 9 ? 54 : 36) * dt;
+        const hScale = 1 + pulse * 0.05;
+        this.enhanceBackHalo.setScale(hScale, hScale);
+      }
     }
   }
 }

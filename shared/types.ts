@@ -76,6 +76,90 @@ export function getDiscipleRankTitle(level: number): string {
 
 export type EquipSlot = 'weapon' | 'armor' | 'pants' | 'head';
 
+export type EnhanceMaterialId = 'stone_basic' | 'stone_epic' | 'stone_mythic' | 'charm_protect';
+
+export interface EnhanceMaterialDef {
+  id: EnhanceMaterialId;
+  name: string;
+  iconPath: string;
+  color: string;
+  shopPrice?: number;
+  description: string;
+}
+
+export const ENHANCE_MATERIALS: Record<EnhanceMaterialId, EnhanceMaterialDef> = {
+  stone_basic: {
+    id: 'stone_basic',
+    name: 'Đá Cường Hóa Sơ Cấp',
+    iconPath: '/assets/enhance/stone_basic.png',
+    color: '#66f0ff',
+    shopPrice: 300,
+    description: 'Dùng cường hóa trang bị từ +0 lên +4 (rơi từ mọi quái hoặc mua tại Thợ Rèn).',
+  },
+  stone_epic: {
+    id: 'stone_epic',
+    name: 'Huyền Thiết Linh Thạch',
+    iconPath: '/assets/enhance/stone_epic.png',
+    color: '#cc5de8',
+    shopPrice: 900,
+    description: 'Dùng cường hóa trang bị từ +4 lên +7 (rơi từ quái Map 2–4 & Doanh Trại).',
+  },
+  stone_mythic: {
+    id: 'stone_mythic',
+    name: 'Thần Long Nguyên Thạch',
+    iconPath: '/assets/enhance/stone_mythic.png',
+    color: '#ffd43b',
+    description: 'Đá Thần Khí dùng cường hóa từ +7 lên +10 MAX (rơi từ Boss & Doanh Trại).',
+  },
+  charm_protect: {
+    id: 'charm_protect',
+    name: 'Bùa Bảo Hộ Cường Hóa',
+    iconPath: '/assets/enhance/charm_protect.png',
+    color: '#ff6b6b',
+    shopPrice: 1800,
+    description: 'Dùng kèm khi đập +7 → +10 để bảo vệ trang bị KHÔNG bị tụt cấp nếu thất bại.',
+  },
+};
+
+export interface EnhanceLevelConfig {
+  targetLevel: number;
+  materialId: EnhanceMaterialId;
+  materialQty: number;
+  goldCost: number;
+  successRate: number; // 0..1
+  statBonusMult: number; // e.g., 0.10 = +10%, 2.00 = +200%
+  canDemote: boolean;
+}
+
+export const ENHANCE_LEVEL_CONFIGS: Record<number, EnhanceLevelConfig> = {
+  1: { targetLevel: 1, materialId: 'stone_basic', materialQty: 1, goldCost: 150, successRate: 1.0, statBonusMult: 0.1, canDemote: false },
+  2: { targetLevel: 2, materialId: 'stone_basic', materialQty: 1, goldCost: 250, successRate: 1.0, statBonusMult: 0.2, canDemote: false },
+  3: { targetLevel: 3, materialId: 'stone_basic', materialQty: 1, goldCost: 350, successRate: 1.0, statBonusMult: 0.3, canDemote: false },
+  4: { targetLevel: 4, materialId: 'stone_basic', materialQty: 2, goldCost: 600, successRate: 0.8, statBonusMult: 0.45, canDemote: false },
+  5: { targetLevel: 5, materialId: 'stone_epic', materialQty: 1, goldCost: 900, successRate: 0.7, statBonusMult: 0.6, canDemote: false },
+  6: { targetLevel: 6, materialId: 'stone_epic', materialQty: 2, goldCost: 1200, successRate: 0.6, statBonusMult: 0.75, canDemote: false },
+  7: { targetLevel: 7, materialId: 'stone_epic', materialQty: 2, goldCost: 2000, successRate: 0.45, statBonusMult: 0.95, canDemote: true },
+  8: { targetLevel: 8, materialId: 'stone_mythic', materialQty: 2, goldCost: 3500, successRate: 0.32, statBonusMult: 1.2, canDemote: true },
+  9: { targetLevel: 9, materialId: 'stone_mythic', materialQty: 3, goldCost: 6000, successRate: 0.2, statBonusMult: 1.55, canDemote: true },
+  10: { targetLevel: 10, materialId: 'stone_mythic', materialQty: 4, goldCost: 10000, successRate: 0.12, statBonusMult: 2.0, canDemote: true },
+};
+
+export function getEnhanceBonusMultiplier(level: number): number {
+  if (!level || level <= 0) return 1.0;
+  const clamped = Math.min(10, Math.max(1, Math.floor(level)));
+  return 1 + (ENHANCE_LEVEL_CONFIGS[clamped]?.statBonusMult || 0);
+}
+
+export function getEnhanceFramePath(level: number): string | null {
+  if (!level || level <= 0) return null;
+  if (level >= 10) return '/assets/enhance/frame_t10.png';
+  if (level === 9) return '/assets/enhance/frame_t9.png';
+  if (level === 8) return '/assets/enhance/frame_t8.png';
+  if (level === 7) return '/assets/enhance/frame_t7.png';
+  if (level >= 4) return '/assets/enhance/frame_t2.png';
+  return '/assets/enhance/frame_t1.png';
+}
+
 export type GearSetId = 'tien_phong' | 'hoa_ma' | 'than_long';
 
 export type CostumeRarity = 'common' | 'rare' | 'epic' | 'mythic';
@@ -2615,6 +2699,8 @@ export interface PlayerState {
   friends?: string[];
   duelOpponentId?: string | null;
   disciple?: DiscipleState | null;
+  enhanceLevels?: Partial<Record<EquipSlot, number>>;
+  enhanceMaterials?: Partial<Record<EnhanceMaterialId, number>>;
   quests: Record<string, PlayerQuestProgress>;
   alive: boolean;
   anim: 'idle' | 'run' | 'jump' | 'fly' | 'punch' | 'blast' | 'charge' | 'dash' | 'dead';
