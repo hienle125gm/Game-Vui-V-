@@ -122,13 +122,14 @@ export class CharacterRig {
     this.applyTexture();
   }
 
-  private applyTexture(costumePose: CostumePose = 'idle'): void {
+  private applyTexture(pose: CostumePose | 'fly' = 'idle'): void {
     const visualTier = Math.min(4, this.gearTier);
     let key = `stage_${this.classId}_t${visualTier}`;
     let targetH = this.gearTier >= 4 ? 116 : 106;
 
     // RULE 4: Full Costume Transformation ONLY when wearing 1 of the 3 special Costumes!
     if (this.costumeId && COSTUME_DEFINITIONS[this.costumeId]) {
+      const costumePose: CostumePose = pose === 'fly' ? 'run2' : pose;
       const cKey = getCostumeTextureKey(this.costumeId, costumePose);
       if (this.scene.textures.exists(cKey)) {
         key = cKey;
@@ -136,11 +137,13 @@ export class CharacterRig {
       }
       this.auraGlow.setTint(COSTUME_DEFINITIONS[this.costumeId].auraColor).setVisible(true);
     } else {
-      // Tier 9 Chí Tôn full-art transformation when wearing Bá Vương Kim Long / Thanh Long Kiếm Thánh / Chu Tước Phượng Hoàng!
-      const t9Key = `set_t9_${this.classId}`;
-      if (this.gearTier >= 9 && this.scene.textures.exists(t9Key)) {
-        key = t9Key;
-        targetH = 126;
+      // Tier 9 Chí Tôn full 6-pose animated transformation (idle, run1, run2, attack1, attack2, fly)!
+      const t9Pose = pose === 'skill' ? 'attack2' : pose;
+      const t9PoseKey = `set_t9_${this.classId}_${t9Pose}`;
+      const t9FallbackKey = `set_t9_${this.classId}`;
+      if (this.gearTier >= 9 && (this.scene.textures.exists(t9PoseKey) || this.scene.textures.exists(t9FallbackKey))) {
+        key = this.scene.textures.exists(t9PoseKey) ? t9PoseKey : t9FallbackKey;
+        targetH = 124;
       } else if (!this.scene.textures.exists(key)) {
         key = `char_${this.classId}`;
       }
@@ -307,7 +310,7 @@ export class CharacterRig {
     const inBlast = state === 'blast' || (this.attackKind === 'blast' && now - this.attackStartAt < 340);
     const inHurt = now < this.hurtUntil;
 
-    // Switch real 6-frame HD sprite poses when wearing one of the 3 Wuxia Costumes!
+    // Switch real 6-frame HD sprite poses for Costumes AND Tier-9 Chí Tôn Sets!
     if (this.costumeId && COSTUME_DEFINITIONS[this.costumeId]) {
       let cPose: CostumePose = 'idle';
       if (inPunch) {
@@ -326,6 +329,20 @@ export class CharacterRig {
         cPose = Math.floor(now / 115) % 2 === 0 ? 'run1' : 'run2';
       }
       this.applyTexture(cPose);
+    } else if (this.gearTier >= 9) {
+      let t9Pose: CostumePose | 'fly' = 'idle';
+      if (inPunch) {
+        t9Pose = 'attack1';
+      } else if (inBlast || state === 'charge') {
+        t9Pose = 'attack2';
+      } else if (state === 'mount_ride') {
+        t9Pose = 'idle';
+      } else if (state === 'fly' || state === 'jump' || state === 'dash') {
+        t9Pose = 'fly';
+      } else if (state === 'run') {
+        t9Pose = Math.floor(now / 110) % 2 === 0 ? 'run1' : 'run2';
+      }
+      this.applyTexture(t9Pose);
     }
 
     const afterimageTint =
@@ -486,9 +503,9 @@ export class CharacterRig {
       tScaleY *= 0.84;
     }
 
-    // Smooth extending & retracting punching fist (only for base class without costume/weapon — costumes have full drawn attack frames!)
+    // Smooth extending & retracting punching fist (only for base class without costume/weapon/tier9 — tier9 & costumes have full drawn attack frames!)
     let targetFistExt = 0;
-    const hideFist = Boolean(this.weaponId || this.costumeId);
+    const hideFist = Boolean(this.weaponId || this.costumeId || this.gearTier >= 9);
     if (inPunch && !hideFist) {
       const el = now - this.attackStartAt;
       if (el >= 35 && el <= 165) {

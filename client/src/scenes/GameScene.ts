@@ -310,10 +310,15 @@ export class GameScene extends Phaser.Scene {
       frameWidth: 224,
       frameHeight: 224,
     });
-    // Tier 9 Chí Tôn Equipped Hero Full-Set Sprites
-    this.load.image('set_t9_thiet_quyen', '/assets/gear/set_t9_thiet_quyen.png');
-    this.load.image('set_t9_phong_anh', '/assets/gear/set_t9_phong_anh.png');
-    this.load.image('set_t9_hoa_linh', '/assets/gear/set_t9_hoa_linh.png');
+    // Tier 9 Chí Tôn Equipped Hero Full-Set 6-Pose Animated Spritesheets
+    const t9Classes = ['thiet_quyen', 'phong_anh', 'hoa_linh'];
+    const t9Poses = ['idle', 'run1', 'run2', 'attack1', 'attack2', 'fly'];
+    for (const cls of t9Classes) {
+      this.load.image(`set_t9_${cls}`, `/assets/gear/set_t9_${cls}.png`);
+      for (const pose of t9Poses) {
+        this.load.image(`set_t9_${cls}_${pose}`, `/assets/gear/set_t9_${cls}_${pose}.png`);
+      }
+    }
   }
 
   public create(): void {
