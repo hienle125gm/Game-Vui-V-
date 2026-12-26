@@ -570,11 +570,12 @@ export class CharacterRig {
     if (this.maxEnhanceLevel >= 7) {
       const pulse = Math.sin(t * 1.45);
       if (this.enhanceGroundRing.visible) {
-        this.enhanceGroundRing.setScale(1 + pulse * 0.06, 1 + pulse * 0.04);
+        this.enhanceGroundRing.setScale(1 + pulse * 0.08, 1 + pulse * 0.06);
       }
       if (this.enhanceBackHalo.visible) {
         this.enhanceBackHalo.angle += (this.maxEnhanceLevel >= 10 ? 78 : this.maxEnhanceLevel >= 9 ? 54 : 36) * dt;
-        const hScale = 1 + pulse * 0.05;
+        const baseHaloScale = this.maxEnhanceLevel >= 10 ? 0.44 : this.maxEnhanceLevel === 9 ? 0.38 : 0.32;
+        const hScale = baseHaloScale * (1 + pulse * 0.07);
         this.enhanceBackHalo.setScale(hScale, hScale);
       }
     }
