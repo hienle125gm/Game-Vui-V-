@@ -194,6 +194,7 @@ export class GameWorld {
   private activeTrades = new Map<string, ActiveTrade>();
   private playerTradeId = new Map<string, string>();
   private nextTradeSeq = 1;
+  private duelReturnPoint = new Map<string, { mapId: MapId; x: number; y: number }>();
 
   constructor(private callbacks: GameWorldCallbacks) {
     this.initMonsters();
@@ -835,15 +836,39 @@ export class GameWorld {
 
     if (type === 'duel') {
       if (me.mapId !== other.mapId) return { ok: false, reason: 'Cả hai không còn ở cùng bản đồ!' };
+      // Save each player's return map & position before teleporting to Võ Đài Tỷ Thí!
+      if (me.mapId !== 'vo_dai_ty_thi') {
+        this.duelReturnPoint.set(me.id, { mapId: me.mapId, x: me.x, y: me.y });
+      }
+      if (other.mapId !== 'vo_dai_ty_thi') {
+        this.duelReturnPoint.set(other.id, { mapId: other.mapId, x: other.x, y: other.y });
+      }
+
       me.duelOpponentId = other.id;
       other.duelOpponentId = me.id;
+      me.mapId = 'vo_dai_ty_thi';
+      other.mapId = 'vo_dai_ty_thi';
+      other.x = 420;
+      other.y = WORLD_CONFIG.GROUND_Y;
+      other.vx = 0;
+      other.vy = 0;
+      other.facing = 1;
+      other.isMounted = false;
+      me.x = 1180;
+      me.y = WORLD_CONFIG.GROUND_Y;
+      me.vx = 0;
+      me.vy = 0;
+      me.facing = -1;
+      me.isMounted = false;
       me.alive = true;
       other.alive = true;
       me.hp = me.maxHp;
       me.mp = me.maxMp;
       other.hp = other.maxHp;
       other.mp = other.maxMp;
-      this.pushSystemMessage(`⚔️ [SOLO 1v1] Trận tỷ thí giữa ${other.name} và ${me.name} BẮT ĐẦU! Dùng [J]/[K] để so tài!`);
+      this.pushSystemMessage(
+        `⚔️ [VÕ ĐÀI TỶ THÍ] ${other.name} VS ${me.name} — Cả hai đã nhảy vào Võ Đài! Dùng [J]/[K]/[U]/[I] phân cao thấp!`
+      );
       return { ok: true, player: this.serializePlayer(me) };
     }
 
@@ -983,12 +1008,38 @@ export class GameWorld {
     this.callbacks.onTradeClosed?.(trade.bId, reason);
   }
 
+  private returnPlayerFromDuel(p: ServerPlayer): void {
+    const ret = this.duelReturnPoint.get(p.id);
+    this.duelReturnPoint.delete(p.id);
+    if (p.mapId === 'vo_dai_ty_thi') {
+      p.mapId = ret && ret.mapId !== 'vo_dai_ty_thi' ? ret.mapId : 'lang_linh_thu';
+      p.x = ret && ret.mapId !== 'vo_dai_ty_thi' ? ret.x : 900;
+      p.y = ret && ret.mapId !== 'vo_dai_ty_thi' ? ret.y : WORLD_CONFIG.GROUND_Y;
+      p.vx = 0;
+      p.vy = 0;
+    }
+    p.alive = true;
+    p.hp = p.maxHp;
+    p.mp = p.maxMp;
+  }
+
   private endDuelIfActive(socketId: string, msg?: string): void {
     const p = this.players.get(socketId);
-    if (!p || !p.duelOpponentId) return;
+    if (!p) {
+      this.duelReturnPoint.delete(socketId);
+      return;
+    }
+    if (!p.duelOpponentId) {
+      if (p.mapId === 'vo_dai_ty_thi') this.returnPlayerFromDuel(p);
+      return;
+    }
     const opp = this.players.get(p.duelOpponentId);
     p.duelOpponentId = null;
-    if (opp) opp.duelOpponentId = null;
+    this.returnPlayerFromDuel(p);
+    if (opp) {
+      opp.duelOpponentId = null;
+      this.returnPlayerFromDuel(opp);
+    }
     if (msg) this.pushSystemMessage(msg);
   }
 
@@ -1024,7 +1075,17 @@ export class GameWorld {
       victim.mp = victim.maxMp;
       attacker.hp = attacker.maxHp;
       attacker.mp = attacker.maxMp;
-      this.pushSystemMessage(`🏆 [KẾT QUẢ SOLO 1v1] ${attacker.name} đã đánh bại ${victim.name} trong trận tỷ thí!`);
+      const vId = victim.id;
+      const aId = attacker.id;
+      this.pushSystemMessage(
+        `🏆 [KẾT QUẢ VÕ ĐÀI] ${attacker.name} đã đánh bại ${victim.name}! Cả hai sẽ trở về bản đồ cũ sau 2.5 giây...`
+      );
+      setTimeout(() => {
+        const vp = this.players.get(vId);
+        const ap = this.players.get(aId);
+        if (vp && !vp.duelOpponentId) this.returnPlayerFromDuel(vp);
+        if (ap && !ap.duelOpponentId) this.returnPlayerFromDuel(ap);
+      }, 2500);
     }
   }
 

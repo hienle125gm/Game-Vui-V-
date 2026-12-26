@@ -172,6 +172,7 @@ export class GameScene extends Phaser.Scene {
   private forestContainer!: Phaser.GameObjects.Container;
   private villageContainer!: Phaser.GameObjects.Container;
   private voAnhContainer!: Phaser.GameObjects.Container;
+  private voDaiContainer!: Phaser.GameObjects.Container;
   private vanYeuContainer!: Phaser.GameObjects.Container;
   private bossContainer!: Phaser.GameObjects.Container;
   private thienTienDaoContainer!: Phaser.GameObjects.Container;
@@ -324,6 +325,8 @@ export class GameScene extends Phaser.Scene {
       frameWidth: 256,
       frameHeight: 256,
     });
+    // Võ Đài Tỷ Thí (Solo 1v1 Arena)
+    this.load.image('bg_vo_dai', '/assets/maps/map_vo_dai.jpg');
   }
 
   public create(): void {
@@ -335,6 +338,7 @@ export class GameScene extends Phaser.Scene {
     this.buildForestMap();
     this.buildVillageMap();
     this.buildVoAnhMaCocMap();
+    this.buildVoDaiMap();
     this.buildVanYeuMap();
     this.buildBossMap();
     this.buildThienTienDaoMap();
@@ -871,6 +875,60 @@ export class GameScene extends Phaser.Scene {
     this.voAnhContainer.add([exitLabel, sealTitle]);
   }
 
+  private buildVoDaiMap(): void {
+    this.voDaiContainer = this.add.container(0, 0).setDepth(0).setVisible(false);
+    const W = MAP_CONFIGS.vo_dai_ty_thi.width;
+    const H = WORLD_CONFIG.HEIGHT;
+
+    const bg = this.add.image(W / 2, H / 2, 'bg_vo_dai').setDepth(0);
+    bg.setDisplaySize(W, H);
+    this.voDaiContainer.add(bg);
+
+    const arenaRing = this.add
+      .ellipse(W / 2, WORLD_CONFIG.GROUND_Y + 6, 460, 44, 0xffd43b, 0.14)
+      .setStrokeStyle(2.5, 0xffd43b, 0.72)
+      .setDepth(2);
+    this.tweens.add({
+      targets: arenaRing,
+      alpha: 0.45,
+      scaleX: 1.04,
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
+    const bannerTitle = this.add
+      .text(W / 2, 118, '⚔️ VÕ ĐÀI TỶ THÍ — SOLO 1v1 ⚔️', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#ffe066',
+        backgroundColor: 'rgba(84, 14, 18, 0.84)',
+        padding: { x: 16, y: 6 },
+        stroke: '#000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+
+    const subHint = this.add
+      .text(W / 2, 152, 'Đánh bại đối thủ để chiến thắng • Xong trận tự động trở về bản đồ cũ!', {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffd8a8',
+        backgroundColor: 'rgba(20, 10, 14, 0.72)',
+        padding: { x: 10, y: 3 },
+        stroke: '#000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+
+    this.voDaiContainer.add([arenaRing, bannerTitle, subHint]);
+  }
+
   private buildBossMap(): void {
     this.bossContainer = this.add.container(0, 0).setDepth(0).setVisible(false);
     const W = MAP_CONFIGS.cam_dia_ma_thu.width;
@@ -1162,6 +1220,7 @@ export class GameScene extends Phaser.Scene {
     this.forestContainer.setVisible(mapId === 'rung_linh_thu');
     this.villageContainer.setVisible(mapId === 'lang_linh_thu');
     this.voAnhContainer.setVisible(mapId === 'vo_anh_ma_coc');
+    this.voDaiContainer.setVisible(mapId === 'vo_dai_ty_thi');
     this.vanYeuContainer.setVisible(mapId === 'cam_dia_van_yeu');
     this.bossContainer.setVisible(mapId === 'cam_dia_ma_thu');
     this.thienTienDaoContainer.setVisible(mapId === 'map_thien_tien_dao');

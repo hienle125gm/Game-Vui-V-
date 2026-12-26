@@ -42,7 +42,8 @@ export type MapId =
   | 'dt_map1'
   | 'dt_map2'
   | 'dt_map3'
-  | 'dt_map4';
+  | 'dt_map4'
+  | 'vo_dai_ty_thi';
 
 export type DiscipleMode = 'follow' | 'attack' | 'protect' | 'rest';
 export type DiscipleAnimState = 'idle' | 'run' | 'jump' | 'punch' | 'blast' | 'protect';
@@ -535,6 +536,7 @@ export const MAP_UNLOCK_REQUIREMENTS: Record<
   dt_map3: { tier: 5, tierLabel: 'Doanh Trại – Ải 3: Mật Đạo Ảnh Sát' },
   dt_map4: { tier: 5, tierLabel: 'Doanh Trại – Ải 4: Đại Điện Chiến Thần' },
   vo_anh_ma_coc: { tier: 5, tierLabel: 'Cấm Cốc – Siêu Boss Nhận Tiểu Sư Đệ' },
+  vo_dai_ty_thi: { tier: 0, tierLabel: 'Võ Đài Tỷ Thí – Solo 1v1' },
 };
 
 export interface PlayerQuestProgress {
@@ -567,6 +569,12 @@ export const MAP_CONFIGS: Record<MapId, { id: MapId; name: string; width: number
     name: 'Làng Linh Thú',
     width: 1800,
     safeZone: true,
+  },
+  vo_dai_ty_thi: {
+    id: 'vo_dai_ty_thi',
+    name: 'Võ Đài Tỷ Thí (Solo 1v1)',
+    width: 1600,
+    safeZone: false,
   },
   vo_anh_ma_coc: {
     id: 'vo_anh_ma_coc',

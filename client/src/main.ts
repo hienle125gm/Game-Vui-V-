@@ -633,24 +633,28 @@ function drawMinimap(snapshot: WorldSnapshot, selfId: string, currentMap: MapId)
   minimapCtx.fillStyle =
     currentMap === 'lang_linh_thu'
       ? '#1c3b34'
-      : currentMap === 'map_thien_tien_dao'
-        ? '#1c6ea4'
-        : currentMap === 'cam_dia_van_yeu'
-          ? '#1b1230'
-          : currentMap === 'cam_dia_ma_thu'
-            ? '#24101f'
-            : '#1b4332';
+      : currentMap === 'vo_dai_ty_thi'
+        ? '#4a1525'
+        : currentMap === 'map_thien_tien_dao'
+          ? '#1c6ea4'
+          : currentMap === 'cam_dia_van_yeu'
+            ? '#1b1230'
+            : currentMap === 'cam_dia_ma_thu'
+              ? '#24101f'
+              : '#1b4332';
   minimapCtx.fillRect(0, 0, W, H - 14);
   minimapCtx.fillStyle =
     currentMap === 'lang_linh_thu'
       ? '#8d99ae'
-      : currentMap === 'map_thien_tien_dao'
-        ? '#69db7c'
-        : currentMap === 'cam_dia_van_yeu'
-          ? '#7048e8'
-          : currentMap === 'cam_dia_ma_thu'
-            ? '#a61e4d'
-            : '#40916c';
+      : currentMap === 'vo_dai_ty_thi'
+        ? '#ffd43b'
+        : currentMap === 'map_thien_tien_dao'
+          ? '#69db7c'
+          : currentMap === 'cam_dia_van_yeu'
+            ? '#7048e8'
+            : currentMap === 'cam_dia_ma_thu'
+              ? '#a61e4d'
+              : '#40916c';
   minimapCtx.fillRect(0, H - 14, W, 4);
   minimapCtx.fillStyle =
     currentMap === 'cam_dia_van_yeu' ? '#2c1e4a' : currentMap === 'map_thien_tien_dao' ? '#c28b59' : '#6f4019';
