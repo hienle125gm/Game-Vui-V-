@@ -26,7 +26,8 @@ export type MonsterTypeId =
   | 'dt_phan_than'
   | 'dt_ve_binh'
   | 'dt_boss_chien_than'
-  | 'hac_sat_ma_ton';
+  | 'hac_sat_ma_ton'
+  | 'hac_long_ma_de';
 
 export type SkillType = 'punch' | 'blast' | 'tactical' | 'ultimate' | 'finisher';
 
@@ -293,6 +294,9 @@ export interface MountDefinition {
   trailColor: number;
   iconPath: string;
   description: string;
+  bossDropOnly?: boolean;
+  bonusHp?: number;
+  bonusAtk?: number;
 }
 
 export const MOUNT_DEFINITIONS: Record<string, MountDefinition> = {
@@ -314,6 +318,48 @@ export const MOUNT_DEFINITIONS: Record<string, MountDefinition> = {
     iconPath: '/assets/mounts/mount_hac_tien_icon.png',
     description: 'Bạch Hạc tiên gia cánh trắng pha lam, cưỡi mây đạp gió phi hành tự do giữa không trung.',
   },
+  mount_rong_vang: {
+    id: 'mount_rong_vang',
+    name: 'Hoàng Kim Thần Long',
+    rarity: 'mythic',
+    rarityLabel: 'Thần Thú Độc Quyền',
+    rarityColor: '#ffd43b',
+    priceGold: 0,
+    priceGems: 0,
+    speedBonus: 165,
+    flySpeed: 310,
+    maxAltitude: 380,
+    seatOffsetX: -6,
+    seatOffsetY: -54,
+    scaleHeight: 175,
+    trailColor: 0xffd43b,
+    iconPath: '/assets/mounts/icon_mount_rong_vang.png',
+    bossDropOnly: true,
+    bonusHp: 650,
+    bonusAtk: 90,
+    description: 'Rồng Vàng Phương Đông cưỡi mây vàng — chỉ rơi từ World Boss Hắc Long Ma Đế (+165 Tốc, +650 HP, +90 Công).',
+  },
+  mount_phuong_hoang: {
+    id: 'mount_phuong_hoang',
+    name: 'Chu Tước Phượng Hoàng Lửa',
+    rarity: 'mythic',
+    rarityLabel: 'Thần Thú Độc Quyền',
+    rarityColor: '#ff5722',
+    priceGold: 0,
+    priceGems: 0,
+    speedBonus: 175,
+    flySpeed: 325,
+    maxAltitude: 390,
+    seatOffsetX: -6,
+    seatOffsetY: -52,
+    scaleHeight: 172,
+    trailColor: 0xff6b2b,
+    iconPath: '/assets/mounts/icon_mount_phuong_hoang.png',
+    bossDropOnly: true,
+    bonusHp: 550,
+    bonusAtk: 115,
+    description: 'Phượng Hoàng Lửa bất diệt sải cánh bùng cháy — chỉ rơi từ World Boss Hắc Long Ma Đế (+175 Tốc, +550 HP, +115 Công).',
+  },
 };
 
 export type AdminActionType =
@@ -329,6 +375,7 @@ export type AdminActionType =
   | 'teleport_thien_tien_dao'
   | 'teleport_vo_anh'
   | 'grant_disciple'
+  | 'spawn_world_boss'
   | 'switch_class_thiet_quyen'
   | 'switch_class_phong_anh'
   | 'switch_class_hoa_linh';
@@ -2228,6 +2275,20 @@ export const MONSTER_DEFINITIONS: Record<MonsterTypeId, MonsterDefinition> = {
     width: 175,
     height: 265,
   },
+  hac_long_ma_de: {
+    id: 'hac_long_ma_de',
+    name: '🔥 HẮC LONG MA ĐẾ (WORLD BOSS)',
+    maxHp: 1200000,
+    damage: 340,
+    exp: 25000,
+    gold: 15000,
+    speed: 106,
+    aggroRange: 1100,
+    attackRange: 185,
+    attackCooldownMs: 1450,
+    width: 210,
+    height: 295,
+  },
 
   // === DOANH TRẠI THÍ LUYỆN (4 ẢI KIỂU NGỌC RỒNG ONLINE) ===
   dt_linh_giap: {
@@ -2519,10 +2580,12 @@ export interface DamageEvent {
 
 export interface ChatMessage {
   id: string;
-  channel: 'Thế Giới' | 'Hệ Thống';
+  channel: 'Thế Giới' | 'Hệ Thống' | 'Map' | 'Loa Đỏ';
   sender: string;
   text: string;
   timestamp: number;
+  playerId?: string;
+  mapId?: MapId;
 }
 
 export interface DoanhTraiLobbyInfo {

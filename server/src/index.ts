@@ -285,8 +285,8 @@ io.on('connection', (socket) => {
     socket.emit('player:action_result', { action: 'enhance_buy_mat', ...result });
   });
 
-  socket.on('chat:send', (payload: { text: string }) => {
-    world.handleChat(socket.id, payload?.text || '');
+  socket.on('chat:send', (payload: { text: string; channel?: 'world' | 'map' }) => {
+    world.handleChat(socket.id, payload?.text || '', payload?.channel === 'map' ? 'map' : 'world');
   });
 
   socket.on('disconnect', () => {

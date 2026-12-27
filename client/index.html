@@ -228,6 +228,25 @@
           </div>
         </div>
 
+        <!-- Loa Đỏ Toàn Server (World Boss Giáng Lâm / Rơi Thú Cưỡi Độc Quyền) -->
+        <div id="red-announcement-banner" class="red-announcement-banner hidden">
+          <span class="red-announce-icon">📢</span>
+          <span id="red-announcement-text"></span>
+        </div>
+
+        <!-- Thanh Chat Map nhanh kiểu Ngọc Rồng Online (Phím R -> hiện bong bóng 5 giây trên đầu) -->
+        <div id="map-chat-bar" class="map-chat-bar hidden">
+          <span class="map-chat-tag">💬 Chat Map [R]</span>
+          <input id="map-chat-input" type="text" maxlength="90" placeholder="Nhập lời nói trong map (hiện 5s trên đầu)... Enter gửi • Esc hủy" autocomplete="off" />
+          <button id="btn-map-chat-send" type="button">Gửi</button>
+        </div>
+
+        <!-- Nút bật/tắt Tự Động Tàn Sát [T] & Chat Map [R] -->
+        <div class="hud-quick-nro-bar">
+          <button id="btn-auto-grind" type="button" class="btn-nro-pill" title="Bấm phím T để Tự Động Tàn Sát quái">🤖 Tàn Sát [T]: TẮT</button>
+          <button id="btn-open-map-chat" type="button" class="btn-nro-pill" title="Bấm phím R để Chat trong Map (hiện 5s trên đầu)">💬 Chat Map [R]</button>
+        </div>
+
         <!-- Góc dưới phải: EXP & Vàng -->
         <div class="hud-panel hud-bottom-right">
           <div class="exp-row">
@@ -444,6 +463,7 @@
             <button type="button" class="btn-admin-act" data-admin="teleport_boss">👹 Dịch Chuyển → Cấm Địa Ma Thú</button>
             <button type="button" class="btn-admin-act" data-admin="teleport_vo_anh">⚔️ Dịch Chuyển → Vô Ảnh Ma Cốc (Boss Đệ Tử)</button>
             <button type="button" class="btn-admin-act" data-admin="grant_disciple">🥋 Nhận / Quay Lại Tiểu Sư Đệ (Ngẫu Nhiên)</button>
+            <button type="button" class="btn-admin-act" data-admin="spawn_world_boss" style="border-color:#ff4d4f;background:rgba(165,24,24,0.85);">🔥 Triệu Hồi World Boss (Hắc Long Ma Đế)</button>
           </div>
           <div style="margin-top: 12px;">
             <div style="font-size: 13px; color: #ffe066; font-weight: 700; margin-bottom: 6px;">⚔️ Đổi Trường Phái Nhanh (Giữ nguyên Lv & MAX Skill):</div>

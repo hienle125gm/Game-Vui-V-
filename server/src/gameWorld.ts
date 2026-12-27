@@ -84,6 +84,7 @@ interface ServerMonster extends MonsterState {
   aggroExpiresAt: number;
   lastDamagedAt: number;
   contributors: Map<string, number>;
+  damageByPlayer?: Map<string, number>;
 }
 
 interface ServerDummy extends DummyState {
@@ -195,6 +196,8 @@ export class GameWorld {
   private playerTradeId = new Map<string, string>();
   private nextTradeSeq = 1;
   private duelReturnPoint = new Map<string, { mapId: MapId; x: number; y: number }>();
+  private nextWorldBossAt = Date.now() + (20 + Math.random() * 10) * 60 * 1000;
+  private worldBossSeq = 1;
 
   constructor(private callbacks: GameWorldCallbacks) {
     this.initMonsters();
@@ -481,7 +484,8 @@ export class GameWorld {
       0
     );
     const costumeHp = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusHp : 0;
-    const raw = baseHp + lvHp + upgHp + gearHp + costumeHp + (p.bonusEventHp || 0);
+    const mountHp = p.equippedMount && MOUNT_DEFINITIONS[p.equippedMount]?.bonusHp ? MOUNT_DEFINITIONS[p.equippedMount].bonusHp! : 0;
+    const raw = baseHp + lvHp + upgHp + gearHp + costumeHp + mountHp + (p.bonusEventHp || 0);
     const discipleMult = p.disciple && p.disciple.mode !== 'rest' ? 1.1 : 1.0;
     return Math.round(raw * discipleMult);
   }
@@ -508,7 +512,8 @@ export class GameWorld {
       0
     );
     const costumeAtk = p.equippedCostume && COSTUME_DEFINITIONS[p.equippedCostume] ? COSTUME_DEFINITIONS[p.equippedCostume].bonusAtk : 0;
-    const raw = gearAtk + costumeAtk + (p.bonusEventAtk || 0);
+    const mountAtk = p.equippedMount && MOUNT_DEFINITIONS[p.equippedMount]?.bonusAtk ? MOUNT_DEFINITIONS[p.equippedMount].bonusAtk! : 0;
+    const raw = gearAtk + costumeAtk + mountAtk + (p.bonusEventAtk || 0);
     const discipleBonus = p.disciple && p.disciple.mode !== 'rest' ? Math.round(raw * 0.1 + p.disciple.level * 1.5) : 0;
     return raw + discipleBonus;
   }
@@ -1874,6 +1879,8 @@ export class GameWorld {
       this.changeMap(socketId, 'vo_anh_ma_coc');
     } else if (action === 'grant_disciple') {
       this.grantRandomDisciple(player, true);
+    } else if (action === 'spawn_world_boss') {
+      this.spawnWorldBoss(true);
     } else if (
       action === 'switch_class_thiet_quyen' ||
       action === 'switch_class_phong_anh' ||
@@ -2633,6 +2640,8 @@ export class GameWorld {
 
     monster.hp = Math.max(0, monster.hp - finalDamage);
     monster.contributors.set(attacker.id, now);
+    if (!monster.damageByPlayer) monster.damageByPlayer = new Map();
+    monster.damageByPlayer.set(attacker.id, (monster.damageByPlayer.get(attacker.id) || 0) + finalDamage);
     monster.aggroTargetId = attacker.id;
     monster.aggroExpiresAt = now + 9000;
     monster.lastDamagedAt = now;
@@ -2694,11 +2703,17 @@ export class GameWorld {
       monster.type === 'dai_ma_vuong' ||
       monster.type === 'ma_ton_van_cot' ||
       monster.type === 'cuu_vi_ho_tien' ||
-      monster.type === 'hac_sat_ma_ton';
-    monster.respawnAt = now + (monster.type === 'hac_sat_ma_ton' ? 90000 : isBoss ? 60000 : WORLD_CONFIG.MONSTER_RESPAWN_MS);
+      monster.type === 'hac_sat_ma_ton' ||
+      monster.type === 'hac_long_ma_de';
+    monster.respawnAt =
+      monster.type === 'hac_long_ma_de'
+        ? now + 999999999
+        : now + (monster.type === 'hac_sat_ma_ton' ? 90000 : isBoss ? 60000 : WORLD_CONFIG.MONSTER_RESPAWN_MS);
 
     this.grantRewards(killer, def.exp, def.gold);
-    if (monster.type === 'hac_sat_ma_ton') {
+    if (monster.type === 'hac_long_ma_de') {
+      this.handleWorldBossDefeated(monster, killer);
+    } else if (monster.type === 'hac_sat_ma_ton') {
       killer.gems = (killer.gems || 0) + 15;
       this.grantRandomDisciple(killer, false);
       for (const [contributorId, hitTime] of monster.contributors.entries()) {
@@ -2881,7 +2896,7 @@ export class GameWorld {
     this.persistPlayer(player);
   }
 
-  public handleChat(socketId: string, rawText: string): void {
+  public handleChat(socketId: string, rawText: string, channelMode: 'world' | 'map' = 'world'): void {
     const player = this.players.get(socketId);
     if (!player) return;
     const text = String(rawText || '').trim().slice(0, 140);
@@ -2889,14 +2904,146 @@ export class GameWorld {
 
     const msg: ChatMessage = {
       id: `chat_${this.nextChatId++}`,
-      channel: 'Thế Giới',
+      channel: channelMode === 'map' ? 'Map' : 'Thế Giới',
       sender: player.name,
+      text,
+      timestamp: Date.now(),
+      playerId: player.id,
+      mapId: player.mapId,
+    };
+    this.chatHistory.push(msg);
+    if (this.chatHistory.length > 50) this.chatHistory.shift();
+    this.callbacks.onChat(msg);
+  }
+
+  private pushRedAnnouncement(text: string): void {
+    const msg: ChatMessage = {
+      id: `chat_${this.nextChatId++}`,
+      channel: 'Loa Đỏ',
+      sender: 'LOA ĐỎ TOÀN SERVER',
       text,
       timestamp: Date.now(),
     };
     this.chatHistory.push(msg);
     if (this.chatHistory.length > 50) this.chatHistory.shift();
     this.callbacks.onChat(msg);
+  }
+
+  public spawnWorldBoss(force = false): void {
+    const existing = Array.from(this.monsters.values()).find((m) => m.type === 'hac_long_ma_de' && m.alive);
+    if (existing) {
+      if (force) {
+        this.pushRedAnnouncement('🔥 Hắc Long Ma Đế vẫn đang hoành hành tại Rừng Linh Thú! Mau hợp lực tiêu diệt!');
+      }
+      return;
+    }
+    const def = MONSTER_DEFINITIONS.hac_long_ma_de;
+    const id = `wb_hac_long_${this.worldBossSeq++}`;
+    this.monsters.set(id, {
+      id,
+      mapId: 'rung_linh_thu',
+      type: 'hac_long_ma_de',
+      name: def.name,
+      x: 1380,
+      y: WORLD_CONFIG.GROUND_Y,
+      spawnX: 1380,
+      facing: -1,
+      hp: def.maxHp,
+      maxHp: def.maxHp,
+      alive: true,
+      state: 'idle',
+      bossPhase: 1,
+      patrolDir: -1,
+      patrolTimer: 1500,
+      lastAttackAt: 0,
+      lastBlastAt: 0,
+      actionAnimUntil: 0,
+      hitStunUntil: 0,
+      aggroExpiresAt: 0,
+      lastDamagedAt: 0,
+      contributors: new Map(),
+      damageByPlayer: new Map(),
+    });
+    this.nextWorldBossAt = Date.now() + (22 + Math.random() * 8) * 60 * 1000;
+    this.pushRedAnnouncement(
+      '🔥 Hắc Long Ma Đế vừa xuất hiện tại Rừng Linh Thú! Toàn server mau ùa về săn Boss đoạt Rồng Vàng & Phượng Hoàng Lửa!'
+    );
+  }
+
+  private tryDropExclusiveMount(player: ServerPlayer, chance: number, label: string): void {
+    if (Math.random() > chance) return;
+    player.unlockedMounts = player.unlockedMounts || ['mount_hac_tien'];
+    const pool = ['mount_rong_vang', 'mount_phuong_hoang'].filter((m) => !player.unlockedMounts.includes(m));
+    const picked = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : Math.random() < 0.5 ? 'mount_rong_vang' : 'mount_phuong_hoang';
+    const mDef = MOUNT_DEFINITIONS[picked];
+    if (!mDef) return;
+    if (!player.unlockedMounts.includes(picked)) {
+      player.unlockedMounts.push(picked);
+      player.equippedMount = picked;
+      player.maxHp = this.computeMaxHp(player);
+      this.persistPlayer(player);
+      this.pushRedAnnouncement(
+        `🐉🔥 CHẤN ĐỘNG TOÀN SERVER! ${player.name} (${label}) đã rơi THÚ CƯỠI ĐỘC QUYỀN [${mDef.name}] từ Hắc Long Ma Đế!`
+      );
+    } else {
+      player.gold += 8000;
+      this.persistPlayer(player);
+      this.pushSystemMessage(`✨ ${player.name} đã sở hữu [${mDef.name}], tự động quy đổi +8.000 Vàng!`);
+    }
+  }
+
+  private handleWorldBossDefeated(monster: ServerMonster, killer: ServerPlayer): void {
+    const dmgMap = monster.damageByPlayer || new Map<string, number>();
+    let topDpsId: string | null = null;
+    let topDpsVal = 0;
+    for (const [pid, dmg] of dmgMap.entries()) {
+      if (dmg > topDpsVal && this.players.has(pid)) {
+        topDpsVal = dmg;
+        topDpsId = pid;
+      }
+    }
+    const topPlayer = topDpsId ? this.players.get(topDpsId) || killer : killer;
+    const rewardPlayer = (p: ServerPlayer, gold: number, mythic: number, charm: number) => {
+      p.gold += gold;
+      p.gems = (p.gems || 0) + 20;
+      p.enhanceMaterials = p.enhanceMaterials || {};
+      p.enhanceMaterials.stone_mythic = (p.enhanceMaterials.stone_mythic || 0) + mythic;
+      p.enhanceMaterials.charm_protect = (p.enhanceMaterials.charm_protect || 0) + charm;
+      this.persistPlayer(p);
+    };
+
+    rewardPlayer(killer, 15000, 5, 3);
+    this.tryDropExclusiveMount(killer, 0.35, 'Last-Hit');
+
+    if (topPlayer.id !== killer.id) {
+      rewardPlayer(topPlayer, 15000, 5, 3);
+      this.tryDropExclusiveMount(topPlayer, 0.35, 'Top 1 Sát Thương');
+    } else {
+      // Same player got both Top 1 DPS & Last-Hit -> bonus roll!
+      this.tryDropExclusiveMount(topPlayer, 0.25, 'Top 1 Sát Thương');
+    }
+
+    for (const [pid, dmg] of dmgMap.entries()) {
+      if (pid === killer.id || pid === topPlayer.id) continue;
+      if (dmg < monster.maxHp * 0.01) continue;
+      const p = this.players.get(pid);
+      if (!p) continue;
+      p.gold += 3000;
+      p.enhanceMaterials = p.enhanceMaterials || {};
+      p.enhanceMaterials.stone_epic = (p.enhanceMaterials.stone_epic || 0) + 3;
+      this.persistPlayer(p);
+      this.tryDropExclusiveMount(p, 0.05, 'Tham Gia Săn Boss');
+    }
+
+    this.pushRedAnnouncement(
+      `🏆 WORLD BOSS HẮC LONG MA ĐẾ ĐÃ BỊ TIÊU DIỆT! Last-Hit: ${killer.name} • Top 1 Sát Thương: ${topPlayer.name} (${topDpsVal.toLocaleString('vi-VN')} dmg)!`
+    );
+
+    const wbId = monster.id;
+    setTimeout(() => {
+      this.monsters.delete(wbId);
+    }, 4000);
+    this.nextWorldBossAt = Date.now() + (20 + Math.random() * 10) * 60 * 1000;
   }
 
   private pushSystemMessage(text: string): void {
@@ -3218,6 +3365,10 @@ export class GameWorld {
       this.endDoanhTraiRun(false, '⏱️ Hết 15 phút Doanh Trại Thí Luyện! Toàn đội được đưa trở về Làng Linh Thú.');
     }
 
+    if (this.players.size > 0 && now >= this.nextWorldBossAt) {
+      this.spawnWorldBoss(false);
+    }
+
     this.callbacks.onWorldSnapshot(this.getSnapshot());
   }
 
@@ -3466,7 +3617,7 @@ export class GameWorld {
           this.pushSystemMessage('🥷 Ảnh Sát Ma Đao thi triển [PHÂN THÂN THUẬT] triệu hồi 2 bóng ảnh sát thủ!');
         }
       }
-      if (monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton') {
+      if (monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton' || monster.type === 'hac_long_ma_de') {
         const r = monster.hp / Math.max(1, monster.maxHp);
         monster.bossPhase = r <= 0.3 ? 3 : r <= 0.65 ? 2 : 1;
       }
@@ -3863,7 +4014,8 @@ export class GameWorld {
           monster.type === 'dt_boss_thanh_phong' ||
           monster.type === 'dt_boss_anh_sat' ||
           monster.type === 'dt_boss_chien_than' ||
-          monster.type === 'hac_sat_ma_ton'
+          monster.type === 'hac_sat_ma_ton' ||
+          monster.type === 'hac_long_ma_de'
         ) {
           const mapW = MAP_CONFIGS[monster.mapId].width;
           const dist = Math.abs(dx);
@@ -4033,8 +4185,8 @@ export class GameWorld {
             }
           }
 
-          // 4) BOSS 4: CHIẾN THẦN THIẾT MA — Trọng Giáp Lao Húc + Nhảy Dậm 3 Cột Lửa + Pháo Hủy Diệt
-          if (monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton') {
+          // 4) BOSS 4: CHIẾN THẦN THIẾT MA / HẮC SÁT MA TÔN / WORLD BOSS HẮC LONG MA ĐẾ
+          if (monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton' || monster.type === 'hac_long_ma_de') {
             const phase = monster.bossPhase || 1;
             const cd = phase >= 3 ? 3000 : phase === 2 ? 3600 : 4200;
             if (dist <= 760 && now - monster.lastBlastAt >= cd) {

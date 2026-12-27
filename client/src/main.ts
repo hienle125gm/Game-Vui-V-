@@ -609,17 +609,69 @@ function escapeHtml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+const redAnnounceBanner = document.getElementById('red-announcement-banner')!;
+const redAnnounceText = document.getElementById('red-announcement-text')!;
+const mapChatBar = document.getElementById('map-chat-bar')!;
+const mapChatInput = document.getElementById('map-chat-input') as HTMLInputElement;
+const btnMapChatSend = document.getElementById('btn-map-chat-send')!;
+const btnAutoGrind = document.getElementById('btn-auto-grind')!;
+const btnOpenMapChat = document.getElementById('btn-open-map-chat')!;
+let isMapChatOpen = false;
+let redAnnounceTimer: number | null = null;
+
+function showRedAnnouncement(text: string): void {
+  redAnnounceText.textContent = text;
+  redAnnounceBanner.classList.remove('hidden');
+  soundFX.playLevelUp();
+  if (redAnnounceTimer !== null) clearTimeout(redAnnounceTimer);
+  redAnnounceTimer = window.setTimeout(() => {
+    redAnnounceBanner.classList.add('hidden');
+  }, 7500);
+}
+
+function openMapChatBar(): void {
+  isMapChatOpen = true;
+  mapChatBar.classList.remove('hidden');
+  mapChatInput.value = '';
+  mapChatInput.focus();
+}
+
+function closeMapChatBar(): void {
+  isMapChatOpen = false;
+  mapChatBar.classList.add('hidden');
+  mapChatInput.blur();
+}
+
+function submitMapChat(): void {
+  const txt = mapChatInput.value.trim();
+  if (txt) {
+    gameSocket.sendChat(txt, 'map');
+  }
+  closeMapChatBar();
+}
+
 function appendChatMessage(msg: ChatMessage): void {
   const row = document.createElement('div');
   row.className = 'chat-msg';
-  if (msg.channel === 'Hệ Thống') {
+  if (msg.channel === 'Loa Đỏ') {
+    row.innerHTML = `<span class="chat-channel-red">[🔥 LOA ĐỎ]</span> <span style="color:#ffd8a8;font-weight:700;">${escapeHtml(msg.text)}</span>`;
+    showRedAnnouncement(msg.text);
+  } else if (msg.channel === 'Hệ Thống') {
     row.innerHTML = `<span class="chat-channel-sys">[Hệ Thống]</span> <span>${escapeHtml(msg.text)}</span>`;
+  } else if (msg.channel === 'Map') {
+    row.innerHTML = `<span class="chat-channel-map">[Map]</span> <span class="chat-sender">${escapeHtml(msg.sender)}:</span> <span>${escapeHtml(msg.text)}</span>`;
+    if (msg.playerId) {
+      activeScene?.showPlayerSpeechBubble(msg.playerId, msg.text);
+    }
   } else {
     row.innerHTML = `<span class="chat-channel-world">[Thế Giới]</span> <span class="chat-sender">${escapeHtml(msg.sender)}:</span> <span>${escapeHtml(msg.text)}</span>`;
+    if (msg.playerId) {
+      activeScene?.showPlayerSpeechBubble(msg.playerId, msg.text);
+    }
   }
   chatMessages.appendChild(row);
   chatMessages.scrollTop = chatMessages.scrollHeight;
-  if (chatPanel.classList.contains('hidden')) {
+  if (chatPanel.classList.contains('hidden') && msg.channel !== 'Map') {
     menuChatDot.classList.remove('hidden');
   }
 }
@@ -1732,13 +1784,13 @@ function renderMountModal(force = false): void {
               ${active ? '✅ Đang sử dụng' : owned ? '✔ Đã sở hữu' : mDef.rarityLabel}
             </span>
           </div>
-          <div class="upgrade-item-bonus">+${mDef.speedBonus} Tốc Bay • Bay Tự Do (Cao +${mDef.maxAltitude}px)</div>
+          <div class="upgrade-item-bonus">+${mDef.speedBonus} Tốc Bay • Bay Tự Do (Cao +${mDef.maxAltitude}px)${mDef.bonusHp ? ` • +${mDef.bonusHp} HP` : ''}${mDef.bonusAtk ? ` • +${mDef.bonusAtk} Công` : ''}</div>
           <div class="upgrade-item-desc">${mDef.description}</div>
         </div>
       </div>
       <div style="display:flex;gap:8px;margin-top:6px;">
-        <button type="button" class="btn-upgrade-stat btn-mount-equip" ${active ? 'disabled' : ''}>
-          ${active ? '✅ Đang Cưỡi' : '🦢 Trang Bị & Triệu Hồi'}
+        <button type="button" class="btn-upgrade-stat btn-mount-equip" ${active || !owned ? 'disabled' : ''}>
+          ${active ? '✅ Đang Cưỡi' : owned ? '🦢 Trang Bị & Triệu Hồi' : '🔒 Rơi Từ World Boss Hắc Long'}
         </button>
         <button type="button" class="btn-secondary btn-mount-dismount" ${active ? '' : 'disabled'}>
           Tháo Xuống
@@ -2146,6 +2198,10 @@ const hudBridge: HudBridge = {
   },
   onDoanhTraiUpdate: (info) => updateDoanhTraiHudBanner(info),
   onPlayerClick: (player, sx, sy) => showPlayerContextMenu(player, sx, sy),
+  onAutoGrindChange: (enabled) => {
+    btnAutoGrind.classList.toggle('active', enabled);
+    btnAutoGrind.textContent = enabled ? '⚔️ ĐANG TÀN SÁT [T]' : '🤖 Tàn Sát [T]: TẮT';
+  },
   isInputBlocked: () =>
     isMenuOpen ||
     isUpgradeOpen ||
@@ -2162,7 +2218,8 @@ const hudBridge: HudBridge = {
     isTradeOpen ||
     isDiscipleOpen ||
     isDialogueOpen ||
-    isChatFocused,
+    isChatFocused ||
+    isMapChatOpen,
 };
 
 function setAuthMode(mode: 'login' | 'register'): void {
@@ -2669,6 +2726,25 @@ tabEnhance.addEventListener('click', () => {
   });
 });
 
+btnAutoGrind.addEventListener('click', () => {
+  activeScene?.toggleAutoGrind();
+});
+btnOpenMapChat.addEventListener('click', () => {
+  if (isMapChatOpen) closeMapChatBar();
+  else openMapChatBar();
+});
+btnMapChatSend.addEventListener('click', () => submitMapChat());
+mapChatInput.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    submitMapChat();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    closeMapChatBar();
+  }
+});
+
 window.addEventListener('keydown', (e) => {
   if (!lobbyOverlay.classList.contains('hidden')) {
     if (e.key === 'Enter') handleAuthSubmit();
@@ -2681,6 +2757,10 @@ window.addEventListener('keydown', (e) => {
 
   if (e.key === 'Escape') {
     e.preventDefault();
+    if (isMapChatOpen) {
+      closeMapChatBar();
+      return;
+    }
     if (isChatFocused) {
       chatInput.blur();
       return;
@@ -2695,7 +2775,30 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (!isChatFocused && (e.key === 'b' || e.key === 'B')) {
+  if (
+    !isChatFocused &&
+    !isMapChatOpen &&
+    !isMenuOpen &&
+    !isUpgradeOpen &&
+    !isQuestOpen &&
+    !isShopOpen &&
+    !isChestOpen &&
+    !isMasterOpen &&
+    !isCostumeOpen &&
+    !isAdminOpen &&
+    !isMountOpen &&
+    !isStoryOpen &&
+    !isTowerOpen &&
+    !isTradeOpen &&
+    !isDiscipleOpen &&
+    (e.key === 'r' || e.key === 'R')
+  ) {
+    e.preventDefault();
+    openMapChatBar();
+    return;
+  }
+
+  if (!isChatFocused && !isMapChatOpen && (e.key === 'b' || e.key === 'B')) {
     e.preventDefault();
     if (isShopOpen && shopActiveTab === 'bag') closeAllModals();
     else openShopModal('bag');

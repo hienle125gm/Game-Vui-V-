@@ -2900,3 +2900,128 @@ body.touch-mode .hud-bottom-right {
 .enhance-forging {
   animation: anvilShake 0.24s infinite;
 }
+
+/* ===== LOA ĐỎ WORLD BOSS, AUTO TÀN SÁT [T] & CHAT MAP [R] ===== */
+.red-announcement-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  max-width: min(760px, 92vw);
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(135, 12, 18, 0.96), rgba(201, 32, 32, 0.96), rgba(135, 12, 18, 0.96));
+  border: 2px solid #ffd43b;
+  color: #fff3bf;
+  font-size: 13.5px;
+  font-weight: 900;
+  text-align: center;
+  box-shadow: 0 6px 26px rgba(224, 49, 49, 0.65);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  animation: redPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes redPulse {
+  0%, 100% { box-shadow: 0 6px 24px rgba(224, 49, 49, 0.65); }
+  50% { box-shadow: 0 6px 34px rgba(255, 212, 59, 0.85); }
+}
+
+.chat-channel-red {
+  color: #ff6b6b;
+  font-weight: 900;
+}
+
+.chat-channel-map {
+  color: #69db7c;
+  font-weight: 800;
+}
+
+.hud-quick-nro-bar {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  z-index: 38;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.btn-nro-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #496584;
+  background: rgba(14, 22, 34, 0.88);
+  color: #e9ecef;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  transition: all 0.14s ease;
+}
+
+.btn-nro-pill:hover {
+  border-color: #ffd43b;
+  color: #ffe066;
+}
+
+.btn-nro-pill.active {
+  border-color: #51cf66;
+  background: linear-gradient(90deg, rgba(24, 92, 46, 0.95), rgba(38, 128, 64, 0.95));
+  color: #d3f9d8;
+  box-shadow: 0 0 14px rgba(81, 207, 102, 0.6);
+}
+
+.map-chat-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 102px;
+  transform: translateX(-50%);
+  z-index: 90;
+  width: min(520px, 92vw);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(12, 20, 32, 0.96);
+  border: 2px solid #ffd43b;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+  pointer-events: auto;
+}
+
+.map-chat-tag {
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffd43b;
+  white-space: nowrap;
+}
+
+#map-chat-input {
+  flex: 1;
+  background: rgba(24, 36, 54, 0.95);
+  border: 1px solid #496584;
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+
+#map-chat-input:focus {
+  border-color: #ffd43b;
+}
+
+#btn-map-chat-send {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #fff3bf;
+  background: linear-gradient(180deg, #f59f00, #e8590c);
+  color: #fff;
+  font-weight: 900;
+  font-size: 12.5px;
+  cursor: pointer;
+}

@@ -200,8 +200,8 @@ export class GameSocket {
     this.socket?.emit('enhance:buy_mat', { matId });
   }
 
-  public sendChat(text: string): void {
-    this.socket?.emit('chat:send', { text });
+  public sendChat(text: string, channel: 'world' | 'map' = 'world'): void {
+    this.socket?.emit('chat:send', { text, channel });
   }
 
   public onJoined(cb: (data: JoinedData) => void): void {

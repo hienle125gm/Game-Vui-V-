@@ -360,11 +360,17 @@ export class MountRig {
     if (!MOUNT_DEFINITIONS[mountId] || this.mountId === mountId) return;
     this.mountId = mountId;
     const def = MOUNT_DEFINITIONS[mountId];
-    this.baseScale = def.scaleHeight / 192;
+    const sheetKey = `sheet6_${mountId}`;
+    const isSheetMount = this.scene.textures.exists(sheetKey);
+    this.baseScale = isSheetMount ? def.scaleHeight / 256 : def.scaleHeight / 192;
     this.glowSprite.setTint(def.trailColor);
-    this.backWing.setScale(this.baseScale);
-    this.bodySprite.setScale(this.baseScale);
-    this.frontWing.setScale(this.baseScale);
+    this.backWing.setVisible(!isSheetMount).setScale(this.baseScale);
+    this.frontWing.setVisible(!isSheetMount).setScale(this.baseScale);
+    if (isSheetMount) {
+      this.bodySprite.setTexture(sheetKey, 0).setOrigin(0.5, 0.88).setScale(this.baseScale);
+    } else {
+      this.bodySprite.setTexture(`${mountId}_body_ground`).setOrigin(0.5, 0.92).setScale(this.baseScale);
+    }
   }
 
   public setVisible(visible: boolean): void {
@@ -475,27 +481,53 @@ export class MountRig {
     this.curPitch = Phaser.Math.Linear(this.curPitch, targetPitch, smooth);
     this.curBobY = Phaser.Math.Linear(this.curBobY, targetBob, smooth);
 
-    const bWingKey = `${this.mountId}_wing_back_${wingPhase}`;
-    const fWingKey = `${this.mountId}_wing_front_${wingPhase}`;
-    if (this.bodySprite.texture.key !== bodyKey && this.scene.textures.exists(bodyKey)) {
-      this.bodySprite.setTexture(bodyKey);
-    }
-    if (this.backWing.texture.key !== bWingKey && this.scene.textures.exists(bWingKey)) {
-      this.backWing.setTexture(bWingKey);
-    }
-    if (this.frontWing.texture.key !== fWingKey && this.scene.textures.exists(fWingKey)) {
-      this.frontWing.setTexture(fWingKey);
+    const sheetKey = `sheet6_${this.mountId}`;
+    if (this.scene.textures.exists(sheetKey)) {
+      // 6-pose HD Spritesheet Mount (Hoàng Kim Thần Long / Chu Tước Phượng Hoàng Lửa):
+      // 0=Idle, 1=Takeoff, 2=Fly1, 3=Fly2, 4=FlyUp, 5=FlyDown/Landing
+      const frameIdx =
+        this.state === 'idle'
+          ? Math.floor(this.animTime * 2.2) % 2 === 0
+            ? 0
+            : 2
+          : this.state === 'takeoff'
+            ? 1
+            : this.state === 'fly_up'
+              ? 4
+              : this.state === 'fly_down' || this.state === 'landing'
+                ? 5
+                : Math.floor(this.animTime * 6.5) % 2 === 0
+                  ? 2
+                  : 3;
+      this.backWing.setVisible(false);
+      this.frontWing.setVisible(false);
+      this.bodySprite.setTexture(sheetKey, frameIdx).setOrigin(0.5, 0.88).setScale(this.baseScale);
+    } else {
+      this.backWing.setVisible(true);
+      this.frontWing.setVisible(true);
+      const bWingKey = `${this.mountId}_wing_back_${wingPhase}`;
+      const fWingKey = `${this.mountId}_wing_front_${wingPhase}`;
+      if (this.bodySprite.texture.key !== bodyKey && this.scene.textures.exists(bodyKey)) {
+        this.bodySprite.setTexture(bodyKey);
+      }
+      if (this.backWing.texture.key !== bWingKey && this.scene.textures.exists(bWingKey)) {
+        this.backWing.setTexture(bWingKey);
+      }
+      if (this.frontWing.texture.key !== fWingKey && this.scene.textures.exists(fWingKey)) {
+        this.frontWing.setTexture(fWingKey);
+      }
     }
 
     // Apply unified position, clean horizontal flip (Turn), and smooth pitch
     const drawY = y + this.curBobY;
+    const defTrail = MOUNT_DEFINITIONS[this.mountId]?.trailColor ?? 0x74c0fc;
     this.backContainer.setPosition(x, drawY).setScale(facing, 1).setAngle(this.curPitch * facing);
     this.frontContainer.setPosition(x, drawY).setScale(facing, 1).setAngle(this.curPitch * facing);
 
     // Subtle glowing aura pulse
     this.glowSprite.setAlpha(0.18 + Math.abs(Math.sin(now * 0.004)) * 0.14);
 
-    // Rate-limited cyan cloud & sparkle trail while airborne (optimized — max 1 puff per 135ms)
+    // Rate-limited tinted cloud & fire/gold trail while airborne (optimized — max 1 puff per 135ms)
     if (
       (this.state === 'fly' || this.state === 'fly_up' || this.state === 'fly_down' || this.state === 'takeoff') &&
       now - this.lastTrailAt > 135
@@ -503,6 +535,7 @@ export class MountRig {
       this.lastTrailAt = now;
       const puff = this.scene.add
         .image(x - facing * 34, drawY - 14 + Phaser.Math.Between(-8, 8), 'mount_cloud_puff')
+        .setTint(defTrail)
         .setBlendMode(Phaser.BlendModes.SCREEN)
         .setScale(Phaser.Math.FloatBetween(0.45, 0.72))
         .setAlpha(0.68)

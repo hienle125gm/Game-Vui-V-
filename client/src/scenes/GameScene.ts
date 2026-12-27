@@ -128,6 +128,7 @@ export interface HudBridge {
   onBossUpdate: (boss: { name: string; hp: number; maxHp: number } | null) => void;
   onDoanhTraiUpdate?: (info: DoanhTraiLobbyInfo) => void;
   onPlayerClick?: (player: PlayerState, screenX: number, screenY: number) => void;
+  onAutoGrindChange?: (enabled: boolean) => void;
   isInputBlocked: () => boolean;
 }
 
@@ -167,6 +168,9 @@ export class GameScene extends Phaser.Scene {
   private lockedTargetId: string | null = null;
   private manualTargetLock = false;
   private targetArrow!: Phaser.GameObjects.Text;
+  private autoGrindEnabled = false;
+  private autoGrindChargeUntil = 0;
+  private speechBubbles = new Map<string, { container: Phaser.GameObjects.Container; expiresAt: number }>();
   private hitstopUntil = 0;
   private animClock = 0;
 
@@ -226,6 +230,7 @@ export class GameScene extends Phaser.Scene {
     SHIFT: Phaser.Input.Keyboard.Key;
     TAB: Phaser.Input.Keyboard.Key;
     M: Phaser.Input.Keyboard.Key;
+    T: Phaser.Input.Keyboard.Key;
   };
 
   private isMounted = false;
@@ -299,6 +304,18 @@ export class GameScene extends Phaser.Scene {
     this.load.spritesheet('sheet8_hac_sat_ma_ton', '/assets/boss/sheet8_hac_sat_ma_ton.png', {
       frameWidth: 320,
       frameHeight: 320,
+    });
+    this.load.spritesheet('sheet8_hac_long_ma_de', '/assets/boss/sheet8_hac_long_ma_de.png', {
+      frameWidth: 320,
+      frameHeight: 320,
+    });
+    this.load.spritesheet('sheet6_mount_rong_vang', '/assets/mounts/sheet6_mount_rong_vang.png', {
+      frameWidth: 256,
+      frameHeight: 256,
+    });
+    this.load.spritesheet('sheet6_mount_phuong_hoang', '/assets/mounts/sheet6_mount_phuong_hoang.png', {
+      frameWidth: 256,
+      frameHeight: 256,
     });
     this.load.spritesheet('sheet8_disciple_thiet_quyen', '/assets/disciple/sheet8_disciple_thiet_quyen.png', {
       frameWidth: 224,
@@ -1327,6 +1344,7 @@ export class GameScene extends Phaser.Scene {
       SHIFT: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT, false),
       TAB: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TAB, true),
       M: kb.addKey(Phaser.Input.Keyboard.KeyCodes.M, false),
+      T: kb.addKey(Phaser.Input.Keyboard.KeyCodes.T, false),
     };
   }
 
@@ -1794,7 +1812,11 @@ export class GameScene extends Phaser.Scene {
 
       if (show) {
         const isBigBoss =
-          m.type === 'dai_ma_vuong' || m.type === 'hac_sat_ma_ton' || m.type === 'ma_ton_van_cot' || m.type === 'cuu_vi_ho_tien';
+          m.type === 'dai_ma_vuong' ||
+          m.type === 'hac_sat_ma_ton' ||
+          m.type === 'hac_long_ma_de' ||
+          m.type === 'ma_ton_van_cot' ||
+          m.type === 'cuu_vi_ho_tien';
         vis.sprite.setFlipX(m.facing === -1);
         const hpRatio = Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
         const newW = (isBigBoss ? 120 : 56) * hpRatio;
@@ -1802,7 +1824,13 @@ export class GameScene extends Phaser.Scene {
         vis.hpBar.width = newW;
         if (vis.hpTrail.width < newW) vis.hpTrail.width = newW;
 
-        if (m.type === 'hac_sat_ma_ton') {
+        if (m.type === 'hac_long_ma_de') {
+          activeBoss = {
+            name: `🔥 HẮC LONG MA ĐẾ – WORLD BOSS GIÁNG LÂM (Phase ${m.bossPhase || 1}/3)`,
+            hp: m.hp,
+            maxHp: m.maxHp,
+          };
+        } else if (m.type === 'hac_sat_ma_ton') {
           activeBoss = {
             name: `⚔️ HẮC SÁT MA TÔN – Vô Ảnh Ma Cốc (Phase ${m.bossPhase || 1}/3)`,
             hp: m.hp,
@@ -2135,19 +2163,22 @@ export class GameScene extends Phaser.Scene {
   private createMonsterVisual(m: MonsterState): MonsterVisual {
     const isDaiMaVuong = m.type === 'dai_ma_vuong';
     const isHacSat = m.type === 'hac_sat_ma_ton';
+    const isHacLong = m.type === 'hac_long_ma_de';
     const isMaTon = m.type === 'ma_ton_van_cot';
     const isCuuVi = m.type === 'cuu_vi_ho_tien';
-    const isBigBoss = isDaiMaVuong || isHacSat || isMaTon || isCuuVi;
+    const isBigBoss = isDaiMaVuong || isHacSat || isHacLong || isMaTon || isCuuVi;
     // Exact 3.0x Player displayed height (~104px * 3 = 312px) for Raid Bosses!
     const isDtBoss =
       m.type === 'dt_boss_thiet_khoi' ||
       m.type === 'dt_boss_thanh_phong' ||
       m.type === 'dt_boss_anh_sat' ||
       m.type === 'dt_boss_chien_than';
-    const targetHeight = isDaiMaVuong
-      ? 312
-      : isHacSat
-        ? 290
+    const targetHeight = isHacLong
+      ? 318
+      : isDaiMaVuong
+        ? 312
+        : isHacSat
+          ? 290
         : isMaTon
         ? 305
         : isCuuVi
@@ -2215,6 +2246,7 @@ export class GameScene extends Phaser.Scene {
       dt_ve_binh: 'sheet_dt_ve_binh',
       dt_boss_chien_than: 'sheet10_dt_boss_chien_than',
       hac_sat_ma_ton: 'sheet8_hac_sat_ma_ton',
+      hac_long_ma_de: 'sheet8_hac_long_ma_de',
     };
     const wixelKey = wixelLivingMap[m.type];
     const useWixelLiving = Boolean(wixelKey && this.textures.exists(wixelKey));
@@ -3732,6 +3764,86 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: this.targetArrow, scale: 1.0, duration: 160, ease: 'Back.easeOut' });
   }
 
+  public toggleAutoGrind(forceState?: boolean): boolean {
+    this.autoGrindEnabled = typeof forceState === 'boolean' ? forceState : !this.autoGrindEnabled;
+    if (!this.autoGrindEnabled && this.isLocalCharging) {
+      this.isLocalCharging = false;
+      gameSocket.setCharging(false);
+    }
+    this.hudBridge.onAutoGrindChange?.(this.autoGrindEnabled);
+    const note = this.add
+      .text(
+        this.localX,
+        this.localY - 126,
+        this.autoGrindEnabled ? '🤖 TỰ ĐỘNG TÀN SÁT [T]: BẬT' : '⏹ TỰ ĐỘNG TÀN SÁT [T]: TẮT',
+        {
+          fontFamily: '"Segoe UI", sans-serif',
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: this.autoGrindEnabled ? '#69db7c' : '#ffa94d',
+          backgroundColor: 'rgba(10, 16, 26, 0.85)',
+          padding: { x: 8, y: 3 },
+          stroke: '#000',
+          strokeThickness: 3,
+        }
+      )
+      .setOrigin(0.5)
+      .setDepth(70);
+    this.tweens.add({ targets: note, y: note.y - 34, alpha: 0, duration: 1100, onComplete: () => note.destroy() });
+    return this.autoGrindEnabled;
+  }
+
+  public showPlayerSpeechBubble(playerId: string, text: string): void {
+    const vis = this.playerVisuals.get(playerId);
+    if (!vis || vis.mapId !== this.currentMap) return;
+    const prev = this.speechBubbles.get(playerId);
+    if (prev) {
+      prev.container.destroy(true);
+      this.speechBubbles.delete(playerId);
+    }
+    const clean = text.trim().slice(0, 90);
+    if (!clean) return;
+
+    const bx = playerId === this.selfId ? this.localX : vis.curX;
+    const by = (playerId === this.selfId ? this.localY : vis.curY) - 144;
+
+    const txt = this.add
+      .text(0, 0, clean, {
+        fontFamily: '"Segoe UI", sans-serif',
+        fontSize: '12.5px',
+        fontStyle: 'bold',
+        color: '#161b22',
+        wordWrap: { width: 210, useAdvancedWrap: true },
+        align: 'center',
+      })
+      .setOrigin(0.5);
+
+    const padX = 12;
+    const padY = 7;
+    const bw = Math.max(46, txt.width + padX * 2);
+    const bh = Math.max(26, txt.height + padY * 2);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0xfffbe6, 0.96);
+    bg.lineStyle(2, 0xd4a34b, 1);
+    bg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 10);
+    bg.strokeRoundedRect(-bw / 2, -bh / 2, bw, bh, 10);
+    // Speech bubble pointer triangle at bottom center
+    bg.fillStyle(0xfffbe6, 0.96);
+    bg.fillTriangle(-6, bh / 2 - 1, 6, bh / 2 - 1, 0, bh / 2 + 8);
+    bg.lineStyle(2, 0xd4a34b, 1);
+    bg.lineBetween(-6, bh / 2, 0, bh / 2 + 8);
+    bg.lineBetween(6, bh / 2, 0, bh / 2 + 8);
+
+    const container = this.add.container(bx, by, [bg, txt]).setDepth(72).setScale(0.6);
+    this.tweens.add({ targets: container, scale: 1, duration: 150, ease: 'Back.easeOut' });
+
+    this.speechBubbles.set(playerId, {
+      container,
+      expiresAt: this.time.now + 5000,
+    });
+  }
+
   private updateLocalPlayer(dt: number): void {
     if (!this.selfPlayer) return;
 
@@ -3754,6 +3866,11 @@ export class GameScene extends Phaser.Scene {
       costumeSpeedBonus;
 
     if (this.selfPlayer.alive && !blocked) {
+      // T key toggles Auto-Grind (Tự Động Tàn Sát Quái kiểu Ngọc Rồng Online!)
+      if (Phaser.Input.Keyboard.JustDown(this.keys.T)) {
+        this.toggleAutoGrind();
+      }
+
       // M key or mobile Mount button toggles Flying Mount (summon / dismiss)
       if (Phaser.Input.Keyboard.JustDown(this.keys.M) || this.virtualInput.mountJustPressed) {
         const hasMount = Boolean(this.selfPlayer.equippedMount || (this.selfPlayer.unlockedMounts?.length || 0) > 0);
@@ -3868,10 +3985,74 @@ export class GameScene extends Phaser.Scene {
           });
         }
       } else {
-        const left = this.keys.A.isDown || this.keys.LEFT.isDown || this.virtualInput.left;
-        const right = this.keys.D.isDown || this.keys.RIGHT.isDown || this.virtualInput.right;
-        const upHeld = this.keys.SPACE.isDown || this.keys.W.isDown || this.keys.UP.isDown || this.virtualInput.up;
-        const downHeld = this.keys.S.isDown || this.keys.DOWN.isDown || this.virtualInput.down;
+        const manualLeft = this.keys.A.isDown || this.keys.LEFT.isDown || this.virtualInput.left;
+        const manualRight = this.keys.D.isDown || this.keys.RIGHT.isDown || this.virtualInput.right;
+        const manualUp = this.keys.SPACE.isDown || this.keys.W.isDown || this.keys.UP.isDown || this.virtualInput.up;
+        const manualDown = this.keys.S.isDown || this.keys.DOWN.isDown || this.virtualInput.down;
+
+        let left = manualLeft;
+        let right = manualRight;
+        let upHeld = manualUp;
+        let downHeld = manualDown;
+
+        // === AUTO-GRIND [T] (TỰ ĐỘNG TÀN SÁT QUÁI KIỂU NGỌC RỒNG ONLINE) ===
+        if (this.autoGrindEnabled && this.currentMap !== 'lang_linh_thu' && !manualLeft && !manualRight && !manualUp) {
+          const curMp = this.selfPlayer.mp ?? 100;
+          const maxMp = this.selfPlayer.maxMp ?? 100;
+          if (curMp < 24 && this.onGround) {
+            this.autoGrindChargeUntil = this.time.now + 1500;
+          }
+          if (this.time.now < this.autoGrindChargeUntil && curMp < maxMp * 0.78 && this.onGround) {
+            if (!this.isLocalCharging) {
+              this.isLocalCharging = true;
+              gameSocket.setCharging(true);
+            }
+          } else {
+            if (this.isLocalCharging && !this.keys.C.isDown && !this.virtualInput.charge) {
+              this.isLocalCharging = false;
+              gameSocket.setCharging(false);
+            }
+            let autoTarget = this.getLockedTarget();
+            if (!autoTarget) {
+              const allMobs = this.getAvailableTargets();
+              if (allMobs.length > 0) {
+                allMobs.sort(
+                  (a, b) =>
+                    Phaser.Math.Distance.Between(this.localX, this.localY, a.x, a.y) -
+                    Phaser.Math.Distance.Between(this.localX, this.localY, b.x, b.y)
+                );
+                autoTarget = allMobs[0];
+                this.lockedTargetId = autoTarget.id;
+              }
+            }
+            if (autoTarget) {
+              const adx = autoTarget.x - this.localX;
+              const ady = autoTarget.y - this.localY;
+              this.localFacing = adx >= 0 ? 1 : -1;
+              if (Math.abs(adx) > 135) {
+                left = adx < 0;
+                right = adx > 0;
+              }
+              if (ady < -55) {
+                upHeld = true;
+              } else if (ady > 55 && !this.onGround) {
+                downHeld = true;
+              }
+              if (Math.abs(adx) <= 270 && Math.abs(ady) <= 130) {
+                if (!this.tryTriggerSkill('ultimate')) {
+                  if (!this.tryTriggerSkill('tactical')) {
+                    if (Math.abs(adx) > 110 && curMp >= COMBAT_CONFIG.BLAST_MP_COST) {
+                      this.tryTriggerSkill('blast');
+                    } else if (!this.tryTriggerSkill('punch') && curMp >= COMBAT_CONFIG.BLAST_MP_COST) {
+                      this.tryTriggerSkill('blast');
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
         const jumpPressed =
           Phaser.Input.Keyboard.JustDown(this.keys.SPACE) ||
           Phaser.Input.Keyboard.JustDown(this.keys.W) ||
@@ -4604,6 +4785,19 @@ export class GameScene extends Phaser.Scene {
       vis.shadow.setScale(Math.max(0.32, (mountedNow ? 0.94 : 0.78) - heightAboveGround * 0.0022 - stridePulse));
       vis.shadow.setAlpha(Math.max(0.18, 0.48 - heightAboveGround * 0.001));
 
+      // Keep NRO 5-second Map Chat speech bubble pinned above speaker's head
+      const bubble = this.speechBubbles.get(id);
+      if (bubble) {
+        if (this.time.now >= bubble.expiresAt || vis.mapId !== this.currentMap) {
+          bubble.container.destroy(true);
+          this.speechBubbles.delete(id);
+        } else {
+          bubble.container.setPosition(x, y - (mountedNow ? 182 : 146));
+          const rem = bubble.expiresAt - this.time.now;
+          if (rem < 500) bubble.container.setAlpha(Math.max(0, rem / 500));
+        }
+      }
+
       vis.nameText.setPosition(riderX, riderY - 110);
       vis.hpBg.setPosition(riderX, riderY - 94);
       vis.hpBar.setPosition(riderX - 28, riderY - 94);
@@ -4707,12 +4901,15 @@ export class GameScene extends Phaser.Scene {
         if (!vis.alive || vis.mapId !== this.currentMap) continue;
         const isRaidBoss = vis.type === 'dai_ma_vuong';
         const isHacSat = vis.type === 'hac_sat_ma_ton';
+        const isHacLong = vis.type === 'hac_long_ma_de';
         const isMaTon = vis.type === 'ma_ton_van_cot';
         const isCuuVi = vis.type === 'cuu_vi_ho_tien';
-        const targetHeight = isRaidBoss
-          ? 285
-          : isHacSat
-            ? 290
+        const targetHeight = isHacLong
+          ? 318
+          : isRaidBoss
+            ? 285
+            : isHacSat
+              ? 290
             : isMaTon
             ? 305
             : isCuuVi
