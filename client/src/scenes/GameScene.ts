@@ -305,7 +305,7 @@ export class GameScene extends Phaser.Scene {
       frameWidth: 320,
       frameHeight: 320,
     });
-    this.load.spritesheet('sheet8_hac_long_ma_de', '/assets/boss/sheet8_hac_long_ma_de.png', {
+    this.load.spritesheet('sheet24_hac_long_ma_de', '/assets/boss/sheet24_hac_long_ma_de.png', {
       frameWidth: 320,
       frameHeight: 320,
     });
@@ -2246,7 +2246,7 @@ export class GameScene extends Phaser.Scene {
       dt_ve_binh: 'sheet_dt_ve_binh',
       dt_boss_chien_than: 'sheet10_dt_boss_chien_than',
       hac_sat_ma_ton: 'sheet8_hac_sat_ma_ton',
-      hac_long_ma_de: 'sheet8_hac_long_ma_de',
+      hac_long_ma_de: 'sheet24_hac_long_ma_de',
     };
     const wixelKey = wixelLivingMap[m.type];
     const useWixelLiving = Boolean(wixelKey && this.textures.exists(wixelKey));
@@ -5084,6 +5084,111 @@ export class GameScene extends Phaser.Scene {
           vis.hpBg.setPosition(nx + tf.offsetX * 0.5, ny - 306);
           vis.hpTrail.setPosition(nx + tf.offsetX * 0.5 - 60, ny - 306);
           vis.hpBar.setPosition(nx + tf.offsetX * 0.5 - 60, ny - 306);
+          continue;
+        } else if (isHacLong && this.textures.exists('sheet24_hac_long_ma_de')) {
+          // === 24-FRAME ULTRA-SMOOTH WORLD BOSS HẮC LONG MA ĐẾ ANIMATOR ===
+          if (vis.sprite.texture.key !== 'sheet24_hac_long_ma_de') {
+            vis.sprite.setTexture('sheet24_hac_long_ma_de', 0);
+          }
+          const baseSc = targetHeight / 320;
+          const st = vis.state;
+          let seq: number[] = [0, 8, 9, 8];
+          let fps = 6.5;
+          let offY = Math.sin(nowMs * 0.0045) * 6;
+          let tilt = 0;
+
+          if (st === 'dead') {
+            seq = [7];
+            fps = 1;
+            offY = 6;
+          } else if (st === 'hit') {
+            seq = [6];
+            fps = 1;
+            tilt = -vis.facing * 6;
+          } else if (st === 'dash_rush') {
+            seq = [10, 11, 15, 13];
+            fps = 13;
+            offY = -4;
+            tilt = vis.facing * 8;
+          } else if (st === 'windup') {
+            seq = [16, 17, 12, 16];
+            fps = 10;
+            offY = -12 + Math.sin(nowMs * 0.02) * 5;
+          } else if (st === 'jump_slam') {
+            seq = [18, 4, 20, 21, 5];
+            fps = 10;
+            const cycle = (nowMs * 0.005) % 1;
+            offY = cycle < 0.45 ? -Math.sin((cycle / 0.45) * Math.PI) * 95 : 0;
+          } else if (st === 'blast') {
+            seq = [18, 19, 3, 22, 23];
+            fps = 11;
+            offY = -8;
+          } else if (st === 'attack') {
+            seq = [12, 13, 2, 14, 15];
+            fps = 13;
+            offY = -3;
+          } else if (st === 'walk' || st === 'chase') {
+            seq = [1, 10, 11, 10];
+            fps = 8.5;
+            offY = -Math.abs(Math.sin(nowMs * 0.008)) * 9;
+            tilt = vis.facing * 4;
+          }
+
+          const frameIdx = seq[Math.floor((nowMs / 1000) * fps) % seq.length];
+          const breathX = 1 + Math.sin(nowMs * 0.005) * 0.025;
+          const breathY = 1 - Math.sin(nowMs * 0.005) * 0.025;
+
+          vis.sprite
+            .setFrame(frameIdx)
+            .setFlipX(vis.facing === -1)
+            .setPosition(nx, ny + offY)
+            .setScale(baseSc * breathX, baseSc * breathY)
+            .setAngle(tilt);
+
+          vis.shadow
+            .setPosition(nx, WORLD_CONFIG.GROUND_Y - 3)
+            .setScale(1.65 - Math.min(0.6, Math.abs(offY) * 0.005), 1.45)
+            .setAlpha(Math.max(0.22, 0.52 - Math.abs(offY) * 0.003));
+
+          // Live Boss VFX: crimson-purple dragon aura, dash afterimages & Full-Map Meteor/Shockwave FX!
+          if ((st === 'dash_rush' || st === 'attack') && nowMs - (vis.lastAuraAt || 0) > 65) {
+            vis.lastAuraAt = nowMs;
+            const ghost = this.add
+              .sprite(nx, ny + offY, 'sheet24_hac_long_ma_de', frameIdx)
+              .setOrigin(vis.sprite.originX, vis.sprite.originY)
+              .setFlipX(vis.facing === -1)
+              .setScale(baseSc, baseSc)
+              .setTint(0xff2a5f)
+              .setAlpha(0.45)
+              .setDepth(27);
+            this.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
+          } else if ((st === 'blast' || st === 'windup' || st === 'jump_slam') && nowMs - (vis.lastAuraAt || 0) > 130) {
+            vis.lastAuraAt = nowMs;
+            // Falling crimson-purple dragon meteor / shockwave pillar near player & boss!
+            const fxX = st === 'jump_slam' ? nx + Phaser.Math.Between(-420, 420) : this.localX + Phaser.Math.Between(-160, 160);
+            const fxStartY = st === 'jump_slam' ? WORLD_CONFIG.GROUND_Y : WORLD_CONFIG.GROUND_Y - 340;
+            const orb = this.add
+              .image(fxX, fxStartY, 'spark_px')
+              .setTint(Math.random() < 0.5 ? 0xff2a5f : 0xcc5de8)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(st === 'jump_slam' ? 1.8 : 2.2, st === 'jump_slam' ? 5.5 : 2.2)
+              .setAlpha(0.88)
+              .setDepth(52);
+            this.tweens.add({
+              targets: orb,
+              y: st === 'jump_slam' ? WORLD_CONFIG.GROUND_Y - 120 : WORLD_CONFIG.GROUND_Y - 12,
+              alpha: 0,
+              scaleX: 3.4,
+              duration: st === 'jump_slam' ? 380 : 420,
+              onComplete: () => orb.destroy(),
+            });
+            if (st === 'jump_slam') this.cameras.main.shake(90, 0.006);
+          }
+
+          vis.nameText.setPosition(nx, ny - 332);
+          vis.hpBg.setPosition(nx, ny - 314);
+          vis.hpTrail.setPosition(nx - 60, ny - 314);
+          vis.hpBar.setPosition(nx - 60, ny - 314);
           continue;
         } else if (vis.animCtrl) {
           // === UNIFIED 60 FPS NGỌC RỒNG ONLINE MONSTER RIG (7-Frame Articulated / 4-Frame Wingbeat + 3-Phase Attack!) ===

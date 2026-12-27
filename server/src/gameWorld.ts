@@ -4185,8 +4185,92 @@ export class GameWorld {
             }
           }
 
-          // 4) BOSS 4: CHIẾN THẦN THIẾT MA / HẮC SÁT MA TÔN / WORLD BOSS HẮC LONG MA ĐẾ
-          if (monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton' || monster.type === 'hac_long_ma_de') {
+          // 5) WORLD BOSS: HẮC LONG MA ĐẾ — ĐÁNH TOÀN BỘ NGƯỜI CHƠI TRONG MAP + SÁT THƯƠNG CỰC CAO (3 PHASE!)
+          if (monster.type === 'hac_long_ma_de') {
+            const phase = monster.bossPhase || 1;
+            const phaseMult = phase >= 3 ? 1.65 : phase === 2 ? 1.35 : 1.0;
+            const cd = phase >= 3 ? 2500 : phase === 2 ? 3100 : 3700;
+            const allMapPlayers = () =>
+              Array.from(this.players.values()).filter((p) => p.alive && p.mapId === monster.mapId);
+
+            if (now - monster.lastBlastAt >= cd) {
+              monster.lastBlastAt = now;
+              const roll = Math.random();
+              const bossRef = monster;
+              const baseDmg = Math.round(def.damage * phaseMult);
+
+              if (roll < 0.34) {
+                // SKILL 1: 🔥 HẮC LONG THIÊN THẠCH — Mưa thiên thạch rơi lên TOÀN BỘ người chơi trong map!
+                bossRef.state = 'windup';
+                bossRef.actionAnimUntil = now + 1500;
+                this.pushSystemMessage(
+                  `☄️ [HẮC LONG MA ĐẾ] Triệu hồi HẮC LONG THIÊN THẠCH — tấn công TOÀN BỘ người chơi trong map!`
+                );
+                setTimeout(() => {
+                  if (!bossRef.alive) return;
+                  bossRef.state = 'blast';
+                  const meteorDmg = Math.round(baseDmg * 1.5);
+                  for (const pl of allMapPlayers()) {
+                    this.damagePlayer(pl, bossRef, meteorDmg);
+                  }
+                }, 720);
+                continue;
+              } else if (roll < 0.66) {
+                // SKILL 2: ⚡ LONG ĐẾ CHẤN ĐỊA — Bay lên bổ kiếm đập nát mặt đất toàn map!
+                bossRef.state = 'jump_slam';
+                bossRef.actionAnimUntil = now + 1350;
+                this.pushSystemMessage(
+                  `⚡ [HẮC LONG MA ĐẾ] Thi triển LONG ĐẾ CHẤN ĐỊA — hãy bay lên cao để giảm sát thương!`
+                );
+                setTimeout(() => {
+                  if (!bossRef.alive) return;
+                  for (const pl of allMapPlayers()) {
+                    const isFlyingHigh = pl.y < WORLD_CONFIG.GROUND_Y - 115;
+                    const slamDmg = Math.round(baseDmg * (isFlyingHigh ? 0.65 : 1.65));
+                    this.damagePlayer(pl, bossRef, slamDmg);
+                  }
+                }, 580);
+                continue;
+              } else if (roll < 0.86) {
+                // SKILL 3: 🐉 HẮC VIÊM PHẦN THIÊN — Sóng lửa rồng quét 2 chiều toàn map!
+                bossRef.state = 'blast';
+                bossRef.actionAnimUntil = now + 1250;
+                setTimeout(() => {
+                  if (!bossRef.alive) return;
+                  const waveDmg = Math.round(baseDmg * 1.45);
+                  for (const pl of allMapPlayers()) {
+                    if (Math.abs(pl.x - bossRef.x) <= 1350) {
+                      this.damagePlayer(pl, bossRef, waveDmg);
+                    }
+                  }
+                }, 460);
+                continue;
+              } else {
+                // SKILL 4: ⚔️ LIÊN HOÀN LONG TRẢM — Lao tốc độ cao chém mọi người trên đường đi!
+                bossRef.state = 'dash_rush';
+                bossRef.facing = rushDir;
+                bossRef.actionAnimUntil = now + 1100;
+                let step = 0;
+                const tmr = setInterval(() => {
+                  step++;
+                  if (!bossRef.alive || step > 7) {
+                    clearInterval(tmr);
+                    return;
+                  }
+                  bossRef.x = Math.max(160, Math.min(mapW - 160, bossRef.x + rushDir * 56));
+                  for (const pl of allMapPlayers()) {
+                    if (Math.abs(pl.x - bossRef.x) <= 230 && Math.abs(pl.y - bossRef.y) <= 150) {
+                      this.damagePlayer(pl, bossRef, Math.round(baseDmg * 1.15));
+                    }
+                  }
+                }, 90);
+                continue;
+              }
+            }
+          }
+
+          // 4) BOSS 4: CHIẾN THẦN THIẾT MA / HẮC SÁT MA TÔN
+          if (monster.type === 'dt_boss_chien_than' || monster.type === 'hac_sat_ma_ton') {
             const phase = monster.bossPhase || 1;
             const cd = phase >= 3 ? 3000 : phase === 2 ? 3600 : 4200;
             if (dist <= 760 && now - monster.lastBlastAt >= cd) {
