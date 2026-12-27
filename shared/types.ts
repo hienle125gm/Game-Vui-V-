@@ -376,6 +376,7 @@ export type AdminActionType =
   | 'teleport_vo_anh'
   | 'grant_disciple'
   | 'spawn_world_boss'
+  | 'unlock_all_items'
   | 'switch_class_thiet_quyen'
   | 'switch_class_phong_anh'
   | 'switch_class_hoa_linh';

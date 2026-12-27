@@ -1821,17 +1821,43 @@ export class GameWorld {
       player.enhanceMaterials.stone_epic = (player.enhanceMaterials.stone_epic || 0) + 25;
       player.enhanceMaterials.stone_mythic = (player.enhanceMaterials.stone_mythic || 0) + 25;
       player.enhanceMaterials.charm_protect = (player.enhanceMaterials.charm_protect || 0) + 15;
-    } else if (action === 'max_all') {
-      player.level = 99;
-      player.exp = 999999;
-      player.availableExp = 999999;
+    } else if (action === 'max_all' || action === 'unlock_all_items') {
+      if (action === 'max_all') {
+        player.level = 99;
+        player.exp = 999999;
+        player.availableExp = 999999;
+        player.upgrades = { hp: 20, punch: 20, blast: 20, speed: 10 };
+        player.skillLevels = { punch: SKILL_MAX_LEVEL, blast: SKILL_MAX_LEVEL };
+      }
       player.gold = Math.max(player.gold, 999999999);
       player.gems = Math.max(player.gems, 999999);
-      player.upgrades = { hp: 20, punch: 20, blast: 20, speed: 10 };
-      player.skillLevels = { punch: SKILL_MAX_LEVEL, blast: SKILL_MAX_LEVEL };
+      // Unlock ALL Costumes & ALL Exclusive Flying Mounts (Hạc Tiên, Rồng Vàng, Phượng Hoàng Lửa)
       player.unlockedCostumes = Object.keys(COSTUME_DEFINITIONS);
-      const allEq = Object.keys(EQUIPMENT_DEFINITIONS);
-      for (const id of allEq) {
+      player.unlockedMounts = Object.keys(MOUNT_DEFINITIONS);
+      if (!player.equippedMount) player.equippedMount = 'mount_rong_vang';
+
+      // Grant +99 of ALL Enhancement Stones & Protection Charms + +50 of ALL Event Power-Up Items
+      player.enhanceMaterials = {
+        stone_basic: Math.max(player.enhanceMaterials?.stone_basic || 0, 99),
+        stone_epic: Math.max(player.enhanceMaterials?.stone_epic || 0, 99),
+        stone_mythic: Math.max(player.enhanceMaterials?.stone_mythic || 0, 99),
+        charm_protect: Math.max(player.enhanceMaterials?.charm_protect || 0, 99),
+      };
+      player.eventItems = player.eventItems || {};
+      for (const evId of Object.keys(EVENT_ITEM_DEFINITIONS)) {
+        player.eventItems[evId] = Math.max(player.eventItems[evId] || 0, 50);
+      }
+
+      // Equip full Tier-9 Thần Trang for current class at +10 MAX & put other Tier-9 sets in inventory/chest!
+      const prefix = player.classId === 'phong_anh' ? 'pa_t9_' : player.classId === 'hoa_linh' ? 'hl_t9_' : 'tq_t9_';
+      player.equippedWeapon = `${prefix}weapon`;
+      player.equippedArmor = `${prefix}armor`;
+      player.equippedPants = `${prefix}pants`;
+      player.equippedHead = `${prefix}head`;
+      player.enhanceLevels = { weapon: 10, armor: 10, pants: 10, head: 10 };
+
+      const allT9 = Object.keys(EQUIPMENT_DEFINITIONS).filter((id) => (EQUIPMENT_DEFINITIONS[id].gearTier || 0) >= 9);
+      for (const id of allT9) {
         if (
           !player.inventory.includes(id) &&
           player.equippedWeapon !== id &&
@@ -1843,10 +1869,16 @@ export class GameWorld {
           player.inventory.push(id);
         }
       }
+      if (!player.disciple) {
+        this.grantRandomDisciple(player, true);
+      }
       player.maxHp = this.computeMaxHp(player);
       player.hp = player.maxHp;
       player.maxMp = this.computeMaxMp(player);
       player.mp = player.maxMp;
+      this.pushSystemMessage(
+        `👑 [ADMIN] ${player.name} đã mở khóa TOÀN BỘ Vật Phẩm (Thần Trang +10, Toàn Bộ Cải Trang, Rồng Vàng & Phượng Hoàng Lửa, x99 Đá Cường Hóa & Vật Phẩm Sự Kiện)!`
+      );
     } else if (action === 'respawn_monsters') {
       for (const m of this.monsters.values()) {
         const def = MONSTER_DEFINITIONS[m.type];
